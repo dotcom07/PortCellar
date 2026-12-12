@@ -18,6 +18,15 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - name: Refuse tracked files outside the publication allowlist
+        run: |
+          ignored="$(git ls-files -ci --exclude-standard)"
+          if [ -n "$ignored" ]; then
+            echo "error: tracked files match .gitignore:" >&2
+            echo "$ignored" >&2
+            exit 1
+          fi
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:

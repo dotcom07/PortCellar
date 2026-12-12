@@ -1,22 +1,45 @@
-/LOWER_MODEL_HANDOFF.local.md
-/.portcellar/
-/agent/
-/target/
-.DS_Store
-__pycache__/
-/apps/PortCellar/.build/
-/dist/
+# Publication allowlist. Everything is private unless listed here. Plans,
+# specs, debugging records, run logs, screenshots and agent handoffs stay
+# local (use docs/private/ for new ones). CI fails if a tracked file matches
+# an ignore rule.
+/*
+!/.github/
+!/.gitignore
+!/.gitmodules
+!/AGENTS.md
+!/Cargo.lock
+!/Cargo.toml
+!/LICENSE
+!/LICENSE-APACHE
+!/LICENSE-MIT
+!/README.md
+!/THIRD_PARTY_NOTICES.md
+!/agents/
+!/apps/
+!/components/
+!/crates/
+!/databases/
+!/docs/
+!/modules/
+!/runtimes/
+!/script/
+!/site/
+!/upstreams/
 
-# Internal planning, debugging and run records stay local; publish only
-# source, user documentation and release metadata.
-/.codex/
-/PortCellar.md
+/docs/*
+!/docs/architecture/
+!/docs/assets/
+!/docs/roadmap.md
+!/docs/runtime/
 /docs/architecture/portcellar-plan.md
-/docs/debugging/
-/docs/private/
-/docs/superpowers/
+
 /modules/arknights/docs/2026-10-11-korea-run.md
 /modules/simcity-4/docs/2026-09-06-white-textures.md
 /modules/simcity-4/docs/first-public-release.md
+
+# Local build output and scratch files anywhere in the tree.
+/apps/PortCellar/.build/
+__pycache__/
+.DS_Store
 *.local.*
 *.log
