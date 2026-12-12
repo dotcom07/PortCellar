@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SimCity 4 on Mac | PortCellar</title>
+  <meta name="description" content="The Windows Deluxe edition reached the tutorial on Apple Silicon with a graphics fix. See which build worked and what still needs testing.">
+  <link rel="canonical" href="https://dotcom07.github.io/PortCellar/simcity-4.html">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="./"><img src="mark.svg" width="32" height="38" alt="">PortCellar</a>
+    </nav>
+  </header>
+  <main>
+    <article class="wrap report">
+      <a href="./#games">← All game reports</a>
+      <h1>SimCity 4 on Mac</h1>
+      <p class="result">Tutorial reached</p>
+      <p>A player reached the region menu and started the Getting Started tutorial on an Apple Silicon Mac.
+        They confirmed that the terrain appeared after a graphics fix.</p>
+      <h2>Which version worked?</h2>
+      <p>The player used SimCity 4 Deluxe for Windows, version 1.1.610.0, with Wine Staging 11.10.
+        A patched version of SCGL, the game’s OpenGL renderer, fixed a mismatch in how the game handled textures.
+        The crash seen with the previous setup didn’t recur in that run.</p>
+      <h2>Can I build a whole city?</h2>
+      <p>That’s still an open question. The test didn’t cover large cities, long sessions, saving and reloading,
+        or plugins. Don’t assume the fix carries over to the Steam release or the
+        <a href="https://github.com/dotcom07/PortCellar/blob/main/modules/simcity-4/docs/windows-1.1.641.md">GOG 1.1.641 edition</a>.</p>
+      <p><a href="https://github.com/dotcom07/PortCellar/blob/main/modules/simcity-4/README.md">Read the test notes on GitHub ↗</a></p>
+    </article>
+  </main>
+</body>
+</html>

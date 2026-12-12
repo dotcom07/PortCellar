@@ -1,9 +1,15 @@
-# PortCellar
+# PortCellar — Windows games on Mac with Wine
 
-PortCellar helps people investigate Windows games on macOS and turn a working
-setup into a reusable game module. The goal is a free, open-source Mac app
-where players can run a reviewed setup without an AI account or compiler.
-An optional agent can help investigate a new title or a regression.
+PortCellar is a free, open-source project for running Windows games on macOS
+with Wine. Our goal is a free CrossOver alternative for Mac gamers.
+For now, trying a setup requires building from source and supplying your own
+game and Wine installation.
+
+[**Explore game reports**](https://dotcom07.github.io/PortCellar/#games) to
+see which editions players tried, what worked and where they got stuck.
+Each [game module](modules/README.md) collects settings, fixes and test
+results so others can build on them. AI agents can help investigate problems.
+You don’t need an AI account to use the results.
 
 **Current state** — an experimental Rust CLI, core library and a read-only
 [SwiftUI game library](apps/PortCellar/README.md) for development. The app
