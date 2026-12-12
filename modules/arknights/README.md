@@ -4,7 +4,8 @@ Status: experimental Korean Windows profiles. On 2026-10-11, the user confirmed
 a visible game window and a subsequent 1280 x 720 windowed launch through
 PortCellar. The official installer did not complete in the bounded experiments;
 the game files were obtained separately from the publisher's CDN. Launcher UI,
-login, and gameplay remain unverified. See the
+login, and gameplay remain unverified. A subsequent in-game resource download
+was terminated by macOS under memory pressure. See the
 [run observations](docs/2026-10-11-korea-run.md) for inputs and limits.
 
 ## Reference and applicability
