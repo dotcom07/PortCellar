@@ -167,9 +167,32 @@ fn catalog_validates_identity_profiles_and_untrusted_paths() {
 }
 
 #[test]
-fn public_catalog_loads_both_games_without_private_state() {
+fn public_catalog_resolves_every_declared_profile_without_private_state() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../modules");
     let catalog = GameModuleCatalog::load(&root).unwrap();
+    let index = fs::read_to_string(root.join("README.md")).unwrap();
+    for module in &catalog.modules {
+        let descriptor = &module.descriptor;
+        let readme = format!("{}/README.md", descriptor.id);
+        assert!(root.join(&readme).is_file(), "missing {readme}");
+        assert!(
+            index.contains(&format!("]({readme})")),
+            "catalog must link to {readme}"
+        );
+        for variant in &descriptor.variants {
+            for profile in &variant.profiles {
+                assert!(
+                    catalog
+                        .profile(&descriptor.id, &variant.id, &profile.id)
+                        .is_some(),
+                    "unresolved {}/{}/{}",
+                    descriptor.id,
+                    variant.id,
+                    profile.id
+                );
+            }
+        }
+    }
     assert!(catalog
         .profile("simcity-4", "windows-1-1-610", "scgl")
         .is_some());

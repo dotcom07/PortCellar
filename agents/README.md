@@ -11,6 +11,19 @@ Steam ownership and the structured tool contract are not implemented. Read the
 [foundation decisions](../docs/architecture/foundation-decisions.md) before
 extending modules or mutation operations.
 
+## Start from a game request
+
+Run `cargo run -- game modules --root modules` from the repository root.
+For a known game, read the [module](../modules/README.md) and match the edition
+and profile to the local files. A different build may need a new variant.
+For an unknown title, start with the [module authoring guide](../modules/README.md#adding-a-game).
+Keep an experimental catalog separate from the reviewed one. Never infer
+permission to run a module tool, installer or downloaded binary from discovery.
+
+Use `doctor` for host and client diagnostics. For multiple Steam prefixes,
+select the intended one with `PORTCELLAR_WINEPREFIX`. The built-in commands
+for older games are compatibility paths and must not become new game defaults.
+
 ## One investigation, one explicit target
 
 Identify the game module, edition/build, installation source, executable
@@ -99,4 +112,4 @@ remain client-specific. Do not duplicate every workflow into vendor folders.
 The [MCP tools specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 defines input/output schemas and structured results. Its tool annotations are
 not a substitute for authorization or execution isolation. MCP is a future
-transport, not a prerequisite for the first SC4 release.
+transport. The CLI remains the first integration point.

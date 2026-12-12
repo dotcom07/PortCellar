@@ -1,59 +1,54 @@
 # PortCellar
 
-Agent-assisted compatibility engineering for Windows games on macOS.
+PortCellar helps people investigate Windows games on macOS and turn a working
+setup into a reusable game module. The goal is a free, open-source Mac app
+where players can run a reviewed setup without an AI account or compiler.
+An optional agent can help investigate a new title or a regression.
 
-PortCellar aims to turn individual Wine investigations into reusable game
-modules: configuration, patches, reproduction steps, and evidence of exactly
-what was tested. The intended workflows cover both Windows Steam games and
-separately installed Windows games.
-
-**Current state: experimental runtime, managed standalone execution, and read-only module catalog.** The existing
-two-crate runtime is available as `portcellar-cli` and `portcellar-core`. Game
-modules collect profiles, investigation notes, and available patches and checks.
-There is no turnkey player download yet.
-
-The [managed standalone route](docs/runtime/managed-installations.md) owns a new
-installation's prefix, copied game and recovery data, with foreground execution,
-OS locking and exact file-change checks. Existing-prefix enrollment, shared
-Steam ownership and detached supervision are not implemented.
+**Current state** — an experimental Rust CLI, core library and a read-only
+[SwiftUI game library](apps/PortCellar/README.md) for development. The app
+does not bundle Wine, install games or launch them. A module describes a
+configuration. Its own evidence explains what actually ran.
 
 ## Start here
 
-- **Browse games:** find game-specific instructions and investigation records in
-  the [game catalog](modules/README.md).
-- **Project direction:** see the [engineering and growth roadmap](docs/roadmap.md).
-- **Developers:** read the [architecture and migration proposal](docs/architecture/portcellar-plan.md).
-- **Windows Steam:** read the [shared client guide](components/steam/).
-- **Project background:** read the [original concept](PortCellar.md).
+- **Browse local games** in Cellar. On macOS 14 or later with Xcode and Rust
+  installed, run `./script/build_and_run.sh --verify` from this checkout.
+- **Find a game** in the [catalog](modules/README.md). Check the exact
+  edition, runtime and tested scenarios before trying a profile.
+- **Investigate a new game** with the [authoring guide](modules/README.md#adding-a-game)
+  and [agent workflow](agents/README.md).
+- **Run a standalone game** with the [managed installation guide](docs/runtime/managed-installations.md).
+  It covers new installations, foreground launch, stop and recovery.
+- **Diagnose Windows Steam** with the [shared client guide](components/steam/README.md).
+  Existing Steam workflows still lack managed ownership and update detection.
+- **Contribute** using the [architecture and roadmap](docs/roadmap.md),
+  [current contracts](docs/architecture/foundation-decisions.md) and
+  [Wine patch index](runtimes/wine/patches/README.md).
 
-Launching a game, completing a tutorial, and verifying a full playthrough are
-different claims. Each module documents its own observations and limitations;
-being listed in the catalog does not establish compatibility.
+## Inspect from source
 
-Players should eventually be able to use reviewed modules without an LLM account
-or a compiler. Agents help investigate new failures; the published runtime and
-module should preserve the result for everyone else.
-
-## Development
+Use Rust 1.89 or newer on macOS. Building the CLI does not require the Wine
+source submodule. From the repository root, run
 
 ```sh
-cargo test --all-targets
-cargo run -- --help
-cargo run -- game modules --root modules
+cargo run --locked -- --help
+cargo run --locked -- game modules --root modules
+cargo run --locked -- game discover
+cargo run --locked -- doctor
+cargo test --locked --all-targets
 ```
 
-Private analysis, runtime, prefix, build, trace, and evidence state is stored
-under `.portcellar/` during repository development. Set `PORTCELLAR_STATE_ROOT`
-to use a different state directory.
+The catalog validates descriptors and profiles without launching a game.
+Host diagnostics inspect local engines and Steam. If several Windows Steam
+prefixes are detected, set `PORTCELLAR_WINEPREFIX` to select one.
 
-Module commands validate descriptors and referenced profiles; they do not launch
-or install a module. Existing direct-profile and game-specific commands remain available.
-Launch plans do not materialize game copies. Execution reuses a ready staged copy
-and refuses refresh/replacement of an existing copy to preserve saves. Ownership
-and mutation guards cover the managed standalone route. Their broader migration
-to legacy/Steam workflows and Steam update fingerprinting remain unfinished;
-see the [implementation status](docs/architecture/foundation-decisions.md#implementation-status).
+Development state defaults to the ignored `.portcellar/` directory.
+`PORTCELLAR_STATE_ROOT` overrides that default. Managed commands take an
+explicit installation root. Keep originals, saves and recovery data private.
+A Wine prefix does not sandbox Windows programs.
 
-PortCellar will not include games, Steam account data, or proprietary CrossOver
-components. Runtime packages and game modules will have separate versions and
-distribution requirements.
+PortCellar does not include games, accounts or proprietary CrossOver
+components. See [licensing](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
+The [original concept](PortCellar.md) and [migration proposal](docs/architecture/portcellar-plan.md)
+provide historical context.

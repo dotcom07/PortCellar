@@ -1,100 +1,106 @@
-# Engineering and growth roadmap
+# From a local experiment to a macOS app
 
-PortCellar is an experimental, two-crate Rust runtime with a read-only module
-catalog. The roadmap grows from that foundation while keeping game policy in
-modules and shared execution behavior in the runtime. It assumes a solo
-maintainer working on Apple Silicon macOS. Dates are intentionally omitted;
-each milestone exits on evidence, not on a calendar.
+The goal is a free, open-source Mac app. A player selects a game they own,
+reviews the required downloads and changes, then launches it again without
+an agent, compiler or checkout. A contributor can investigate a game that
+has no working profile and share the reviewed result with another Mac user.
 
-## Near term: make the first result reproducible
+The Rust CLI can inspect modules and manage new standalone installations.
+[Cellar](../apps/PortCellar/README.md) is a development SwiftUI client for
+read-only discovery. Installation and launch in the app, automatic runtime
+delivery, reviewed module updates and the agent protocol remain proposals.
+See [current contracts](architecture/foundation-decisions.md#implementation-status)
+and the [original migration proposal](architecture/portcellar-plan.md).
 
-### Architecture and documentation audit
+## Where changes belong
 
-- Keep `portcellar-cli` and `portcellar-core` as the current boundary.
-- Align README, agent guidance, module contracts, and implementation status with
-  the code. Remove stale claims as they are found.
-- Preserve the distinction between module, variant, installation, and run
-  identity, and between a Steam App ID and a game identity.
-- Keep plans read-only and stage handling conservative until ownership controls
-  exist. Document manual observations separately from deterministic checks.
+| Concern | Owner today | When adding another game |
+| --- | --- | --- |
+| Edition, executable, options, tests, evidence and release notes | [modules](../modules/README.md) | Add a variant for a different build, a profile for a different route. Keep one-off helpers here for review. |
+| Store login, update behavior and shared troubleshooting | [components](../components/steam/README.md) | Document the shared behavior once. The runtime implements it. A store ID identifies only a store listing. |
+| Engine source changes | [Wine patches](../runtimes/wine/patches/README.md) | Group by affected subsystem. A game records which build it used. Never apply a directory of patches by default. |
+| Catalog, inspection, plans, execution and recovery | [core](../crates/portcellar-core/src/) | Add shared mechanisms with synthetic tests when a profile cannot express a real requirement. Keep game names out of shared execution. |
+| Command parsing and presentation | [CLI](../crates/portcellar-cli/src/) | Reuse selection and core operations. Keep old game commands as compatibility adapters. |
+| Game library and developer tools | [SwiftUI app](../apps/PortCellar/) | Display discovery results from the bundled CLI. Keep installation IDs and profile diagnostics in Settings. |
+| Investigation and handoff | [Agent guide](../agents/README.md) | Record the baseline, one change, outcome, limits and next experiment. Share only reviewed material. |
 
-Exit when public docs distinguish implemented behavior, selected design, and historical evidence,
-with focused tests or explicit, named gaps for selected contracts.
+A Wine prefix holds mutable Windows state. One installation owns its prefix
+and game copy on the [managed route](runtime/managed-installations.md). A
+module is portable data. Two users can choose the same module and still have
+different game builds, local paths, saves and test results.
 
-### SimCity 4 source-only publication, in parallel with ownership work
+## Two paths through one core
 
-Prepare a reproducible technical release for Windows SimCity 4 1.1.610.0 (x86), standalone, under
-the tested Apple Silicon/macOS route. It may ship before the whole platform or a player package is
-complete. The release should include the SCGL source and aggregate patch with its full scope,
-a pinned or fully recorded build recipe, notices and corresponding source, a checker that fails
-explicitly under normal and optimized Python, and sanitized evidence.
+```mermaid
+flowchart LR
+    UI[Mac app] --> CLI[CLI operations]
+    Agent[Optional agent] --> CLI
+    CLI --> Core[Rust core]
+    Catalog[Reviewed modules] --> Core
+    Local[Private installation] --> Core
+    Runtime[Versioned runtime] --> Core
+    Core --> Plan[Read-only plan]
+    Plan -->|Authorized execution| Run[Owned session]
+    Run --> Evidence[Private observations]
+    Evidence -->|Select and review| Catalog
+```
 
-Its exit gate is a clean old/new build comparison, exact artifact and input identities, and a fresh
-attributed run through the selected launch, region, and Getting Started Tutorial scenarios.
-The wording must remain bounded: this is a source-only technical finding, not full SC4 compatibility
-or Steam verification. The first post-publication feedback target is two independently reproducible
-reports; it is not a prerequisite for the first announcement.
+**Known game.** Match the edition, select a profile, check host requirements
+and bind the user's files. Show the plan and any required login. A saved
+installation should reopen with its captured inputs. A module update must
+never silently rewrite that installation.
 
-Community sequence: GitHub is canonical, then a technical Simtropolis thread, then Reddit/Discord
-feedback after checking each venue's current rules. Drafts are prepared but never posted as part
-of this roadmap. Lead with the technical finding and evidence; do not advertise AI or platform access.
+**Unknown game.** Start with [local analysis and a private draft](../modules/README.md#adding-a-game).
+An agent can suggest a profile, compare a baseline with one change and ask
+the user to check a specific scene. Keep the draft outside the reviewed
+catalog. Promote only the portable profile, reproducible checks and reviewed
+evidence. If the game requires unsupported authentication or anti-cheat,
+report the blocker. A failed attempt is still useful evidence.
 
-### Ownership engineering
+## Delivery order and checks
 
-Add the smallest core-owned boundary that can enroll installations, lock shared
-prefix/stage resources, supervise foreground execution, and preserve failed
-operations. Test contention, aliases, surviving children, and unsupported
-locking with synthetic inputs. Keep legacy inspection available, but do not
-present it as managed safety.
+1. **Prove a portable module.** Reproduce a named scenario on a second Mac
+   using only documented inputs. Then add a technically different game
+   through the same module contract. Keep game-specific source publication
+   gates [with each module](../modules/README.md). Count independent reruns
+   and record setup steps that still require the maintainer.
+2. **Make a run safe to repeat.** Extend ownership to remaining mutation
+   paths before exposing them in a GUI. Test interruption, stale inputs,
+   conflicting launches, save reconciliation and recovery. For shared Steam,
+   lock by the actual prefix, fingerprint client and helper updates and
+   recheck login separately from game rendering.
+3. **Give the CLI and app one contract.** Expose the existing catalog and
+   managed operations through [versioned results](../agents/README.md#tool-contract-requirements).
+   Cover successful and failed operations, progress, cancellation and user
+   action. Add a preview before binding creation, which currently writes
+   state. Test that a client can reconnect or report recovery after a crash
+   without repeating an installer or starting a second session.
+4. **Ship a small Mac client.** Extend the library with import and plan views,
+   launch/stop controls and a local diagnostic report. The development app
+   already consumes versioned discovery JSON from its bundled CLI. Keep the
+   foreground supervisor alive until shutdown. Do not parse terminal text
+   or duplicate Wine commands in the app. Add a service only if detached
+   execution needs a separate lifetime.
+5. **Validate distribution.** Version the app with its CLI, each runtime
+   and each module independently. Check signing, notarization, relocation,
+   licenses, corresponding source and dependency closure on a clean host.
+   Test install, launch, update failure, rollback and uninstall with sentinel
+   saves. Players should need neither developer tools nor proprietary
+   CrossOver components. Measure time to first launch and recovery success.
 
-Exit when every mutation path routes through the boundary and tests show busy,
-ambiguous, interrupted, and failed operations leave recoverable state.
+## Package and data boundaries
 
-## Medium term: make reviewed results usable
+The development bundle holds the UI, its matching CLI and app icon.
+It still reads modules from the checkout.
+Keep versioned runtime payloads separate from per-installation data. Verify
+origin, digest, archive paths and dependencies before activation. Record the
+architecture of the app, Wine loader, server, graphics components and guest
+executable separately. A native Apple Silicon UI alone says nothing about
+translation requirements.
 
-### Recovery and Steam reverification
-
-Build on the near-term installation ownership and supervision boundary with
-replacement journals and save/config reconciliation. Add Steam artifact
-fingerprints and invalidation for client, WebHelper, wrapper, runtime, and
-profile changes. Reverification must distinguish login-required user action,
-client health, and game scenario results.
-
-Exit when synthetic update, stale-identity, recovery, and interruption cases are
-covered, and a changed fingerprint cannot silently reuse old evidence.
-
-### Experimental player package
-
-Package the runtime and module as separate versioned artifacts. A player package
-must install and update without Rust, MinGW, or a local Wine build; preserve
-original files, plugins, saves, and user data; and provide recovery after a
-failed update or uninstall. It must state architecture and Rosetta/Wine
-requirements, include integrity and license material, and be tested by another
-person on a clean eligible host. No package is promised before those checks.
-
-### Grow by technical diversity
-
-Reverify Isaac before making a current compatibility claim within its Windows
-Steam scope and known login precondition, independently from standalone SC4.
-Add a third distinct game only when its technical behavior adds reusable
-coverage, verification is feasible for a solo maintainer, and the module has
-its own evidence and limits.
-Select games by technical diversity, reuse value, and feasible verification,
-not by catalog size.
-
-## Long term: reuse what evidence justifies
-
-Extract reusable module/runtime pieces only when a second consumer or stable
-dependency boundary requires them. Build a tested agent-facing CLI over the same
-operations humans use, with structured results and explicit user-action states.
-Add MCP, a GUI, or search only after demonstrated demand and measured friction
-justify the extra surface; none is a prerequisite for the first SC4 release.
-
-## Measures and ownership
-
-Track externally reproduced scenarios and configurations, first-run effort,
-maintainer intervention, and regression response time. The maintainer owns the
-root roadmap and shared contracts; each module owns its settings, evidence,
-limitations, and release notes. Record decisions in the existing architecture
-and module documents rather than inventing duplicate frameworks or status
-systems.
+Use macOS Application Support for durable installed state and Caches only for
+rebuildable files. Keep saves, prefixes, logs, accounts and recovery records
+out of module updates. Preserve old artifacts and bindings until the replacement
+passes checks and saves have been reconciled. A public report should identify
+the scenario, observer, game build, profile, runtime and host, with private
+paths and account data removed. Upload requires a separate decision.

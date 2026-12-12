@@ -9,7 +9,7 @@ specified below. The two existing crates remain the implementation boundary.
 ## Implementation status
 
 The signal-termination fix and foundation CI are implemented. The read-only
-module catalog now consumes SC4, Isaac and candidate Arknights descriptors using the contract below.
+module catalog validates every descriptor in the [game catalog](../../modules/README.md) using the contract below.
 Launch planning no longer materializes stages; execution explicitly prepares
 them. Existing stages requiring refresh/rebuild are retained and refused, and
 absent stages are built and validated in a unique sibling before activation.
@@ -19,6 +19,10 @@ A [managed standalone subset](../runtime/managed-installations.md) now creates
 new installation-owned prefixes/stages, captures profiles and executable/payload
 digests, holds OS locks through foreground Wine-server quiescence, retains
 interrupted-session markers, and performs exact file replacement/restoration.
+Managed game launch now defaults to unlimited play, with optional deadlines,
+signal cancellation and an installation-scoped stop command. Ownership remains
+held through confirmed Wine-server shutdown; interrupted stop requests block
+new launches until stop/recovery completes.
 Its private format is `portcellar-managed-standalone-v1`: prefix and stage paths
 are derived within a newly created root. It does not enroll existing prefixes
 or implement the wider binding format proposed below. Typed `registry_entries`
@@ -31,9 +35,24 @@ unimplemented. Staging checks and rename alone are not a concurrency boundary.
 Legacy execution retains that limitation on unmanaged resources and refuses
 known managed resources rather than silently bypassing their owner.
 
+## Diagnostics and compatibility
+
+The CLI uses `system_report()` for `doctor` and `engines`. This inspects the
+host and Steam client without selecting a game. Client probes keep the
+selected Wine and prefix paths for polling and shutdown. See the
+[selection rules](../../components/steam/README.md#inspect-the-client).
+These paths do not establish process ownership or artifact identity.
+
+New game operations take a profile or a managed installation. The original
+no-profile Rust entry points, including `doctor_report()`, retain their
+built-in behavior through [legacy.rs](../../crates/portcellar-core/src/legacy.rs).
+For a native Steam install with multiple app bundles, the profile's install
+directory hint must match a bundle stem. A single bundle needs no hint.
+
 ## Baseline gaps and selected behavior
 
-Safe execution precedes expanding the public module execution API.
+The following observations describe the original baseline. See the implementation
+status above for fixes already made.
 
 | Observed implementation | Required next behavior |
 | --- | --- |
@@ -56,25 +75,25 @@ package resolver, or second implementation of profile settings. The existing
 profile catalog remains available with its existing behavior.
 
 The first new operations are read-only `game modules --root modules` and
-`game module --root modules --id simcity-4`. They enumerate/validate descriptors
+`game module --root modules --id <module-id>`. They enumerate/validate descriptors
 and display their referenced profiles. They do not launch, install, fetch,
 select a user's installation, or execute module scripts.
 
-Complete example for the first descriptor:
+Example descriptor for a hypothetical game with one profile:
 
 ```toml
 format_version = "portcellar-module-v1"
-id = "simcity-4"
-name = "SimCity 4"
+id = "example-game"
+name = "Example Game"
 revision = 1
 
 [[variants]]
-id = "windows-1-1-610"
-name = "Windows Deluxe 1.1.610.0 (x86)"
+id = "windows-standalone"
+name = "Windows standalone"
 
 [[variants.profiles]]
-id = "scgl"
-path = "profiles/windows-1.1.610.toml"
+id = "baseline"
+path = "profiles/baseline.toml"
 ```
 
 The contract is deliberately limited:
@@ -104,7 +123,7 @@ The contract is deliberately limited:
 - For v1 public modules, reject host-specific `windows_install_path`,
   `wine_engine_path`, and nonempty `runtime_artifacts`. Those artifacts currently
   contain local source paths; a digest-based artifact binding is a separate
-  execution contract. Do not pretend the SC4 profile installs its patch.
+  execution contract. A catalog entry cannot install a patch.
 - A profile requiring Steam must have a variant `stores.steam` equal to its
   legacy numeric `app_id`. A standalone profile needs no Steam ID. Optional
   Steam metadata on a standalone variant does not change execution policy.
@@ -216,9 +235,9 @@ and copy or overwrite arbitrary host data as part of automatic recovery.
 
 ## Steam updates: observe, invalidate, reverify
 
-Extend `analyze/steam_client.rs` and existing runtime Steam code. A future
-`components/steam/` contains shared policy and scenarios only when those files
-exist. No updater service or fork of the proprietary Steam client is needed.
+Extend `analyze/steam_client.rs` and existing runtime Steam code. Keep shared
+policy and scenarios in the [Steam guide](../../components/steam/README.md).
+No updater service or fork of the proprietary Steam client is needed.
 
 Record client build/channel when observable, SHA-256 of Steam and original CEF
 WebHelper executables, wrapper digest/policy revision, runtime digest, and
@@ -245,19 +264,12 @@ save/account/Cloud implications, not a routine Steam rollback. Do not pin or
 automatically downgrade Valve's client; it may update again or cease to work
 with server-side services. Updates to Wine and module policy are separate.
 
-## SCGL publication boundary
+## Patch publication
 
-See the [source review](../../modules/simcity-4/docs/investigation.md#source-and-license-review).
-Keep the aggregate patch for reproducing the historical investigation. Its
-16-file scope is broader than texture slot ordering. An upstream submission
-should isolate that ABI correction and its regression check, then independently
-test the smaller patch; do not attribute the aggregate result to it.
-
-Source applicability and license identification can be reviewed now. Binary
-distribution remains gated on a pinned build recipe, dependency notices and
-source obligations, old/new ABI regression results, and fresh attributed game
-observations. Rebuilding the same source need not reproduce an old binary hash;
-record the new artifact honestly and reverify it.
+Keep the source revision, license, patch scope, build instructions and checks
+with the code they describe. Verify narrower changes independently before
+attributing an aggregate result to them. Record rebuilt artifact hashes and
+repeat the affected scenarios. See the [Wine patch index](../../runtimes/wine/patches/README.md).
 
 ## Implementation order and proof
 
@@ -266,7 +278,7 @@ record the new artifact honestly and reverify it.
 2. Add conservative stage preservation. Failed copy/patch and refresh requests
    must leave sentinel saves and the source unchanged.
 3. Add the read-only module catalog independently of runtime safety changes.
-   Cover valid SC4, unknown fields/version, duplicate IDs, escaping/symlink
+   Cover all published descriptors, unknown fields/version, duplicate IDs, escaping/symlink
    paths, Steam mismatch, and forbidden public host paths/artifacts.
 4. Add managed installation ownership and locking across all mutation callers.
    Use two OS processes for contention tests; test aliases, separate prefixes,

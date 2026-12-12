@@ -32,12 +32,12 @@ jobs:
       - name: Test the macOS library
         run: swift test --package-path apps/PortCellar
 
-      - name: Load the SimCity 4 profile catalog
-        run: cargo run --locked --quiet -- game profiles --root modules/simcity-4/profiles
+      - name: Validate all public modules and referenced profiles
+        run: cargo run --locked --quiet -- game modules --root modules
 
-      - name: Inspect public modules
+      - name: Check direct profile and individual module selection
         run: |
-          cargo run --locked --quiet -- game modules --root modules
+          cargo run --locked --quiet -- game profiles --root modules/simcity-4/profiles
           cargo run --locked --quiet -- game module --root modules --id binding-of-isaac-rebirth
 
       - name: Check the Korean publisher downloader without network or game files
