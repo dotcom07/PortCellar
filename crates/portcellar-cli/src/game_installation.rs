@@ -5,6 +5,7 @@ use std::{
     collections::BTreeMap,
     ffi::OsString,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 
@@ -26,7 +27,7 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
         ],
         "plan" => &["--root", "--installer", "--installer-arg"],
         "prepare" => &["--root"],
-        "launch" | "recover" => &["--root", "--timeout-seconds"],
+        "launch" | "recover" | "stop" => &["--root", "--timeout-seconds"],
         "install" => &[
             "--root",
             "--installer",
@@ -108,8 +109,12 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
                 .map_err(|_| error("timeout must be an integer number of seconds"))
         })
         .transpose()?
-        .unwrap_or(3600);
-    if timeout == 0 || timeout > 86400 {
+        .unwrap_or(match operation.as_str() {
+            "launch" => 0,
+            "stop" => 30,
+            _ => 3600,
+        });
+    if (timeout == 0 && operation != "launch") || timeout > 86400 {
         return Err(error("timeout must be between 1 and 86400 seconds"));
     }
     let timeout = Duration::from_secs(timeout);
@@ -132,7 +137,12 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             println!("staged game prepared; game process was not launched");
         }
         "launch" => {
-            checked(installation.launch(timeout)?, "launch")?;
+            let _signals = LaunchSignals::new()?;
+            checked(
+                installation
+                    .launch_cancellable((!timeout.is_zero()).then_some(timeout), &CANCELLED)?,
+                "launch",
+            )?;
             println!(
                 "foreground launch completed and Wine server stopped; gameplay remains unverified"
             );
@@ -162,6 +172,10 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             installation.restore(required("--target")?)?;
             println!("owned file change restored; recovery data retained");
         }
+        "stop" => {
+            installation.stop(timeout)?;
+            println!("Owned Wine session stopped; session marker cleared");
+        }
         "recover" => {
             installation.recover(timeout)?;
             println!("Wine server stopped; interrupted-session marker cleared");
@@ -181,4 +195,52 @@ fn checked(code: i32, operation: &str) -> Result<()> {
         )));
     }
     Ok(())
+}
+
+static CANCELLED: AtomicBool = AtomicBool::new(false);
+
+struct LaunchSignals {
+    #[cfg(target_os = "macos")]
+    previous: Vec<(libc::c_int, libc::sigaction)>,
+}
+
+impl LaunchSignals {
+    fn new() -> Result<Self> {
+        CANCELLED.store(false, Ordering::Relaxed);
+        let mut guard = Self {
+            #[cfg(target_os = "macos")]
+            previous: Vec::new(),
+        };
+        #[cfg(target_os = "macos")]
+        for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+            // The handler only sets a lock-free flag; cleanup runs on the main thread.
+            unsafe {
+                let mut action: libc::sigaction = std::mem::zeroed();
+                let mut previous = std::mem::zeroed();
+                action.sa_sigaction = request_cancellation as *const () as usize;
+                action.sa_flags = libc::SA_RESTART;
+                libc::sigemptyset(&mut action.sa_mask);
+                if libc::sigaction(signal, &action, &mut previous) != 0 {
+                    return Err(std::io::Error::last_os_error().into());
+                }
+                guard.previous.push((signal, previous));
+            }
+        }
+        Ok(guard)
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn request_cancellation(_: libc::c_int) {
+    CANCELLED.store(true, Ordering::Relaxed);
+}
+
+impl Drop for LaunchSignals {
+    fn drop(&mut self) {
+        #[cfg(target_os = "macos")]
+        for (signal, previous) in self.previous.iter().rev() {
+            // Restore the caller's dispositions after the owned session is quiescent.
+            unsafe { libc::sigaction(*signal, previous, std::ptr::null_mut()) };
+        }
+    }
 }

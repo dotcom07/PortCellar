@@ -233,6 +233,39 @@ fn a_launcher_exit_keeps_the_lock_until_the_wine_server_finishes() {
 }
 
 #[test]
+fn ending_the_main_game_terminates_its_owned_helper() {
+    let f = Fixture::new("helper-cleanup");
+    write_script(&f.request.wine, "if [ \"$1\" = wineboot.exe ]; then mkdir -p \"$WINEPREFIX/drive_c\"; touch \"$WINEPREFIX/system.reg\"; exit 0; fi\nif [ \"$1\" = reg.exe ]; then exit 0; fi\n/bin/sleep 30 &\nprintf '%s' \"$!\" > \"$WINEPREFIX/helper.pid\"\nexit 0\n");
+    write_script(&f.request.wine.parent().unwrap().join("wineserver"), "if [ \"$1\" = -k ] && [ -f \"$WINEPREFIX/helper.pid\" ]; then kill \"$(cat \"$WINEPREFIX/helper.pid\")\"; fi\nexit 0\n");
+    let i = f.create();
+    let result = i.launch(Duration::from_secs(5));
+    let pid = fs::read_to_string(i.root().join("prefix/helper.pid")).unwrap();
+    let start = std::time::Instant::now();
+    let alive = loop {
+        let alive = Command::new("/bin/kill")
+            .args(["-0", &pid])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success();
+        if !alive || start.elapsed() >= Duration::from_secs(2) {
+            break alive;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    if alive {
+        let _ = Command::new("/bin/kill").arg(&pid).status();
+    }
+    assert_eq!(result.unwrap(), 0);
+    assert!(
+        !alive,
+        "the main game exited but its owned helper remained alive"
+    );
+    assert!(!i.root().join(".portcellar-session.toml").exists());
+}
+
+#[test]
 fn changed_bindings_and_unknown_nested_profile_fields_are_rejected() {
     let f = Fixture::new("binding");
     let i = f.create();
@@ -498,4 +531,27 @@ fn another_process_cannot_mutate_an_active_or_interrupted_installation() {
     std::thread::sleep(Duration::from_millis(1100));
     i.recover(Duration::from_secs(5)).unwrap();
     i.prepare().unwrap();
+}
+
+#[test]
+fn a_pending_stop_blocks_launch_until_owned_recovery() {
+    let f = Fixture::new("stop-request");
+    let i = f.create();
+    fs::write(
+        i.root().join(".portcellar-stop-request.toml"),
+        "operation = 'stop'\n",
+    )
+    .unwrap();
+    assert!(i
+        .launch_cancellable(None, &std::sync::atomic::AtomicBool::new(false))
+        .is_err());
+    assert!(!i.root().join("prefix").exists());
+    assert!(!i.root().join("stage").exists());
+    i.stop(Duration::from_secs(5)).unwrap();
+    assert!(!i.root().join(".portcellar-stop-request.toml").exists());
+    assert_eq!(
+        i.launch_cancellable(None, &std::sync::atomic::AtomicBool::new(false))
+            .unwrap(),
+        0
+    );
 }

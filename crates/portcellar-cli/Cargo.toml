@@ -11,3 +11,6 @@ path = "src/main.rs"
 
 [dependencies]
 portcellar-core = { path = "../portcellar-core" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"

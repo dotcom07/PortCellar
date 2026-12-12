@@ -11,15 +11,27 @@ can be explicitly bound. The legacy routes keep their existing backend support.
 
 ## Create and plan
 
+From the repository root, list profiles with
+`cargo run -- game modules --root modules`. Select a standalone game profile
+and check its [module instructions](../../modules/README.md) first.
+Set `MODULE`, `VARIANT`, and `PROFILE` to the three IDs printed together.
+Choose a new lowercase, hyphen-separated `INSTALL_ID` and absolute local
+paths for `GAME_DIR` and `WINE`. Keep these variables in the same shell.
+
 ```sh
 mkdir -p .portcellar/installations
+ROOT="$PWD/.portcellar/installations/${INSTALL_ID:?}"
 cargo run -- game installation create \
-  --root .portcellar/installations/arknights-kr --id arknights-kr \
-  --module arknights --variant windows-korea --profile wine-dxmt \
-  --source-root /path/to/installed/game --wine /path/to/Wine/bin/wine64 \
-  --dxmt-root /path/to/DXMT
-cargo run -- game installation plan --root .portcellar/installations/arknights-kr
+  --root "${ROOT:?}" --id "$INSTALL_ID" \
+  --module "${MODULE:?}" --variant "${VARIANT:?}" --profile "${PROFILE:?}" \
+  --source-root "${GAME_DIR:?}" --wine "${WINE:?}"
+cargo run -- game installation plan --root "${ROOT:?}"
 ```
+
+For a DXMT profile append `--dxmt-root "$DXMT_ROOT"` to **create** with
+the local payload directory. Use `--module-root` on create to select a
+different catalog. Creating a binding writes private state. Only the
+subsequent plan is read-only.
 
 The parent must exist; creation refuses any existing installation directory
 and any parent already inside a managed installation.
@@ -28,8 +40,7 @@ source and runtime remain outside the new installation. Creation captures an
 exact catalog tuple and profile, SHA-256 of Wine and wineserver, and SHA-256 of
 every selected DXMT DLL. It does not hash Wine's entire library/dependency closure
 or verify signing, translation requirements or packaging. No third-party setup
-script executes. See the [Arknights module](../../modules/arknights/README.md)
-for source provenance and candidate limitations.
+script executes.
 
 Plans inspect without creating prefix, stage, locks, logs or recovery files.
 They are advisory; execution rechecks inputs after taking the OS lock.
@@ -46,6 +57,7 @@ They are advisory; execution rechecks inputs after taking the OS lock.
 | `logs/` | Wine output and module logs |
 | `recovery/` | Original/replacement files and durable change records |
 | `.portcellar-session.toml` | In-flight/interrupted Wine session marker |
+| `.portcellar-stop-request.toml` | Pending stop; prevents a preparing launch from starting another process |
 
 Keep the entire directory private and ignored. Prefixes can contain accounts
 and game payloads. Core-owned prefix/home/temp values override profile settings;
@@ -54,10 +66,13 @@ owned logs. The standard `Z:` host-root mapping is removed after initialization.
 These controls reduce accidental access; Wine is not a host security sandbox.
 
 ```sh
-cargo run -- game installation prepare --root .portcellar/installations/arknights-kr
-cargo run -- game installation launch --root .portcellar/installations/arknights-kr \
-  --timeout-seconds 3600
+cargo run -- game installation prepare --root "${ROOT:?}"
+cargo run -- game installation launch --root "${ROOT:?}"
 ```
+
+Launch runs in the foreground. To request a stop from a second shell, set
+`ROOT` there to the same absolute installation directory and run
+`cargo run -- game installation stop --root "${ROOT:?}"` from the repository root.
 
 Prepare copies the game and refuses refresh/replacement of a populated stage
 whose source fingerprint changed. Originals and saves remain intact. It does
@@ -69,24 +84,45 @@ foreground. DXMT and game-specific DLL exceptions are scoped to the profile.
 
 The one lock covers this installation's fixed child resources. Filesystem aliases
 refer to the same lock file; separate installations can run independently.
-Locks are never unlinked or stolen. A launcher exit alone does not end ownership:
-the selected `wineserver -w` must finish. CLI timeouts are per subprocess,
-between 1 and 86400 seconds. Core returns numeric exit codes; the CLI reports
-nonzero codes as errors. Signals/timeouts
-are failures. Process/session completion does not verify rendering or gameplay.
+Locks are never unlinked or stolen. Game launch has no time limit by default;
+`--timeout-seconds 0` also selects unlimited play. A positive value up to 86400
+seconds sets a game deadline. Prefix initialization remains bounded (3600 seconds
+per subprocess when launch is unlimited). Other operations require a positive
+timeout. The existing core `launch(Duration)` API remains bounded;
+`launch_cancellable(None, &AtomicBool)` selects unlimited execution.
+
+The selected game executable defines the session lifetime: when it exits, the
+runtime terminates this prefix's remaining Wine helpers with the bound
+`wineserver -k` and confirms quiescence with `wineserver -w` before releasing
+ownership. Use the game executable directly; a launcher that exits while handing
+off to another game process is not supported by this launch route. Initializers
+and installers still wait for their Wine children to finish normally.
+
+The CLI handles Ctrl+C, SIGTERM and terminal SIGHUP during managed game launch.
+Cancellation and game timeouts reap the direct child and perform prefix-scoped
+shutdown. Automatic cleanup allows 30 seconds per subprocess. Stop defaults to
+30 seconds and sends its request before waiting for the launch lock; pending
+requests also prevent another launch. The marker is cleared only under ownership
+after server quiescence. A failed cleanup retains state and returns an error.
+Core preserves numeric exit codes; the CLI reports nonzero codes, cancellation
+and timeouts as errors. Process/session completion does not verify gameplay.
 
 ## Installer experiment
 
+Use a separate installation root for this experiment. If the module documents
+an installer profile, create that binding with its required inputs first.
+An empty real directory can supply the source for an installer-only experiment.
+Set `INSTALLER_ROOT` to that binding. Review any silent installation argument
+against the specific installer before use.
+
 ```sh
-cargo run -- game installation plan --root .portcellar/installations/arknights-kr \
+cargo run -- game installation plan --root "${INSTALLER_ROOT:?}" \
   --installer /path/to/setup.exe --installer-arg /quiet
-cargo run -- game installation install --root .portcellar/installations/arknights-kr \
+cargo run -- game installation install --root "${INSTALLER_ROOT:?}" \
   --installer /path/to/setup.exe --installer-arg /quiet --timeout-seconds 3600
 ```
 
-Use the module's `installer-baseline` profile without a DXMT payload for a
-separate installer binding. An empty input directory satisfies its required
-source input. The selected EXE is hashed, copied inside the owned prefix,
+The selected EXE is hashed, copied inside the owned prefix,
 rechecked and invoked by its `C:` path; the original is preserved. Install does
 not launch a game or rebind the source automatically. Inspect the output, then
 explicitly create a game binding from the installed directory. Keep the original
@@ -96,10 +132,10 @@ The installer's own host-path/network behavior still requires review.
 ## Exact file changes
 
 ```sh
-cargo run -- game installation replace --root .portcellar/installations/arknights-kr \
+cargo run -- game installation replace --root "${ROOT:?}" \
   --target helper.dll --artifact /path/to/reviewed/helper.dll \
   --original-sha256 ORIGINAL_SHA256 --replacement-sha256 REPLACEMENT_SHA256
-cargo run -- game installation restore --root .portcellar/installations/arknights-kr \
+cargo run -- game installation restore --root "${ROOT:?}" \
   --target helper.dll
 ```
 
@@ -123,16 +159,20 @@ An interrupted supervisor or unconfirmed server shutdown leaves a marker that
 blocks subsequent mutations. Close the owned game normally, then run:
 
 ```sh
-cargo run -- game installation recover --root .portcellar/installations/arknights-kr \
+cargo run -- game installation recover --root "${ROOT:?}" \
   --timeout-seconds 30
 ```
 
 Recovery acquires ownership, rechecks inputs and waits for the selected Wine
-server before clearing the marker. It does not kill unknown processes, reset a
-prefix or restore saves. A changed engine requires manual reconciliation.
+server before clearing session/stop markers. Use `installation stop` to terminate
+this installation's Wine session, including leftovers from an interrupted
+supervisor. SIGKILL, host shutdown and runtime failures cannot be caught by the
+supervisor; stop/recover is required after such interruptions. Recovery does not
+kill unknown processes, reset a prefix or restore saves. A changed engine
+requires manual reconciliation.
 External Wine tools do not honor PortCellar locks; do not launch them against
 this prefix concurrently. Legacy runners and filesystem mutation entry points
-refuse managed resources. Existing unmanaged SC4/Isaac/Steam routes retain
+refuse managed resources. Existing unmanaged launch routes retain
 their limitations; the broader migration contract remains in
 [foundation decisions](../architecture/foundation-decisions.md).
 
@@ -140,5 +180,5 @@ Synthetic core/CLI tests use temporary directories and shell fixtures, not
 downloaded Wine, games or accounts. They exercise source/save preservation,
 planning purity, exact changes, stale-restore refusal, Unicode paths/settings,
 typed registry arguments, runtime/payload changes, architecture selection,
-two-process contention and supervisor interruption. They do not prove a real
-Wine build's server semantics or game compatibility.
+two-process contention, signal/stop cleanup and supervisor interruption. They do
+not prove a real Wine build's server semantics or game compatibility.

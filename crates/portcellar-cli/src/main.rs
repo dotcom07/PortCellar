@@ -152,7 +152,8 @@ fn print_help() {
         "  portcellar game installation plan --root DIR [--installer EXE] [--installer-arg VALUE]"
     );
     println!("  portcellar game installation prepare --root DIR");
-    println!("  portcellar game installation launch|recover --root DIR [--timeout-seconds N]");
+    println!("  portcellar game installation launch --root DIR [--timeout-seconds N] (default unlimited; 0 also means unlimited)");
+    println!("  portcellar game installation stop|recover --root DIR [--timeout-seconds N]");
     println!("  portcellar game installation install --root DIR --installer EXE [--installer-arg VALUE] [--timeout-seconds N]");
     println!("  portcellar game installation replace --root DIR --target RELATIVE --artifact FILE --original-sha256 HASH|absent --replacement-sha256 HASH");
     println!("  portcellar game installation restore --root DIR --target RELATIVE");

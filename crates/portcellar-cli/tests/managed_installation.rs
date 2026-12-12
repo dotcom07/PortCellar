@@ -42,8 +42,8 @@ fn cli_owns_a_standalone_installation_without_executing_during_planning() {
     fs::write(root.join("source/helper.dll"), b"original").unwrap();
     fs::create_dir_all(root.join("engine/bin")).unwrap();
     let wine = root.join("engine/bin/wine");
-    script(&wine, "if [ \"$1\" = wineboot.exe ]; then mkdir -p \"$WINEPREFIX/drive_c\"; touch \"$WINEPREFIX/system.reg\"; fi\nexit 0\n");
-    script(&root.join("engine/bin/wineserver"), "exit 0\n");
+    script(&wine, "if [ \"$1\" = wineboot.exe ]; then mkdir -p \"$WINEPREFIX/drive_c\"; touch \"$WINEPREFIX/system.reg\"; exit 0; fi\nif [ \"$1\" = reg.exe ]; then exit 0; fi\nif [ -f \"$WINEPREFIX/hold-game\" ]; then /bin/sleep 30 & helper=$!; printf '%s %s' \"$$\" \"$helper\" > \"$WINEPREFIX/pids\"; touch \"$WINEPREFIX/game-entered\"; wait \"$helper\"; fi\nexit 0\n");
+    script(&root.join("engine/bin/wineserver"), "if [ \"$1\" = -k ] && [ ! -f \"$WINEPREFIX/pids\" ]; then exit 1; fi\nif [ \"$1\" = -k ] && [ -f \"$WINEPREFIX/pids\" ]; then read game helper < \"$WINEPREFIX/pids\" || :; kill \"$game\" \"$helper\" 2>/dev/null || :; fi\nexit 0\n");
     let installation = root.join("install-a");
     let path = installation.to_str().unwrap();
     succeeds(&[
@@ -121,6 +121,16 @@ fn cli_owns_a_standalone_installation_without_executing_during_planning() {
         "--timeout-seconds",
         "5",
     ]);
+    succeeds(&[
+        "game",
+        "installation",
+        "launch",
+        "--root",
+        path,
+        "--timeout-seconds",
+        "0",
+    ]);
+    succeeds(&["game", "installation", "stop", "--root", path]);
     assert!(installation.join("logs/wine.log").is_file());
     let installer = root.join("setup.exe");
     fs::write(&installer, b"installer").unwrap();
@@ -148,10 +158,99 @@ fn cli_owns_a_standalone_installation_without_executing_during_planning() {
         fs::read(root.join("source/helper.dll")).unwrap(),
         b"original"
     );
+    for stop in ["command", "INT", "TERM", "HUP"] {
+        fs::write(installation.join("prefix/hold-game"), b"").unwrap();
+        let entered = installation.join("prefix/game-entered");
+        if entered.exists() {
+            fs::remove_file(&entered).unwrap();
+        }
+        let mut child = Command::new(env!("CARGO_BIN_EXE_portcellar"))
+            .args(["game", "installation", "launch", "--root", path])
+            .spawn()
+            .unwrap();
+        let start = std::time::Instant::now();
+        while !entered.exists() {
+            assert!(start.elapsed() < std::time::Duration::from_secs(5));
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let pids = fs::read_to_string(installation.join("prefix/pids")).unwrap();
+        let other_prefix = root.join("other-prefix");
+        fs::create_dir_all(&other_prefix).unwrap();
+        fs::write(other_prefix.join("hold-game"), b"").unwrap();
+        let other_entered = other_prefix.join("game-entered");
+        if other_entered.exists() {
+            fs::remove_file(&other_entered).unwrap();
+        }
+        let mut unrelated = Command::new(&wine)
+            .arg("G:\\Game.exe")
+            .env("WINEPREFIX", &other_prefix)
+            .spawn()
+            .unwrap();
+        let start = std::time::Instant::now();
+        while !other_entered.exists() {
+            assert!(start.elapsed() < std::time::Duration::from_secs(5));
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let other_pids = fs::read_to_string(other_prefix.join("pids")).unwrap();
+        if stop == "command" {
+            succeeds(&["game", "installation", "stop", "--root", path]);
+        } else {
+            assert!(Command::new("/bin/kill")
+                .args([&format!("-{stop}"), &child.id().to_string()])
+                .status()
+                .unwrap()
+                .success());
+        }
+        let start = std::time::Instant::now();
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            assert!(start.elapsed() < std::time::Duration::from_secs(5));
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        let start = std::time::Instant::now();
+        let remaining = loop {
+            let remaining: Vec<_> = pids.split_whitespace().filter(|pid| alive(pid)).collect();
+            if remaining.is_empty() || start.elapsed() >= std::time::Duration::from_secs(2) {
+                break remaining;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        let marker_retained = installation.join(".portcellar-session.toml").exists();
+        let unrelated_survived =
+            unrelated.try_wait().unwrap().is_none() && other_pids.split_whitespace().all(alive);
+        let other_helper = other_pids.split_whitespace().nth(1).unwrap();
+        let _ = Command::new("/bin/kill").arg(other_helper).status();
+        unrelated.wait().unwrap();
+        for pid in &remaining {
+            let _ = Command::new("/bin/kill").arg(pid).status();
+        }
+        assert!(
+            !status.success(),
+            "stopping must not report gameplay completion"
+        );
+        assert!(unrelated_survived, "another Wine prefix was stopped");
+        assert!(
+            remaining.is_empty(),
+            "{stop} left owned processes: {remaining:?}"
+        );
+        assert!(!marker_retained, "{stop} left the installation blocked");
+    }
     fs::remove_dir_all(root).unwrap();
 }
 
 fn script(path: &Path, text: &str) {
     fs::write(path, format!("#!/bin/sh\nset -eu\n{text}")).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn alive(pid: &str) -> bool {
+    Command::new("/bin/kill")
+        .args(["-0", pid])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success()
 }

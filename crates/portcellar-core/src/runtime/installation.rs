@@ -15,11 +15,13 @@ use std::{
     fs::{self, File, OpenOptions},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 
 const BINDING: &str = ".portcellar-installation.toml";
 const SESSION: &str = ".portcellar-session.toml";
+const STOP_REQUEST: &str = ".portcellar-stop-request.toml";
 
 #[derive(Debug, Clone)]
 pub struct InstallationRequest {
@@ -247,13 +249,23 @@ impl ManagedInstallation {
     }
 
     pub fn launch(&self, timeout: Duration) -> Result<i32> {
-        validate_timeout(timeout)?;
+        self.launch_cancellable(Some(timeout), &AtomicBool::new(false))
+    }
+
+    pub fn launch_cancellable(
+        &self,
+        timeout: Option<Duration>,
+        cancelled: &AtomicBool,
+    ) -> Result<i32> {
+        if let Some(timeout) = timeout {
+            validate_timeout(timeout)?;
+        }
         let _guard = self.acquire()?;
         self.ensure_idle()?;
         self.prepare_stage()?;
-        self.prepare_prefix(timeout)?;
+        self.prepare_prefix(timeout.unwrap_or(Duration::from_secs(3600)), cancelled)?;
         self.prepare_dxmt()?;
-        self.run_owned(&self.launch_plan()?, timeout)
+        self.run_owned(&self.launch_plan()?, timeout, cancelled, true)
     }
 
     pub fn install(&self, installer: &Path, args: &[OsString], timeout: Duration) -> Result<i32> {
@@ -261,7 +273,8 @@ impl ManagedInstallation {
         let _guard = self.acquire()?;
         self.ensure_idle()?;
         let (plan, hash) = self.selected_installer_plan(installer, args)?;
-        self.prepare_prefix(timeout)?;
+        let cancelled = AtomicBool::new(false);
+        self.prepare_prefix(timeout, &cancelled)?;
         let directory = confined(&self.root, "prefix/drive_c/portcellar/installers")?;
         fs::create_dir_all(&directory)?;
         let target = confined(
@@ -276,7 +289,7 @@ impl ManagedInstallation {
                 "installer changed while copying; copied file retained",
             ));
         }
-        self.run_owned(&plan, timeout)
+        self.run_owned(&plan, Some(timeout), &cancelled, false)
     }
 
     pub fn replace(
@@ -311,16 +324,49 @@ impl ManagedInstallation {
         )
     }
 
-    pub fn recover(&self, timeout: Duration) -> Result<()> {
+    pub fn stop(&self, timeout: Duration) -> Result<()> {
         validate_timeout(timeout)?;
-        let _guard = self.acquire()?;
+        macos_execution()?;
+        self.recheck()?;
+        let request = confined(&self.root, STOP_REQUEST)?;
+        match write_record(&request, &BTreeMap::from([("operation", "stop")])) {
+            Ok(()) => {}
+            Err(crate::PortCellarError::Io(error))
+                if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+        // Cancellation must reach Wine before waiting for the launcher's lock.
+        self.stop_server(timeout)?;
+        let _guard = self.acquire_wait(Some(timeout))?;
         self.wait_server(timeout)?;
+        self.clear_session()?;
+        self.clear_stop_request()
+    }
+
+    fn clear_stop_request(&self) -> Result<()> {
+        let request = confined(&self.root, STOP_REQUEST)?;
+        if request.try_exists()? {
+            fs::remove_file(request)?;
+            File::open(&self.root)?.sync_all()?;
+        }
+        Ok(())
+    }
+
+    fn clear_session(&self) -> Result<()> {
         let session = confined(&self.root, SESSION)?;
         if session.try_exists()? {
             fs::remove_file(session)?;
             File::open(&self.root)?.sync_all()?;
         }
         Ok(())
+    }
+
+    pub fn recover(&self, timeout: Duration) -> Result<()> {
+        validate_timeout(timeout)?;
+        let _guard = self.acquire()?;
+        self.wait_server(timeout)?;
+        self.clear_session()?;
+        self.clear_stop_request()
     }
 
     fn recheck(&self) -> Result<()> {
@@ -356,6 +402,10 @@ impl ManagedInstallation {
     }
 
     fn acquire(&self) -> Result<File> {
+        self.acquire_wait(None)
+    }
+
+    fn acquire_wait(&self, timeout: Option<Duration>) -> Result<File> {
         macos_execution()?;
         self.recheck()?;
         let directory = confined(&self.root, ".portcellar-locks")?;
@@ -367,15 +417,30 @@ impl ManagedInstallation {
             .create(true)
             .truncate(false)
             .open(path)?;
-        file.try_lock().map_err(|error| {
-            invalid(format!("installation busy or locking unavailable: {error}"))
-        })?;
+        let start = Instant::now();
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(fs::TryLockError::WouldBlock)
+                    if timeout.is_some_and(|limit| start.elapsed() < limit) =>
+                {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(error) => {
+                    return Err(invalid(format!(
+                        "installation busy or locking unavailable: {error}"
+                    )));
+                }
+            }
+        }
         self.recheck()?;
         Ok(file)
     }
 
     fn ensure_idle(&self) -> Result<()> {
-        if confined(&self.root, SESSION)?.try_exists()? {
+        if confined(&self.root, SESSION)?.try_exists()?
+            || confined(&self.root, STOP_REQUEST)?.try_exists()?
+        {
             return Err(invalid(
                 "interrupted or active session retained; use installation recover after Wine stops",
             ));
@@ -501,7 +566,7 @@ impl ManagedInstallation {
         Ok(environment)
     }
 
-    fn prepare_prefix(&self, timeout: Duration) -> Result<()> {
+    fn prepare_prefix(&self, timeout: Duration, cancelled: &AtomicBool) -> Result<()> {
         if !confined(&self.root, "prefix/system.reg")?.try_exists()? {
             let plan = CommandPlan {
                 program: self.binding.wine.clone(),
@@ -509,7 +574,7 @@ impl ManagedInstallation {
                 envs: self.environment(false)?,
                 current_dir: None,
             };
-            if self.run_owned(&plan, timeout)? != 0 {
+            if self.run_owned(&plan, Some(timeout), cancelled, false)? != 0 {
                 return Err(invalid("Wine prefix initialization failed; state retained"));
             }
         }
@@ -558,12 +623,12 @@ impl ManagedInstallation {
             envs: self.environment(false)?,
             current_dir: None,
         };
-        if self.run_owned(&plan, timeout)? != 0 {
+        if self.run_owned(&plan, Some(timeout), cancelled, false)? != 0 {
             return Err(invalid("Wine Windows version configuration failed"));
         }
         for mut plan in super::wine::wine_registry_plans(&self.runtime(), &self.profile)? {
             plan.envs = self.environment(false)?;
-            if self.run_owned(&plan, timeout)? != 0 {
+            if self.run_owned(&plan, Some(timeout), cancelled, false)? != 0 {
                 return Err(invalid(
                     "module registry configuration failed; prefix retained",
                 ));
@@ -610,8 +675,13 @@ impl ManagedInstallation {
         Ok(())
     }
 
-    fn run_owned(&self, plan: &CommandPlan, timeout: Duration) -> Result<i32> {
-        validate_timeout(timeout)?;
+    fn run_owned(
+        &self,
+        plan: &CommandPlan,
+        timeout: Option<Duration>,
+        cancelled: &AtomicBool,
+        stop_on_exit: bool,
+    ) -> Result<i32> {
         for child in [
             "prefix",
             "home/tmp",
@@ -627,15 +697,49 @@ impl ManagedInstallation {
         let marker = confined(&self.root, SESSION)?;
         write_record(&marker, &BTreeMap::from([("operation", "foreground-wine")]))?;
         let log = confined(&self.root, "logs/wine.log")?;
-        let result = run_foreground(plan, timeout, Some(&log));
-        // A launcher exiting does not prove its Wine children have stopped.
-        self.wait_server(timeout)?;
-        fs::remove_file(&marker)?;
-        File::open(&self.root)?.sync_all()?;
+        let stop_request = confined(&self.root, STOP_REQUEST)?;
+        let mut result =
+            run_foreground(plan, timeout, Some(&log), Some((cancelled, &stop_request)));
+        if stop_on_exit || !matches!(result, Ok(0)) {
+            self.stop_server(Duration::from_secs(30))?;
+        } else {
+            // Initializers/installers may hand off to another Wine process.
+            if let Err(error) = self.wait_server_cancellable(
+                timeout.unwrap_or(Duration::from_secs(3600)),
+                Some((cancelled, &stop_request)),
+            ) {
+                self.stop_server(Duration::from_secs(30))?;
+                result = Err(error);
+            }
+        }
+        self.clear_session()?;
         result
     }
 
+    fn stop_server(&self, timeout: Duration) -> Result<()> {
+        if !self.root.join("prefix").exists() {
+            return Ok(());
+        }
+        let plan = CommandPlan {
+            program: self.binding.wine.parent().unwrap().join("wineserver"),
+            args: vec!["-k".into()],
+            envs: self.environment(false)?,
+            current_dir: None,
+        };
+        // -k can return nonzero if another owner already stopped the server.
+        run_foreground(&plan, Some(timeout), None, None)?;
+        self.wait_server(timeout)
+    }
+
     fn wait_server(&self, timeout: Duration) -> Result<()> {
+        self.wait_server_cancellable(timeout, None)
+    }
+
+    fn wait_server_cancellable(
+        &self,
+        timeout: Duration,
+        cancelled: Option<(&AtomicBool, &Path)>,
+    ) -> Result<()> {
         validate_timeout(timeout)?;
         if !self.root.join("prefix").exists() {
             return Ok(());
@@ -646,7 +750,7 @@ impl ManagedInstallation {
             envs: self.environment(false)?,
             current_dir: None,
         };
-        let code = run_foreground(&plan, timeout, None)?;
+        let code = run_foreground(&plan, Some(timeout), None, cancelled)?;
         if code != 0 {
             return Err(invalid("Wine server quiescence could not be confirmed"));
         }
@@ -725,10 +829,30 @@ fn pe_architecture(path: &Path) -> Result<&'static str> {
     }
 }
 
-fn run_foreground(plan: &CommandPlan, timeout: Duration, log: Option<&Path>) -> Result<i32> {
+fn run_foreground(
+    plan: &CommandPlan,
+    timeout: Option<Duration>,
+    log: Option<&Path>,
+    cancelled: Option<(&AtomicBool, &Path)>,
+) -> Result<i32> {
     #[cfg(unix)]
     use std::os::unix::process::ExitStatusExt;
+    let cancellation_requested = || {
+        cancelled.is_some_and(|(flag, path)| {
+            // An unreadable cancellation path cannot authorize continuing execution.
+            flag.load(Ordering::Relaxed) || path.try_exists().unwrap_or(true)
+        })
+    };
+    if cancellation_requested() {
+        return Err(invalid("managed command cancelled"));
+    }
     let mut command = Command::new(&plan.program);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // Keep terminal signals on the supervisor so it can reap and clean up.
+        command.process_group(0);
+    }
     command
         .env_clear()
         .envs(&plan.envs)
@@ -753,10 +877,19 @@ fn run_foreground(plan: &CommandPlan, timeout: Duration, log: Option<&Path>) -> 
                 invalid("managed command terminated without an exit code")
             });
         }
-        if start.elapsed() >= timeout {
-            child.kill()?;
+        let interrupted = cancellation_requested();
+        if interrupted || timeout.is_some_and(|limit| start.elapsed() >= limit) {
+            if let Err(error) = child.kill() {
+                if child.try_wait()?.is_none() {
+                    return Err(error.into());
+                }
+            }
             child.wait()?;
-            return Err(invalid("managed command timed out; child processes may remain; session state retained until quiescence"));
+            return Err(invalid(if interrupted {
+                "managed command cancelled"
+            } else {
+                "managed command timed out"
+            }));
         }
         std::thread::sleep(Duration::from_millis(20));
     }
