@@ -9,6 +9,7 @@
   <meta name="description" content="Explore Windows games on Mac with PortCellar, a free, open-source Wine project. Browse games and find setup guides for macOS.">
   <link rel="canonical" href="https://dotcom07.github.io/PortCellar/">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PortCellar">
   <meta property="og:title" content="PortCellar | Windows games on Mac with Wine">
   <meta property="og:description" content="Browse Windows games and Wine setup guides for macOS.">
   <meta property="og:url" content="https://dotcom07.github.io/PortCellar/">
@@ -18,6 +19,82 @@
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
   <link rel="preload" as="image" href="cellar.webp">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://dotcom07.github.io/PortCellar/#website",
+        "name": "PortCellar",
+        "url": "https://dotcom07.github.io/PortCellar/",
+        "inLanguage": "en",
+        "description": "Free, open-source Wine toolkit and Mac game compatibility catalog for running Windows games on macOS."
+      },
+      {
+        "@type": ["SoftwareApplication", "SoftwareSourceCode"],
+        "@id": "https://dotcom07.github.io/PortCellar/#software",
+        "name": "PortCellar",
+        "alternateName": ["PortCellar Cellar", "dotcom07/PortCellar"],
+        "description": "Experimental open-source Wine toolkit and game compatibility catalog for macOS, including the read-only Cellar library app and Rust CLI.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "macOS 14+",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "url": "https://dotcom07.github.io/PortCellar/",
+        "sameAs": "https://github.com/dotcom07/PortCellar",
+        "codeRepository": "https://github.com/dotcom07/PortCellar",
+        "license": "https://github.com/dotcom07/PortCellar/blob/main/LICENSE",
+        "softwareHelp": {
+          "@type": "WebPage",
+          "url": "https://dotcom07.github.io/PortCellar/windows-games-on-mac.html"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://dotcom07.github.io/PortCellar/#faq-schema",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is PortCellar a free alternative to CrossOver?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "That’s the goal. PortCellar is an independent project. Learn about the free options at https://dotcom07.github.io/PortCellar/crossover-alternative.html."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I try it on Apple Silicon?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Start with the Mac gaming guide at https://dotcom07.github.io/PortCellar/windows-games-on-mac.html and check your game’s Windows edition before installing anything."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do I need an AI subscription?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Contributors can use AI to track down a crash or compare settings. You can read the guides and try the documented setups without an AI account."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What if my game isn’t listed?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "We don’t have a guide for it yet. If you’ve tried it, you can share your experience on GitHub. Include the game edition, your Mac model, macOS version and how far you got. Keep accounts and raw logs private."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header>
@@ -63,7 +140,8 @@
       <h2>How it works</h2>
       <p><a href="https://www.winehq.org/">Wine</a> translates the calls a Windows game makes so your Mac can understand them.
         PortCellar collects settings and fixes for each game in one place.</p>
-      <p>PortCellar is in early development. Browse your library in the Cellar app.
+      <p>PortCellar is in early development (maintained at
+        <a href="https://github.com/dotcom07/PortCellar">dotcom07/PortCellar</a>). Browse your library in its built-in Cellar app.
         To launch a game, you’ll need a source build, your own game files, a compatible Wine build and Terminal.</p>
     </section>
     <section class="wrap" id="faq">

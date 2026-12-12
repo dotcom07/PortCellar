@@ -6,13 +6,52 @@
   <title>Arknights PC on Mac with Wine — Korean edition | PortCellar</title>
   <meta name="description" content="Find the Korean Arknights PC setup for macOS, including the Wine and DXMT profile and windowed display settings.">
   <link rel="canonical" href="https://dotcom07.github.io/PortCellar/arknights.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="PortCellar">
+  <meta property="og:title" content="Arknights PC on Mac with Wine — Korean edition | PortCellar">
+  <meta property="og:description" content="Korean Arknights PC setup notes for macOS using Wine, DXMT, and managed standalone execution.">
+  <meta property="og:url" content="https://dotcom07.github.io/PortCellar/arknights.html">
+  <meta property="og:image" content="https://dotcom07.github.io/PortCellar/cellar.webp">
+  <meta property="og:image:alt" content="A retro Mac and a gamepad in a pixel art wine cellar">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortCellar", "item": "https://dotcom07.github.io/PortCellar/" },
+          { "@type": "ListItem", "position": 2, "name": "Games", "item": "https://dotcom07.github.io/PortCellar/#games" },
+          { "@type": "ListItem", "position": 3, "name": "Arknights PC", "item": "https://dotcom07.github.io/PortCellar/arknights.html" }
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "Arknights PC on Mac",
+        "description": "Wine and DXMT profile setup notes for the Korean Yostar PC edition of Arknights on macOS.",
+        "inLanguage": "en",
+        "image": "https://dotcom07.github.io/PortCellar/cellar.webp",
+        "author": { "@type": "Organization", "name": "PortCellar", "url": "https://github.com/dotcom07/PortCellar" },
+        "publisher": { "@type": "Organization", "name": "PortCellar", "url": "https://dotcom07.github.io/PortCellar/" },
+        "dateModified": "2026-12-12",
+        "isPartOf": { "@id": "https://dotcom07.github.io/PortCellar/#website" },
+        "mainEntityOfPage": "https://dotcom07.github.io/PortCellar/arknights.html"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header>
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="./"><img src="mark.svg" width="32" height="38" alt="">PortCellar</a>
+      <a href="./#games">Games</a>
+      <a href="./#guides">Guides</a>
+      <a href="./#faq">FAQ</a>
+      <a class="github" href="https://github.com/dotcom07/PortCellar">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
   <main>
@@ -21,6 +60,14 @@
       <h1>Arknights PC on Mac</h1>
       <p>For the Korean PC edition from Yostar, start with a separate copy of your game folder.
         Other regions use different files and may need different settings.</p>
+      <dl class="facts">
+        <dt>Edition covered</dt>
+        <dd>Windows Korea, Yostar (<code>wine-dxmt</code> profile)</dd>
+        <dt>Observed status</dt>
+        <dd>Experimental — visible game window and 1280 × 720 windowed launch reported on 2026-10-11</dd>
+        <dt>Not yet verified</dt>
+        <dd>Launcher UI, login, and gameplay; resource download hit macOS memory pressure</dd>
+      </dl>
       <h2>Set up Wine and DXMT</h2>
       <p>DXMT handles Direct3D graphics on your Mac. Follow the
         <a href="https://github.com/dotcom07/PortCellar/blob/main/modules/arknights/README.md#local-execution">Korean setup guide</a>
@@ -31,5 +78,9 @@
       <p><code>-screen-fullscreen 0 -screen-width 1280 -screen-height 720</code></p>
     </article>
   </main>
+  <footer class="wrap">
+    <a class="brand" href="./"><img src="mark.svg" width="26" height="32" alt="">PortCellar</a>
+    <a href="https://github.com/dotcom07/PortCellar#readme">View on GitHub ↗</a>
+  </footer>
 </body>
 </html>

@@ -6,13 +6,52 @@
   <title>Running SimCity 4 Deluxe on Apple Silicon with Wine | PortCellar</title>
   <meta name="description" content="Set up SimCity 4 Deluxe for Windows on an Apple Silicon Mac. Match your edition and find the Wine and SCGL graphics settings for your copy.">
   <link rel="canonical" href="https://dotcom07.github.io/PortCellar/simcity-4.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="PortCellar">
+  <meta property="og:title" content="Running SimCity 4 Deluxe on Apple Silicon with Wine | PortCellar">
+  <meta property="og:description" content="Match your Windows edition of SimCity 4 and inspect the Apple Silicon Wine Staging and SCGL graphics setup.">
+  <meta property="og:url" content="https://dotcom07.github.io/PortCellar/simcity-4.html">
+  <meta property="og:image" content="https://dotcom07.github.io/PortCellar/cellar.webp">
+  <meta property="og:image:alt" content="A retro Mac and a gamepad in a pixel art wine cellar">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortCellar", "item": "https://dotcom07.github.io/PortCellar/" },
+          { "@type": "ListItem", "position": 2, "name": "Games", "item": "https://dotcom07.github.io/PortCellar/#games" },
+          { "@type": "ListItem", "position": 3, "name": "SimCity 4", "item": "https://dotcom07.github.io/PortCellar/simcity-4.html" }
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "SimCity 4 on Apple Silicon",
+        "description": "Wine Staging 11.10 and SCGL graphics setup notes for SimCity 4 Deluxe 1.1.610.0 and GOG 1.1.641 on Apple Silicon macOS.",
+        "inLanguage": "en",
+        "image": "https://dotcom07.github.io/PortCellar/cellar.webp",
+        "author": { "@type": "Organization", "name": "PortCellar", "url": "https://github.com/dotcom07/PortCellar" },
+        "publisher": { "@type": "Organization", "name": "PortCellar", "url": "https://dotcom07.github.io/PortCellar/" },
+        "dateModified": "2026-12-12",
+        "isPartOf": { "@id": "https://dotcom07.github.io/PortCellar/#website" },
+        "mainEntityOfPage": "https://dotcom07.github.io/PortCellar/simcity-4.html"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header>
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="./"><img src="mark.svg" width="32" height="38" alt="">PortCellar</a>
+      <a href="./#games">Games</a>
+      <a href="./#guides">Guides</a>
+      <a href="./#faq">FAQ</a>
+      <a class="github" href="https://github.com/dotcom07/PortCellar">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
   <main>
@@ -21,6 +60,14 @@
       <h1>SimCity 4 on Apple Silicon</h1>
       <p>Start with your copy of SimCity 4 Deluxe for Windows. Check the version of
         <code>SimCity 4.exe</code> before choosing a graphics setup.</p>
+      <dl class="facts">
+        <dt>Editions covered</dt>
+        <dd>Windows Deluxe 1.1.610.0; GOG 1.1.641 investigation</dd>
+        <dt>Observed status</dt>
+        <dd>Experimental — historical manual observations on 1.1.610.0 (launch, region menu, and Getting Started Tutorial terrain)</dd>
+        <dt>Not yet verified</dt>
+        <dd>Long gameplay sessions, varied city save/load, large cities, mods, and Steam edition</dd>
+      </dl>
       <h2>Deluxe 1.1.610.0</h2>
       <p>This setup uses Wine Staging 11.10 and a patched build of SCGL, the game’s OpenGL renderer.
         Keep your original installation and saves separate. Follow the
@@ -34,5 +81,9 @@
         before applying any graphics changes.</p>
     </article>
   </main>
+  <footer class="wrap">
+    <a class="brand" href="./"><img src="mark.svg" width="26" height="32" alt="">PortCellar</a>
+    <a href="https://github.com/dotcom07/PortCellar#readme">View on GitHub ↗</a>
+  </footer>
 </body>
 </html>

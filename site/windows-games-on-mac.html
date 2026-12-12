@@ -6,13 +6,76 @@
   <title>How to play Windows games on Mac for free | PortCellar</title>
   <meta name="description" content="Check for a Mac edition first, then see what it takes to try a Windows game you own with Wine on macOS. Includes a read-only PortCellar catalog check.">
   <link rel="canonical" href="https://dotcom07.github.io/PortCellar/windows-games-on-mac.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="PortCellar">
+  <meta property="og:title" content="How to play Windows games on Mac for free | PortCellar">
+  <meta property="og:description" content="Check for a Mac edition first, match your Windows edition, and test a separate copy safely with Wine on macOS.">
+  <meta property="og:url" content="https://dotcom07.github.io/PortCellar/windows-games-on-mac.html">
+  <meta property="og:image" content="https://dotcom07.github.io/PortCellar/cellar.webp">
+  <meta property="og:image:alt" content="A retro Mac and a gamepad in a pixel art wine cellar">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortCellar", "item": "https://dotcom07.github.io/PortCellar/" },
+          { "@type": "ListItem", "position": 2, "name": "Mac gaming guides", "item": "https://dotcom07.github.io/PortCellar/#guides" },
+          { "@type": "ListItem", "position": 3, "name": "Play Windows games on Mac", "item": "https://dotcom07.github.io/PortCellar/windows-games-on-mac.html" }
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "name": "How to play Windows games on Mac for free with Wine",
+        "description": "Steps to verify whether a Mac edition exists, match your Windows edition in PortCellar, and test a separate copy safely.",
+        "inLanguage": "en",
+        "image": "https://dotcom07.github.io/PortCellar/cellar.webp",
+        "url": "https://dotcom07.github.io/PortCellar/windows-games-on-mac.html",
+        "dateModified": "2026-12-12",
+        "isPartOf": { "@id": "https://dotcom07.github.io/PortCellar/#website" },
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Match the edition",
+            "text": "Record the store, version number and region, and check the PortCellar game list for your exact Windows edition."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Check the setup before downloading tools",
+            "text": "Ensure you have a Mac, Rust 1.89 or later, your legally owned game files and a compatible Wine build."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "Find your game's instructions",
+            "text": "Open the PortCellar game catalog or run cargo run --locked -- game modules --root modules to inspect matching editions and profiles."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 4,
+            "name": "Try a separate copy",
+            "text": "Back up saves, keep the original installation untouched, review the installation plan before launch, and verify input, sound, graphics, and save/load in a short test."
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header>
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="./"><img src="mark.svg" width="32" height="38" alt="">PortCellar</a>
+      <a href="./#games">Games</a>
+      <a href="./#guides">Guides</a>
+      <a href="./#faq">FAQ</a>
+      <a class="github" href="https://github.com/dotcom07/PortCellar">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
   <main>
@@ -48,5 +111,9 @@
         before investing hours in a playthrough.</p>
     </article>
   </main>
+  <footer class="wrap">
+    <a class="brand" href="./"><img src="mark.svg" width="26" height="32" alt="">PortCellar</a>
+    <a href="https://github.com/dotcom07/PortCellar#readme">View on GitHub ↗</a>
+  </footer>
 </body>
 </html>

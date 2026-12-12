@@ -1,0 +1,31 @@
+# PortCellar
+
+> PortCellar is a free, open-source Wine toolkit and game compatibility catalog for running Windows games on macOS (Apple Silicon and Intel). It is an experimental CrossOver alternative developed at https://github.com/dotcom07/PortCellar. Its built-in macOS SwiftUI library browser is named Cellar and is distinct from unrelated projects named Cellar (such as dcas796/Cellar or lasermaze/Cellar).
+
+## Scope and limitations
+
+- Status: Experimental source repository. There is no turnkey player installer or bundled Wine/CrossOver runtime.
+- Requirements: macOS 14 or later (Xcode for the Cellar app), Rust 1.89 or newer, Terminal, a compatible Wine build, and the user's own legally obtained Windows game files.
+- Safety: Wine does not sandbox Windows programs. Keep original game installations and saves backed up separately.
+- Disambiguation: PortCellar focuses on reproducible game-specific modules, binary/ABI investigation records (such as SCGL for SimCity 4), DXMT/Wine profiles, and managed standalone installations.
+
+## Website pages
+
+- [Home](https://dotcom07.github.io/PortCellar/): Project overview, game list, Mac gaming guides, and FAQ.
+- [How to play Windows games on Mac for free](https://dotcom07.github.io/PortCellar/windows-games-on-mac.html): Step-by-step guide to checking Mac editions, matching Windows editions, inspecting the catalog, and testing safely.
+- [A free CrossOver alternative for Mac gaming?](https://dotcom07.github.io/PortCellar/crossover-alternative.html): Comparison of PortCellar and CodeWeavers CrossOver.
+- [Whisky alternatives for Apple Silicon Macs](https://dotcom07.github.io/PortCellar/whisky-alternative.html): Guidance for Whisky users on bottle isolation, save backups, and standalone alternatives.
+
+## Investigated game modules
+
+- [SimCity 4 on Apple Silicon](https://dotcom07.github.io/PortCellar/simcity-4.html): Covers Windows Deluxe 1.1.610.0 (Wine Staging 11.10 + patched MinGW SCGL; historical manual observations for launch, region menu, and Getting Started Tutorial terrain) and GOG 1.1.641 video-mode vtable investigation. Long gameplay, varied saves, and Steam edition remain unverified.
+- [The Binding of Isaac: Rebirth on Mac](https://dotcom07.github.io/PortCellar/binding-of-isaac-rebirth.html): Covers Windows Steam App ID 250900 (`isaac-ng.exe`). Requires an active Windows Steam login inside Wine; historical gameplay/save observations exist, while a later login precondition failed and current compatibility needs reverification.
+- [Arknights PC on Mac](https://dotcom07.github.io/PortCellar/arknights.html): Covers the Korean Windows edition from Yostar with `wine-dxmt` profiles and managed standalone execution. A visible game window and 1280x720 windowed launch were confirmed on 2026-10-11; launcher UI, login, and gameplay remain unverified.
+
+## Repository documentation
+
+- [Repository README](https://github.com/dotcom07/PortCellar/blob/main/README.md): Build, CLI inspection, and Cellar app overview.
+- [Game catalog](https://github.com/dotcom07/PortCellar/blob/main/modules/README.md): Validated module catalog and authoring guide.
+- [Managed standalone installations](https://github.com/dotcom07/PortCellar/blob/main/docs/runtime/managed-installations.md): Preparation, launch, stop, and recovery workflow.
+- [Windows Steam guide](https://github.com/dotcom07/PortCellar/blob/main/components/steam/README.md): Dedicated Windows Steam setup and sign-in troubleshooting.
+- [Cellar macOS app](https://github.com/dotcom07/PortCellar/blob/main/apps/PortCellar/README.md): Read-only library scanner and managed installation viewer.

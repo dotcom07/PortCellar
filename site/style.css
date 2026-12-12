@@ -135,6 +135,32 @@ footer .brand { font-size: 1.3rem; }
 .report p { margin-top: 18px; }
 .report strong { color: var(--paper); }
 .report code { overflow-wrap: anywhere; font-size: .9em; }
+.table-wrap { margin-top: 20px; overflow-x: auto; }
+.report table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .96rem;
+  line-height: 1.45;
+}
+.report th, .report td {
+  padding: 12px 14px 12px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+.report th { color: var(--paper); font-weight: 600; }
+.report th:last-child, .report td:last-child { padding-right: 0; }
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 20px;
+  margin: 20px 0 0;
+  padding: 16px 0;
+  border-block: 1px solid var(--rule);
+  font-size: .98rem;
+}
+.facts dt { color: var(--paper); font-weight: 600; }
+.facts dd { margin: 0; }
 @media (min-width: 761px) and (max-width: 1137px) {
   .hero {
     background-position: 70% center;
@@ -172,4 +198,7 @@ footer .brand { font-size: 1.3rem; }
   nav { flex-wrap: wrap; justify-content: space-between; gap: 0; padding: 12px 0; }
   nav .brand:not(:only-child) { width: 100%; justify-content: center; margin-bottom: 10px; }
   .github { display: block; border: 0; padding: 0; }
+  .facts { grid-template-columns: 1fr; gap: 4px; }
+  .facts dt { margin-top: 8px; }
+  .facts dt:first-child { margin-top: 0; }
 }

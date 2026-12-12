@@ -1,21 +1,27 @@
-<h1 align="center">
+<p align="center">
   <a href="https://dotcom07.github.io/PortCellar/">
     <img src="docs/assets/portcellar.webp" alt="PortCellar — Windows games on Mac with Wine" width="100%">
   </a>
-</h1>
+</p>
 
 <p align="center">
   <a href="https://dotcom07.github.io/PortCellar/#games"><strong>Games</strong></a>
   &nbsp; · &nbsp;
   <a href="modules/README.md">Game catalog</a>
   &nbsp; · &nbsp;
+  <a href="https://dotcom07.github.io/PortCellar/#guides">Guides</a>
+  &nbsp; · &nbsp;
   <a href="https://dotcom07.github.io/PortCellar/#faq">FAQ</a>
   &nbsp; · &nbsp;
   <a href="docs/roadmap.md">Roadmap</a>
 </p>
 
-**PortCellar** is an open-source project for running Windows games on macOS
-with Wine. Our goal is a free CrossOver alternative for Mac gamers.
+# PortCellar — Windows games on Mac with Wine
+
+**PortCellar** is an open-source Wine toolkit and game compatibility project for
+running Windows games on macOS (Apple Silicon and Intel). Our goal is a free
+CrossOver alternative for Mac gamers, including guidance for users migrating
+from Whisky. Its built-in macOS SwiftUI library browser is named **Cellar**.
 
 > [!NOTE]
 > **PortCellar is experimental.** You can browse games in the Cellar app.
@@ -27,7 +33,7 @@ with Wine. Our goal is a free CrossOver alternative for Mac gamers.
 | I want to… | Where to start |
 | --- | --- |
 | Explore games | Browse [games](https://dotcom07.github.io/PortCellar/#games) and [Mac gaming guides](https://dotcom07.github.io/PortCellar/#guides). |
-| Find settings and fixes | Look up your Windows edition in the [game catalog](modules/README.md). |
+| Find settings and fixes | Look up your Windows edition in the [game catalog](modules/README.md) (currently covering SimCity 4 with SCGL, The Binding of Isaac: Rebirth, and Korean Arknights with DXMT). |
 | Browse games on my Mac | Build [Cellar](apps/PortCellar/README.md) to scan a folder or view managed installations. |
 | Run a standalone game | Follow the [setup guide](docs/runtime/managed-installations.md) to prepare, launch, stop or recover a new installation. |
 | Fix a Windows Steam issue | Check the [Steam guide](components/steam/README.md) for sign-in and troubleshooting steps. |

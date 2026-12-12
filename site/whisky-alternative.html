@@ -6,13 +6,52 @@
   <title>Whisky alternatives for Apple Silicon Macs | PortCellar</title>
   <meta name="description" content="Keep a working Whisky bottle and its saves safe on Apple Silicon. Learn what PortCellar can reuse and when to try a different Mac app.">
   <link rel="canonical" href="https://dotcom07.github.io/PortCellar/whisky-alternative.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="PortCellar">
+  <meta property="og:title" content="Whisky alternatives for Apple Silicon Macs | PortCellar">
+  <meta property="og:description" content="Keep a working Whisky bottle and its saves safe on Apple Silicon and see how PortCellar’s standalone setups work.">
+  <meta property="og:url" content="https://dotcom07.github.io/PortCellar/whisky-alternative.html">
+  <meta property="og:image" content="https://dotcom07.github.io/PortCellar/cellar.webp">
+  <meta property="og:image:alt" content="A retro Mac and a gamepad in a pixel art wine cellar">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortCellar", "item": "https://dotcom07.github.io/PortCellar/" },
+          { "@type": "ListItem", "position": 2, "name": "Mac gaming guides", "item": "https://dotcom07.github.io/PortCellar/#guides" },
+          { "@type": "ListItem", "position": 3, "name": "Whisky alternatives", "item": "https://dotcom07.github.io/PortCellar/whisky-alternative.html" }
+        ]
+      },
+      {
+        "@type": "Article",
+        "headline": "After Whisky on Apple Silicon",
+        "description": "How to protect a working Whisky bottle and evaluate alternatives on Apple Silicon Macs.",
+        "inLanguage": "en",
+        "image": "https://dotcom07.github.io/PortCellar/cellar.webp",
+        "author": { "@type": "Organization", "name": "PortCellar", "url": "https://github.com/dotcom07/PortCellar" },
+        "publisher": { "@type": "Organization", "name": "PortCellar", "url": "https://dotcom07.github.io/PortCellar/" },
+        "dateModified": "2026-12-12",
+        "isPartOf": { "@id": "https://dotcom07.github.io/PortCellar/#website" },
+        "mainEntityOfPage": "https://dotcom07.github.io/PortCellar/whisky-alternative.html"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header>
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="./"><img src="mark.svg" width="32" height="38" alt="">PortCellar</a>
+      <a href="./#games">Games</a>
+      <a href="./#guides">Guides</a>
+      <a href="./#faq">FAQ</a>
+      <a class="github" href="https://github.com/dotcom07/PortCellar">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
   <main>
@@ -26,6 +65,39 @@
       <p>No. A bottle is a folder that holds a Windows environment, including installed programs,
         settings and sometimes your saves. Whisky lets you manage bottles in its app.
         PortCellar’s standalone setup creates a fresh environment for each new installation.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Question</th>
+              <th>Whisky</th>
+              <th>PortCellar</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Maintenance</td>
+              <td>No longer actively maintained</td>
+              <td>Active experimental development</td>
+            </tr>
+            <tr>
+              <td>Bottle reuse</td>
+              <td>Manages its own Wine bottles</td>
+              <td>Does not open Whisky bottles; creates fresh installs</td>
+            </tr>
+            <tr>
+              <td>Launch workflow</td>
+              <td>Graphical macOS bottle manager</td>
+              <td>Cellar scans folders; launching requires source build &amp; Terminal</td>
+            </tr>
+            <tr>
+              <td>Game profiles</td>
+              <td>General Wine/GPTK bottle settings</td>
+              <td>Edition-specific profiles and compatibility records</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <h2>Before changing anything</h2>
       <p><strong>Record the setup.</strong> Note your macOS version, game edition, store, launch options,
         graphics settings and mods. If the problem starts with an update, write down whether the launcher
@@ -45,5 +117,9 @@
         Keep the original backup until you’ve also loaded a copy of your old save and checked your progress.</p>
     </article>
   </main>
+  <footer class="wrap">
+    <a class="brand" href="./"><img src="mark.svg" width="26" height="32" alt="">PortCellar</a>
+    <a href="https://github.com/dotcom07/PortCellar#readme">View on GitHub ↗</a>
+  </footer>
 </body>
 </html>

@@ -6,13 +6,52 @@
   <title>The Binding of Isaac: Rebirth on Mac | PortCellar</title>
   <meta name="description" content="Set up the Windows Steam edition of The Binding of Isaac: Rebirth on Mac with Wine. Find sign-in and save file guidance.">
   <link rel="canonical" href="https://dotcom07.github.io/PortCellar/binding-of-isaac-rebirth.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="PortCellar">
+  <meta property="og:title" content="The Binding of Isaac: Rebirth on Mac | PortCellar">
+  <meta property="og:description" content="Set up the Windows Steam edition of The Binding of Isaac: Rebirth on Mac with Wine, including sign-in and save backup notes.">
+  <meta property="og:url" content="https://dotcom07.github.io/PortCellar/binding-of-isaac-rebirth.html">
+  <meta property="og:image" content="https://dotcom07.github.io/PortCellar/cellar.webp">
+  <meta property="og:image:alt" content="A retro Mac and a gamepad in a pixel art wine cellar">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortCellar", "item": "https://dotcom07.github.io/PortCellar/" },
+          { "@type": "ListItem", "position": 2, "name": "Games", "item": "https://dotcom07.github.io/PortCellar/#games" },
+          { "@type": "ListItem", "position": 3, "name": "The Binding of Isaac: Rebirth", "item": "https://dotcom07.github.io/PortCellar/binding-of-isaac-rebirth.html" }
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "The Binding of Isaac: Rebirth on Mac",
+        "description": "Wine and Windows Steam setup notes for The Binding of Isaac: Rebirth (Steam App ID 250900) on Apple Silicon macOS.",
+        "inLanguage": "en",
+        "image": "https://dotcom07.github.io/PortCellar/cellar.webp",
+        "author": { "@type": "Organization", "name": "PortCellar", "url": "https://github.com/dotcom07/PortCellar" },
+        "publisher": { "@type": "Organization", "name": "PortCellar", "url": "https://dotcom07.github.io/PortCellar/" },
+        "dateModified": "2026-12-12",
+        "isPartOf": { "@id": "https://dotcom07.github.io/PortCellar/#website" },
+        "mainEntityOfPage": "https://dotcom07.github.io/PortCellar/binding-of-isaac-rebirth.html"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header>
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="./"><img src="mark.svg" width="32" height="38" alt="">PortCellar</a>
+      <a href="./#games">Games</a>
+      <a href="./#guides">Guides</a>
+      <a href="./#faq">FAQ</a>
+      <a class="github" href="https://github.com/dotcom07/PortCellar">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
   <main>
@@ -21,6 +60,14 @@
       <h1>The Binding of Isaac: Rebirth on Mac</h1>
       <p>This guide covers the Windows edition through Steam. Use your own copy of the game
         and a separate Wine environment for Windows Steam.</p>
+      <dl class="facts">
+        <dt>Edition covered</dt>
+        <dd>Windows Steam, App ID 250900 (<code>isaac-ng.exe</code>)</dd>
+        <dt>Observed status</dt>
+        <dd>Experimental — historical gameplay and save observations; later login precondition failed</dd>
+        <dt>Current limit</dt>
+        <dd>Needs fresh reverification; requires live Windows Steam login inside Wine</dd>
+      </dl>
       <h2>Sign in to Windows Steam</h2>
       <p>Open Steam inside Wine and make sure you’re signed in there. The Steam app on your Mac
         keeps its own session. See the <a href="https://github.com/dotcom07/PortCellar/blob/main/components/steam/README.md">Steam setup guide</a>
@@ -32,5 +79,9 @@
         to preview the launch in Terminal.</p>
     </article>
   </main>
+  <footer class="wrap">
+    <a class="brand" href="./"><img src="mark.svg" width="26" height="32" alt="">PortCellar</a>
+    <a href="https://github.com/dotcom07/PortCellar#readme">View on GitHub ↗</a>
+  </footer>
 </body>
 </html>
