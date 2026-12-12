@@ -82,6 +82,9 @@ if [[ "$embed_runtime" != "no" ]]; then
             done
         fi
     fi
+    if [[ -d "$runtime_dest" ]]; then
+        python3 "$PWD/script/prune_runtime.py" "$runtime_dest"
+    fi
 fi
 
 cat > "$bundle/Contents/Info.plist" <<PLIST
