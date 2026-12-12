@@ -41,6 +41,9 @@ fn read_only_catalog_launcher_runtime_and_deps_commands_output_valid_json() {
         &["deps", "list", "--json"][..],
         &["launcher", "status", "--json"][..],
         &["runtime", "list", "--json"][..],
+        &["compat", "stats", "--json"][..],
+        &["compat", "lookup", "--steam", "292030", "--json"][..],
+        &["compat", "search", "witcher", "--json"][..],
         &["steam", "games", "--json"][..],
         &["gog", "inspect", "--json"][..],
     ] {

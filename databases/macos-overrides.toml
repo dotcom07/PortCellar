@@ -1,0 +1,85 @@
+# PortCellar First-Party macOS & Apple Silicon Compatibility Overrides
+#
+# Layered ABOVE community Linux/Proton fixes (`databases/umu-protonfixes/`) and
+# BELOW verified per-game modules (`modules/<id>/`).
+# Never claim a game is verified playable here; keep verification evidence in
+# `modules/<id>/`.
+
+format_version = 1
+
+[[entries]]
+store = "steam"
+store_id = "250900"
+title = "The Binding of Isaac: Rebirth"
+recommended_backend = "wined3d"
+module_id = "binding-of-isaac-rebirth"
+notes = "Has a first-party PortCellar module (`modules/binding-of-isaac-rebirth/`). Requires an active Windows Steam session."
+
+[[entries]]
+store = "steam"
+store_id = "24780"
+title = "SimCity 4 Deluxe Edition"
+recommended_backend = "scgl"
+module_id = "simcity-4"
+notes = "See `modules/simcity-4/` for Apple Silicon OpenGL/SCGL guidance; Steam edition remains unverified compared to CD Deluxe 1.1.610.0."
+
+[[entries]]
+store = "gog"
+store_id = "1207664643"
+title = "SimCity 4 Deluxe Edition (GOG)"
+recommended_backend = "scgl"
+module_id = "simcity-4"
+notes = "See `modules/simcity-4/` for GOG 1.1.641 SCGL video-mode investigation notes."
+
+[[entries]]
+store = "steam"
+store_id = "1091500"
+title = "Cyberpunk 2077"
+recommended_backend = "dxmt"
+env = { ROSETTA_ADVERTISE_AVX = "1" }
+notes = "DirectX 12 title; requires AVX advertisement on Rosetta 2 and an open-source vkd3d or user-bound local Apple D3DMetal backend."
+
+[[entries]]
+store = "steam"
+store_id = "1245620"
+title = "ELDEN RING"
+recommended_backend = "dxmt"
+env = { ROSETTA_ADVERTISE_AVX = "1" }
+notes = "DirectX 12 title; Easy Anti-Cheat blocks online play under Wine on macOS."
+
+[[entries]]
+store = "steam"
+store_id = "292030"
+title = "The Witcher 3: Wild Hunt"
+recommended_backend = "dxmt"
+dependencies = ["vcredist-latest", "d3dcompiler-47"]
+notes = "DirectX 11 mode recommended for DXMT/DXVK on macOS."
+
+[[entries]]
+store = "gog"
+store_id = "1207664663"
+title = "The Witcher 3: Wild Hunt (GOG)"
+recommended_backend = "dxmt"
+dependencies = ["vcredist-latest", "d3dcompiler-47"]
+notes = "DirectX 11 mode recommended for DXMT/DXVK on macOS."
+
+[[entries]]
+store = "steam"
+store_id = "413150"
+title = "Stardew Valley"
+recommended_backend = "wined3d"
+notes = "Native macOS edition exists on Steam; prefer the native macOS build when available."
+
+[[entries]]
+store = "steam"
+store_id = "367520"
+title = "Hollow Knight"
+recommended_backend = "wined3d"
+notes = "Native macOS edition exists on Steam; prefer the native macOS build when available."
+
+[[entries]]
+store = "steam"
+store_id = "1145360"
+title = "Hades"
+recommended_backend = "dxmt"
+notes = "Native macOS edition exists on Steam; prefer the native macOS build when available."

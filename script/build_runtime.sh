@@ -22,6 +22,8 @@ Usage:
   ./script/build_runtime.sh --verify-manifest
   ./script/build_runtime.sh --check-patches --wine-source <DIR> [--tier core|opt-in|all]
   ./script/build_runtime.sh --apply-patches --wine-source <DIR> [--tier core|opt-in|all]
+  ./script/build_runtime.sh --fetch-winecx [--dest <DIR>]
+  ./script/build_runtime.sh --build-winecx [--id <RUNTIME_ID>]
   ./script/build_runtime.sh --build-wine --wine-source <DIR> [--id <RUNTIME_ID>] [--tier core|all]
   ./script/build_runtime.sh --stage-from <DIR> [--id <RUNTIME_ID>]
 
@@ -30,6 +32,10 @@ Options:
   --verify-manifest      Read-only SHA-256 verification of all patches in manifest.toml.
   --check-patches        Verify patch hashes and run `git apply --check` against --wine-source.
   --apply-patches        Verify patch hashes and apply matching patches to --wine-source.
+  --fetch-winecx         Download official public CodeWeavers LGPL crossover-sources-26.3.0.tar.gz
+                         and extract ONLY the LGPL open-source Wine tree for inspection or building.
+  --build-winecx         Fetch CodeWeavers public LGPL Wine source and build cellar-wine-cx26
+                         with WINEMSYNC, macdrv_functions (DXMT), and corresponding-source notices.
   --build-wine           Apply core patches and compile a self-contained LGPL cellar-wine
                          bundle (x86_64+i386 WoW64, Vulkan/MoltenVK, vkd3d, GStreamer, SDL2)
                          into <CELLAR_ROOT>/runtimes/<RUNTIME_ID>.
@@ -63,6 +69,18 @@ while [[ $# -gt 0 ]]; do
       MODE="build-wine"
       PATCH_TIER="core"
       shift
+      ;;
+    --fetch-winecx)
+      MODE="fetch-winecx"
+      shift
+      ;;
+    --build-winecx)
+      MODE="build-winecx"
+      shift
+      ;;
+    --dest)
+      WINE_SOURCE="${2:-}"
+      shift 2
       ;;
     --wine-source)
       WINE_SOURCE="${2:-}"
@@ -166,12 +184,47 @@ if [[ "$MODE" == "verify-manifest" || "$MODE" == "check-patches" || "$MODE" == "
   exit 0
 fi
 
+WINECX_URL="https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz"
+WINECX_SRC_DIR="${WINE_SOURCE:-$CELLAR_ROOT/sources/crossover-sources-26.3.0}"
+
+fetch_winecx() {
+  mkdir -p "$(dirname "$WINECX_SRC_DIR")"
+  local archive="$CELLAR_ROOT/sources/crossover-sources-26.3.0.tar.gz"
+  if [[ ! -f "$archive" ]]; then
+    echo "Downloading official public LGPL source archive: $WINECX_URL"
+    /usr/bin/curl -q --proto =https --location --proto-redir =https --fail --output "$archive.part" "$WINECX_URL"
+    mv "$archive.part" "$archive"
+  fi
+  if [[ ! -d "$WINECX_SRC_DIR/sources/wine" ]]; then
+    mkdir -p "$WINECX_SRC_DIR"
+    echo "Extracting LGPL Wine source subtree to: $WINECX_SRC_DIR/sources/wine"
+    /usr/bin/tar -xzf "$archive" -C "$WINECX_SRC_DIR" sources/wine
+  fi
+  # Ensure zero proprietary or non-LGPL artifacts enter the inspectable source tree.
+  rm -rf "$WINECX_SRC_DIR/sources/apple_gptk" "$WINECX_SRC_DIR/sources/cxcompatdb"
+  echo "LGPL WineCX source ready for inspection/build: $WINECX_SRC_DIR/sources/wine"
+}
+
+if [[ "$MODE" == "fetch-winecx" ]]; then
+  fetch_winecx
+  exit 0
+fi
+
+if [[ "$MODE" == "build-winecx" ]]; then
+  fetch_winecx
+  WINE_SOURCE="$WINECX_SRC_DIR/sources/wine"
+  MODE="build-wine"
+  SKIP_UPSTREAM_PATCHES="1"
+fi
+
 if [[ "$MODE" == "build-wine" ]]; then
   if [[ -z "$WINE_SOURCE" || ! -d "$WINE_SOURCE" ]]; then
     echo "error: --build-wine requires --wine-source <DIR>" >&2
     exit 2
   fi
-  run_patch_ops "apply-patches"
+  if [[ "${SKIP_UPSTREAM_PATCHES:-0}" != "1" ]]; then
+    run_patch_ops "apply-patches"
+  fi
   BUILD_DIR="$CELLAR_ROOT/runtimes/.build-$RUNTIME_ID-$$"
   PREFIX_DIR="$BUILD_DIR/install"
   mkdir -p "$BUILD_DIR/obj" "$PREFIX_DIR"
@@ -268,5 +321,15 @@ source_note = "Staged from local FOSS build via script/build_runtime.sh; see run
 EOF
 
 cp "$REPO_ROOT/THIRD_PARTY_NOTICES.md" "$TMP_DEST/THIRD_PARTY_NOTICES.md"
+cat > "$TMP_DEST/CORRESPONDING_SOURCE.md" <<EOF
+# Corresponding Source Notice (LGPL-2.1-or-later)
+
+This Cellar Runtime bundle (`$RUNTIME_ID`) contains LGPL-2.1-or-later Wine
+binaries built from public open-source upstream trees.
+
+- CodeWeavers public LGPL source archive: https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz
+- PortCellar patch queue & build recipe: https://github.com/dotcom07/PortCellar/tree/main/runtimes
+- Full third-party license notices: see THIRD_PARTY_NOTICES.md alongside this file.
+EOF
 mv "$TMP_DEST" "$DEST"
 echo "Staged Cellar Runtime bundle at: $DEST (supports_msync=$MSYNC)"

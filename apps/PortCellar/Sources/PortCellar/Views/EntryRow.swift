@@ -5,6 +5,7 @@ struct EntryRow: View {
     let developer: Bool
     var busy: Bool = false
     var onPlay: (() -> Void)? = nil
+    var onInspectCompat: (() -> Void)? = nil
     var onChangeBackend: ((String) -> Void)? = nil
     var onDelete: ((Bool) -> Void)? = nil
     @State private var icon: CGImage?
@@ -66,6 +67,11 @@ struct EntryRow: View {
                 if !developer, let onPlay {
                     Button("Play", action: onPlay)
                         .buttonStyle(.borderedProminent)
+                }
+                if let onInspectCompat {
+                    Button("Compatibility Info", systemImage: "info.circle", action: onInspectCompat)
+                        .labelStyle(.iconOnly).buttonStyle(.borderless)
+                        .help("View open-source compatibility notes & fixes")
                 }
                 if entry.kind == .managed && (onChangeBackend != nil || onDelete != nil) {
                     Menu {

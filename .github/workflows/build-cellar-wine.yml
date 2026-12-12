@@ -1,0 +1,58 @@
+name: Build Cellar Wine (LGPL WineCX)
+
+on:
+  workflow_dispatch:
+    inputs:
+      runtime_id:
+        description: 'Output runtime bundle ID'
+        required: true
+        default: 'cellar-wine-11.0-cx26'
+
+permissions:
+  contents: read
+
+jobs:
+  build-winecx:
+    name: Compile LGPL cellar-wine from CodeWeavers public source
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out PortCellar
+        uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - name: Verify patch manifest and runtime plan
+        run: |
+          ./script/build_runtime.sh --verify-manifest
+          ./script/build_runtime.sh --plan
+
+      - name: Install macOS Wine build prerequisites
+        run: |
+          brew install bison flex mingw-w64 pkg-config freetype gnutls sdl2 molten-vk gstreamer
+
+      - name: Fetch official public LGPL crossover-sources-26.3.0.tar.gz and compile cellar-wine
+        env:
+          PATH: "/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        run: |
+          ./script/build_runtime.sh --build-winecx --id "${{ github.event.inputs.runtime_id }}"
+
+      - name: Verify WINEMSYNC, macdrv_functions export, and LGPL notices
+        run: |
+          RT=".portcellar/runtimes/${{ github.event.inputs.runtime_id }}"
+          test -f "$RT/THIRD_PARTY_NOTICES.md"
+          test -f "$RT/CORRESPONDING_SOURCE.md"
+          "$RT/bin/wine" --version
+          strings "$RT/bin/wineserver" | grep -q "WINEMSYNC"
+          dyld_info -exports "$RT/lib/wine/x86_64-unix/winemac.so" | grep -q "macdrv_functions"
+          tar -cJf "${{ github.event.inputs.runtime_id }}.tar.xz" -C .portcellar/runtimes "${{ github.event.inputs.runtime_id }}"
+          shasum -a 256 "${{ github.event.inputs.runtime_id }}.tar.xz" > SHA256SUMS.txt
+
+      - name: Upload built LGPL cellar-wine bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.inputs.runtime_id }}
+          path: |
+            ${{ github.event.inputs.runtime_id }}.tar.xz
+            SHA256SUMS.txt
+          retention-days: 30

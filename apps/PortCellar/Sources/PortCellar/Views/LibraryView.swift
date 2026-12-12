@@ -6,6 +6,8 @@ struct LibraryView: View {
     @State private var folder: URL?
     @State private var result: Discovery?
     @State private var runtimeStatus: RuntimeStatus?
+    @State private var compatStats: CompatDbStats?
+    @State private var inspectedCompat: CompatFix?
     @State private var error: String?
     @State private var query = ""
     @State private var refresh = 0
@@ -88,6 +90,9 @@ struct LibraryView: View {
                         Label("D3DMetal bound", systemImage: "checkmark.seal")
                             .foregroundStyle(.green)
                     }
+                    if let compatStats {
+                        Label("\(compatStats.totalEntries) compat fixes", systemImage: "books.vertical")
+                    }
                     Spacer()
                     Text(runtimeStatus.cellarRoot).lineLimit(1).truncationMode(.middle)
                 }
@@ -153,6 +158,43 @@ struct LibraryView: View {
         .frame(minWidth: 520, minHeight: 360)
         .sheet(isPresented: $showingAddGame) {
             AddGameSheet(runtimeStatus: runtimeStatus) { refresh += 1 }
+        }
+        .sheet(item: $inspectedCompat) { fix in
+            VStack(alignment: .leading, spacing: 12) {
+                Text(fix.title).font(.title2.bold())
+                Text("\(fix.store.uppercased()) #\(fix.storeId) · Sources: \(fix.sources.joined(separator: ", "))")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let backend = fix.recommendedBackend {
+                    Label("Recommended graphics backend: \(backend)", systemImage: "display")
+                }
+                if let mod = fix.moduleId {
+                    Label("First-party PortCellar module: modules/\(mod)", systemImage: "checkmark.seal")
+                }
+                if !fix.dependencies.isEmpty {
+                    Label("Dependencies: \(fix.dependencies.joined(separator: ", "))", systemImage: "shippingbox")
+                }
+                if !fix.dllOverrides.isEmpty {
+                    let ov = fix.dllOverrides.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: ";")
+                    Label("DLL overrides: \(ov)", systemImage: "wrench.and.screwdriver")
+                }
+                if !fix.advisoryNotes.isEmpty {
+                    ForEach(fix.advisoryNotes, id: \.self) { note in
+                        Text(note).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                if let urlStr = fix.sourceUrl, let url = URL(string: urlStr) {
+                    Link("Inspect upstream source fix on GitHub ↗", destination: url)
+                        .font(.callout)
+                }
+                Spacer()
+                HStack {
+                    Spacer()
+                    Button("Done") { inspectedCompat = nil }
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(20)
+            .frame(minWidth: 460, maxWidth: 460, minHeight: 240)
         }
         .alert("Cellar couldn’t complete the request", isPresented: Binding(
             get: { actionError != nil }, set: { if !$0 { actionError = nil } }
@@ -232,11 +274,19 @@ struct LibraryView: View {
                 try await DiscoveryClient.deleteManaged(root: entry.path, backupSaves: backup)
             }
         } : nil
+        let compatAction: (() -> Void)? = if let appId = entry.steamAppId {
+            { inspectCompat(store: "steam", id: appId) }
+        } else if let gogId = entry.gogGameId {
+            { inspectCompat(store: "gog", id: gogId) }
+        } else {
+            nil
+        }
         return EntryRow(
             entry: entry,
             developer: developer,
             busy: busyId == entry.id,
             onPlay: playAction,
+            onInspectCompat: compatAction,
             onChangeBackend: backendAction,
             onDelete: deleteAction
         )
@@ -276,6 +326,20 @@ struct LibraryView: View {
         }
     }
 
+    private func inspectCompat(store: String, id: String) {
+        Task {
+            do {
+                if let fix = try await DiscoveryClient.compatLookup(store: store, id: id) {
+                    inspectedCompat = fix
+                } else {
+                    actionError = "No community compatibility entry found for \(store.uppercased()) #\(id). Standard Cellar defaults apply."
+                }
+            } catch {
+                actionError = error.localizedDescription
+            }
+        }
+    }
+
     private func load() async {
         result = nil
         error = nil
@@ -287,9 +351,11 @@ struct LibraryView: View {
                 response.groupGames(profiles: profiles?.entries ?? [])
             }
             let rt = try? await DiscoveryClient.runtimes()
+            let cs = try? await DiscoveryClient.compatStats()
             if !Task.isCancelled {
                 result = response
                 runtimeStatus = rt
+                compatStats = cs
             }
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }

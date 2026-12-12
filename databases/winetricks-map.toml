@@ -1,0 +1,60 @@
+# Open-Source Winetricks Verb -> PortCellar Native Dependency Map
+#
+# Translates common Winetricks/Protontricks verb names (as referenced by
+# umu-protonfixes and community guides) to PortCellar's built-in dependency IDs
+# in `crates/portcellar-core/src/runtime/provision.rs`.
+#
+# Verbs without a native PortCellar auto-installer yet remain visible as
+# inspectable advisories so players and contributors know what a title expects.
+
+format_version = 1
+
+[native_map]
+# Visual C++ runtimes
+vcrun2015 = "vcredist-latest"
+vcrun2017 = "vcredist-latest"
+vcrun2019 = "vcredist-latest"
+vcrun2022 = "vcredist-latest"
+
+# Direct3D shader compiler
+d3dcompiler_47 = "d3dcompiler-47"
+
+# Windows Latin & CJK base fonts (mapped to macOS system fonts)
+corefonts = "base-fonts"
+allfonts = "base-fonts"
+cjkfonts = "base-fonts"
+arial = "base-fonts"
+tahoma = "base-fonts"
+verdana = "base-fonts"
+courier = "base-fonts"
+lucida = "base-fonts"
+trebuchet = "base-fonts"
+times = "base-fonts"
+georgia = "base-fonts"
+consolas = "base-fonts"
+calibri = "base-fonts"
+cambria = "base-fonts"
+segoeui = "base-fonts"
+meiryo = "base-fonts"
+fakejapanese = "base-fonts"
+fakekorean = "base-fonts"
+fakechinese = "base-fonts"
+
+# Modern .NET Desktop runtime
+dotnetdesktop8 = "dotnet-desktop-8"
+dotnet8 = "dotnet-desktop-8"
+
+[advisory_notes]
+physx = "Game requests NVIDIA PhysX legacy runtime (installable via vendor PhysX installer if needed)."
+faudio = "Modern Wine 11+ already includes FAudio built in; separate installation is usually unnecessary."
+xact = "Game uses Microsoft XACT audio; Wine's built-in FAudio covers most titles, otherwise native xact DLLs may help."
+xact_x64 = "Game uses 64-bit Microsoft XACT audio; Wine's built-in FAudio covers most titles."
+dotnet40 = "Game requests .NET Framework 4.0; Wine Mono in the All-in-One bundle covers many titles."
+dotnet48 = "Game requests .NET Framework 4.8; Wine Mono in the All-in-One bundle covers many titles."
+d3dx9 = "Game requests legacy DirectX 9 helper DLLs (d3dx9_*)."
+d3dx11_43 = "Game requests legacy DirectX 11 helper DLL (d3dx11_43)."
+mf = "Game uses Windows Media Foundation cutscenes; PortCellar All-in-One bundles GStreamer with 200 playback plugins."
+quartz = "Game uses DirectShow cutscenes; PortCellar All-in-One bundles GStreamer with 200 playback plugins."
+wmp11 = "Game uses Windows Media Player codecs; PortCellar All-in-One bundles GStreamer playback codecs."
+lavfilters = "Game requests DirectShow decoders; PortCellar All-in-One bundles GStreamer + libav decoders."
+dxvk = "Use PortCellar's built-in DXMT (Metal) or DXVK (Vulkan/MoltenVK) backend selector."

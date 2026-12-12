@@ -46,8 +46,9 @@ mkdir -p "$iconset"
 swift apps/PortCellar/AppIcon.swift "$iconset"
 iconutil -c icns "$iconset" -o "$bundle/Contents/Resources/PortCellar.icns"
 
-# Embed public game catalog and notices so installed /Applications/PortCellar.app works standalone.
+# Embed public game catalog, compatibility DB notices, and licenses so installed PortCellar.app is self-contained.
 cp -R "$PWD/modules" "$bundle/Contents/Resources/modules"
+cp -R "$PWD/databases" "$bundle/Contents/Resources/databases"
 cp "$PWD/LICENSE" "$bundle/Contents/Resources/LICENSE"
 cp "$PWD/THIRD_PARTY_NOTICES.md" "$bundle/Contents/Resources/THIRD_PARTY_NOTICES.md"
 

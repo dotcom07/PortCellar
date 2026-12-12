@@ -48,6 +48,9 @@ jobs:
           cargo run --locked --quiet -- runtime list --json > /dev/null
           cargo run --locked --quiet -- runtime setup --dry-run --json > /dev/null
           cargo run --locked --quiet -- runtime patches --json > /dev/null
+          cargo run --locked --quiet -- compat stats --json > /dev/null
+          cargo run --locked --quiet -- compat lookup --steam 292030 --json > /dev/null
+          python3 -m py_compile script/prune_runtime.py script/sync_compat_db.py
           ./script/build_runtime.sh --verify-manifest
           ./script/build_runtime.sh --plan
 

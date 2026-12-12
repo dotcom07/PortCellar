@@ -35,6 +35,12 @@ struct Discovery: Decodable {
             return !raw.isEmpty && raw.allSatisfy(\.isASCII) && raw.allSatisfy(\.isNumber) ? raw : nil
         }
 
+        var gogGameId: String? {
+            guard kind == .gog, detail.hasPrefix("GOG Game ") else { return nil }
+            let raw = String(detail.dropFirst("GOG Game ".count))
+            return !raw.isEmpty && raw.allSatisfy(\.isASCII) && raw.allSatisfy(\.isNumber) ? raw : nil
+        }
+
         var isGenericManaged: Bool {
             kind == .managed && moduleId == "generic"
         }
@@ -123,5 +129,49 @@ struct RuntimeStatus: Decodable, Equatable {
 
     struct LocalD3dMetal: Decodable, Equatable {
         let path: String
+    }
+}
+
+struct CompatDbStats: Decodable, Equatable {
+    let totalEntries: Int
+    let umuProtonfixesEntries: Int
+    let macosOverrideEntries: Int
+    let upstreamLicense: String
+
+    enum CodingKeys: String, CodingKey {
+        case totalEntries = "total_entries"
+        case umuProtonfixesEntries = "umu_protonfixes_entries"
+        case macosOverrideEntries = "macos_override_entries"
+        case upstreamLicense = "upstream_license"
+    }
+}
+
+struct CompatFix: Decodable, Identifiable, Equatable {
+    let store: String
+    let storeId: String
+    let title: String
+    let sources: [String]
+    let sourceUrl: String?
+    let moduleId: String?
+    let recommendedBackend: String?
+    let dependencies: [String]
+    let unmappedVerbs: [String]
+    let dllOverrides: [String: String]
+    let env: [String: String]
+    let argsAppend: [String]
+    let advisoryNotes: [String]
+
+    var id: String { "\(store)/\(storeId)" }
+
+    enum CodingKeys: String, CodingKey {
+        case store, title, sources, dependencies, env
+        case storeId = "store_id"
+        case sourceUrl = "source_url"
+        case moduleId = "module_id"
+        case recommendedBackend = "recommended_backend"
+        case unmappedVerbs = "unmapped_verbs"
+        case dllOverrides = "dll_overrides"
+        case argsAppend = "args_append"
+        case advisoryNotes = "advisory_notes"
     }
 }

@@ -4,6 +4,7 @@
 use super::super::{
     bundle::{discover_graphics_layers, discover_runtime_bundles},
     cellar::CellarSpace,
+    compat_db::lookup_compat_fix,
     provision::provision_dependencies,
     recipe::{Recipe, RegistryValue},
     shim::{self, ShimDatabase},
@@ -191,17 +192,30 @@ pub fn open_application(id: &str) -> Result<()> {
     open_with_extra_args(&state_root(), &selected_wine()?, &application(id)?, &[])
 }
 
-/// Launch a Steam game by numeric App ID through the managed Windows Steam prefix.
+/// Launch a Steam game by numeric App ID through the managed Windows Steam prefix,
+/// applying any matching Compatibility DB environment variables and DLL overrides.
 pub fn launch_steam_game(app_id: &str) -> Result<()> {
     if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
         return Err(invalid("Steam App ID must contain only ASCII digits."));
     }
-    let extra = [OsString::from("-applaunch"), OsString::from(app_id)];
-    open_with_extra_args(
+    let compat = lookup_compat_fix("steam", app_id).ok().flatten();
+    let mut extra_envs = BTreeMap::new();
+    let mut compat_overrides = None;
+    let mut extra = vec![OsString::from("-applaunch"), OsString::from(app_id)];
+    if let Some(fix) = compat {
+        extra_envs = fix.env.clone();
+        compat_overrides = fix.dll_overrides_string();
+        for arg in &fix.args_append {
+            extra.push(OsString::from(arg));
+        }
+    }
+    open_with_extra_args_and_env(
         &state_root(),
         &selected_wine()?,
         &application("steam")?,
         &extra,
+        &extra_envs,
+        compat_overrides.as_deref(),
     )
 }
 
@@ -234,6 +248,17 @@ fn open_with_extra_args(
     app: &Application,
     extra_args: &[OsString],
 ) -> Result<()> {
+    open_with_extra_args_and_env(state, wine, app, extra_args, &BTreeMap::new(), None)
+}
+
+fn open_with_extra_args_and_env(
+    state: &Path,
+    wine: &Path,
+    app: &Application,
+    extra_args: &[OsString],
+    extra_envs: &BTreeMap<String, String>,
+    compat_overrides: Option<&str>,
+) -> Result<()> {
     let recipe = &app.recipe;
     let stores = regular_directory(&confined(state, "stores")?)?;
     let installation = load_owned(
@@ -264,6 +289,20 @@ fn open_with_extra_args(
         args.extend(recipe.launch.args.iter().map(OsString::from));
         args.extend(extra_args.iter().cloned());
         let mut envs = installation.environment(false)?;
+        for (k, v) in extra_envs {
+            envs.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+        if let Some(compat_ov) = compat_overrides {
+            let existing = envs.get("WINEDLLOVERRIDES").cloned().unwrap_or_default();
+            envs.insert(
+                "WINEDLLOVERRIDES".into(),
+                if existing.is_empty() {
+                    compat_ov.to_owned()
+                } else {
+                    format!("{existing};{compat_ov}")
+                },
+            );
+        }
         if let Some(extra_overrides) = &graphics_plan.dll_overrides {
             let existing = envs.get("WINEDLLOVERRIDES").cloned().unwrap_or_default();
             envs.insert(

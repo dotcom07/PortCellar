@@ -1,6 +1,7 @@
 use crate::*;
 mod bundle;
 mod cellar;
+mod compat_db;
 mod compatibility;
 mod components;
 mod dependencies;
@@ -31,6 +32,9 @@ pub use bundle::{
 pub use cellar::{
     detect_new_executables, discover_gog_games, parse_gog_game_info, recommend_graphics_backend,
     snapshot_executables, CellarSpace, DetectedExecutable, GogGameInfo, SaveBackupManifest,
+};
+pub use compat_db::{
+    compat_db_stats, lookup_compat_fix, search_compat_db, CompatDbStats, ResolvedCompatFix,
 };
 pub use compatibility::engine_backend_matrix;
 pub(crate) use compatibility::{

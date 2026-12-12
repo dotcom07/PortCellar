@@ -13,9 +13,10 @@ target_arch = "macos-arm64-rosetta"
 supports_msync = true
 
 [wine]
-name = "CodeWeavers LGPL Wine Source (CrossOver 26.x baseline)"
+name = "CodeWeavers LGPL Wine Source (CrossOver 26.3.0 baseline)"
 license = "LGPL-2.1-or-later"
 upstream_source_page = "https://www.codeweavers.com/crossover/source"
+upstream_source_tarball = "https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz"
 upstream_git_reference = "wine-11.0"
 # Curated PortCellar opt-in patches live under runtimes/wine/patches/
 patch_index = "runtimes/wine/patches/README.md"

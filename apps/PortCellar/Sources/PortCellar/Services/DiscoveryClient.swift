@@ -33,6 +33,16 @@ enum DiscoveryClient {
         _ = try await run(["runtime", "setup-graphics", "--component", "all", "--confirm"])
     }
 
+    static func compatStats() async throws -> CompatDbStats {
+        let data = try await run(["compat", "stats", "--json"])
+        return try JSONDecoder().decode(CompatDbStats.self, from: data)
+    }
+
+    static func compatLookup(store: String, id: String) async throws -> CompatFix? {
+        let data = try await run(["compat", "lookup", "--store", store, "--id", id, "--json"])
+        return try JSONDecoder().decode(CompatFix?.self, from: data)
+    }
+
     enum SteamAction {
         case install, open
     }

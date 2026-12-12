@@ -70,6 +70,7 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(decoded.entries.count, 2)
         XCTAssertEqual(decoded.entries[0].steamAppId, "413150")
         XCTAssertEqual(decoded.entries[1].kind, .gog)
+        XCTAssertEqual(decoded.entries[1].gogGameId, "12345")
         XCTAssertEqual(decoded.launchers?.count, 2)
         XCTAssertEqual(decoded.launchers?[0].installed, true)
         XCTAssertEqual(decoded.launchers?[1].installed, false)

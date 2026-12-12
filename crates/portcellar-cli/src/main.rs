@@ -419,6 +419,163 @@ fn run(args: Vec<OsString>) -> Result<()> {
             }
             Ok(())
         }
+        [area, cmd, rest @ ..] if area == "compat" && cmd == "stats" => {
+            let stats = portcellar_core::compat_db_stats()?;
+            if rest.iter().any(|a| a == "--json") {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&stats)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else {
+                println!(
+                    "compat db: {} unique entries (umu-protonfixes={}, macos-overrides={}, winetricks-map={})",
+                    stats.total_entries,
+                    stats.umu_protonfixes_entries,
+                    stats.macos_override_entries,
+                    stats.winetricks_native_mappings
+                );
+                println!(
+                    "upstream: {} ({}) @ {}",
+                    stats.upstream_repository, stats.upstream_license, stats.upstream_commit
+                );
+                for (store, count) in stats.store_counts {
+                    println!("  {store}: {count}");
+                }
+            }
+            Ok(())
+        }
+        [area, cmd, rest @ ..] if area == "compat" && cmd == "lookup" => {
+            let mut store: Option<String> = None;
+            let mut store_id: Option<String> = None;
+            let mut json = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--steam" => {
+                        i += 1;
+                        store = Some("steam".into());
+                        store_id = rest.get(i).cloned();
+                    }
+                    "--gog" => {
+                        i += 1;
+                        store = Some("gog".into());
+                        store_id = rest.get(i).cloned();
+                    }
+                    "--store" => {
+                        i += 1;
+                        store = rest.get(i).cloned();
+                    }
+                    "--id" => {
+                        i += 1;
+                        store_id = rest.get(i).cloned();
+                    }
+                    "--json" => json = true,
+                    other => {
+                        return Err(portcellar_core::PortCellarError::Message(format!(
+                            "unknown compat lookup option: {other}"
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let store = store.ok_or_else(|| {
+                portcellar_core::PortCellarError::Message(
+                    "compat lookup requires --steam ID, --gog ID, or --store STORE --id ID".into(),
+                )
+            })?;
+            let store_id = store_id.ok_or_else(|| {
+                portcellar_core::PortCellarError::Message("compat lookup requires a game ID".into())
+            })?;
+            let found = portcellar_core::lookup_compat_fix(&store, &store_id)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&found)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else if let Some(fix) = found {
+                println!("{} ({}/{})", fix.title, fix.store, fix.store_id);
+                println!("  sources: {}", fix.sources.join(", "));
+                if let Some(m) = &fix.module_id {
+                    println!("  first-party module: modules/{m}");
+                }
+                if let Some(b) = &fix.recommended_backend {
+                    println!("  recommended backend: {b}");
+                }
+                if !fix.dependencies.is_empty() {
+                    println!("  dependencies: {}", fix.dependencies.join(", "));
+                }
+                if !fix.unmapped_verbs.is_empty() {
+                    println!("  additional verbs: {}", fix.unmapped_verbs.join(", "));
+                }
+                if let Some(ov) = fix.dll_overrides_string() {
+                    println!("  WINEDLLOVERRIDES: {ov}");
+                }
+                if !fix.env.is_empty() {
+                    let pairs: Vec<String> =
+                        fix.env.iter().map(|(k, v)| format!("{k}={v}")).collect();
+                    println!("  env: {}", pairs.join(" "));
+                }
+                if !fix.args_append.is_empty() {
+                    println!("  launch args: {}", fix.args_append.join(" "));
+                }
+                if let Some(url) = &fix.source_url {
+                    println!("  upstream source: {url}");
+                }
+                for note in &fix.advisory_notes {
+                    println!("  note: {note}");
+                }
+            } else {
+                println!("no compatibility DB entry for {store}/{store_id}");
+            }
+            Ok(())
+        }
+        [area, cmd, query, rest @ ..] if area == "compat" && cmd == "search" => {
+            let mut limit = 20usize;
+            let mut json = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--limit" => {
+                        i += 1;
+                        limit = rest.get(i).and_then(|s| s.parse().ok()).ok_or_else(|| {
+                            portcellar_core::PortCellarError::Message(
+                                "--limit requires a positive integer".into(),
+                            )
+                        })?;
+                    }
+                    "--json" => json = true,
+                    other => {
+                        return Err(portcellar_core::PortCellarError::Message(format!(
+                            "unknown compat search option: {other}"
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let hits = portcellar_core::search_compat_db(query, limit)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&hits)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else if hits.is_empty() {
+                println!("no compatibility DB matches for '{query}'");
+            } else {
+                for fix in hits {
+                    println!(
+                        "{}/{}\t{}\t[{}]",
+                        fix.store,
+                        fix.store_id,
+                        fix.title,
+                        fix.sources.join(",")
+                    );
+                }
+            }
+            Ok(())
+        }
         [area, cmd, rest @ ..] if area == "gog" && cmd == "inspect" => {
             let mut root: Option<PathBuf> = None;
             let mut json = false;

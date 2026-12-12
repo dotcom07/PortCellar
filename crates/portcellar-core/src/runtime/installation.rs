@@ -136,6 +136,23 @@ impl ManagedInstallation {
         .with_steam_integration(SteamIntegration::None)
         .with_graphics_backend(request.backend)
         .with_wine_windows_version(request.windows_version.as_deref().unwrap_or("win10"));
+        // Automatically inherit Compatibility DB defaults when a GOG game metadata file is present.
+        if let Some(gog) = super::cellar::discover_gog_games(&request.source_root)
+            .ok()
+            .and_then(|games| games.into_iter().next())
+        {
+            if let Ok(Some(fix)) = super::compat_db::lookup_compat_fix("gog", &gog.game_id) {
+                for (k, v) in &fix.env {
+                    profile = profile.with_runtime_environment(k, v);
+                }
+                if let Some(ov) = fix.dll_overrides_string() {
+                    profile = profile.with_runtime_environment("WINEDLLOVERRIDES", ov);
+                }
+                for arg in &fix.args_append {
+                    profile = profile.with_launch_argument(arg);
+                }
+            }
+        }
         for arg in &request.launch_arguments {
             profile = profile.with_launch_argument(arg);
         }
