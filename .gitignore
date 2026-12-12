@@ -6,3 +6,17 @@
 __pycache__/
 /apps/PortCellar/.build/
 /dist/
+
+# Internal planning, debugging and run records stay local; publish only
+# source, user documentation and release metadata.
+/.codex/
+/PortCellar.md
+/docs/architecture/portcellar-plan.md
+/docs/debugging/
+/docs/private/
+/docs/superpowers/
+/modules/arknights/docs/2026-10-11-korea-run.md
+/modules/simcity-4/docs/2026-09-06-white-textures.md
+/modules/simcity-4/docs/first-public-release.md
+*.local.*
+*.log

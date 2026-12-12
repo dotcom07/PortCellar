@@ -10,8 +10,7 @@ The Rust CLI can inspect modules and manage new standalone installations.
 read-only game discovery and dedicated Windows Steam setup and launch.
 Game installation and launch in the app, automatic runtime
 delivery, reviewed module updates and the agent protocol remain proposals.
-See [current contracts](architecture/foundation-decisions.md#implementation-status)
-and the [original migration proposal](architecture/portcellar-plan.md).
+See [current contracts](architecture/foundation-decisions.md#implementation-status).
 
 ## Where changes belong
 

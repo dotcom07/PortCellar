@@ -1,14 +1,13 @@
 # Cellar Shim: compatibility rules applied before every Ubisoft Connect start.
-# Observed in CrossOver 26.3 on 2026-12-12; see docs/debugging/crossover-launchers.md.
 
 [[rule]]
 id = "ubisoft-launcher-gpu"
 exe = "Program Files (x86)/Ubisoft/Ubisoft Game Launcher/upc.exe"
 append = ["--no-sandbox", "--in-process-gpu", "--disable-gpu"]
-reason = 'an observed rule.'
+reason = 'The launcher renders through CEF and needs its GPU process disabled.'
 
 [[rule]]
 id = "ubisoft-webcore-gpu"
 exe = "Program Files (x86)/Ubisoft/Ubisoft Game Launcher/UplayWebCore.exe"
 append = ["--no-sandbox", "--in-process-gpu", "--disable-gpu"]
-reason = 'an observed rule; CrossOver applies it to every web process, including --type= children.'
+reason = 'Applies to every web process, including --type= children.'

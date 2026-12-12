@@ -3,8 +3,7 @@
 Date: 2026-09-07. Status: selected direction with partial foundation
 implementation; only the managed standalone subset described below is implemented. Historical baseline
 `0fb07a1`; design history was reviewed against foundation commit `45da0cd`.
-This document refines the [architecture proposal](portcellar-plan.md) where
-specified below. The two existing crates remain the implementation boundary.
+This document records the selected runtime contracts. The two existing crates remain the implementation boundary.
 
 ## Implementation status
 

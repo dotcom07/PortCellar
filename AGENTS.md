@@ -14,14 +14,19 @@ Do not describe proposed commands, schemas, packages, or verification results as
 implemented features.
 
 Read `README.md` for the human-facing project summary and `agents/README.md` for
-the investigation workflow. Read `docs/architecture/portcellar-plan.md` before
-changing architectural boundaries. The original `PortCellar.md` is retained as
-background; the later proposal explicitly identifies recommended revisions.
-The selected next implementation contracts are in
+the investigation workflow. The selected next implementation contracts are in
 `docs/architecture/foundation-decisions.md`. Their safety requirements are
 targets until implemented and tested; do not infer them from the agent guide.
 
 ## Working rules
+
+- Publish only source, user documentation and release metadata. Keep plans,
+  specs, debugging records, dated run logs, screenshots and agent handoffs in
+  ignored paths (see `.gitignore`; use `docs/private/` for new ones).
+- Do not quote, paraphrase or cite proprietary compatibility databases or
+  binaries (for example CrossOver's rule database), including their rule names,
+  hack or bug numbers. Express a needed setting as code or configuration with
+  a short functional reason based on our own observation.
 
 - Write first-party source, documentation, comments, examples, and diagnostics in
   English. Preserve required third-party copyright and license notices. Runtime

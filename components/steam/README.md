@@ -31,12 +31,10 @@ The client has its own prefix under `stores/steam/prefix/`. The legacy game
 launch commands do not automatically use this prefix.
 
 Stock Wine draws Steam's sign-in window black. Before every start, Open wraps
-`steamwebhelper.exe` to add the same three flags CrossOver 26.3 adds
+`steamwebhelper.exe` to add three flags
 (`--no-sandbox --in-process-gpu --disable-gpu`, main helper only), keeps Valve's
 binary as `steamwebhelper_real.exe`, and starts Steam with `-noverifyfiles`.
 Building the wrapper requires `x86_64-w64-mingw32-gcc` (Homebrew `mingw-w64`).
-The [investigation record](../../docs/debugging/steam-black-window.md) lists
-what was observed and what remains untested.
 These settings live in [`recipe.toml`](recipe.toml) and [`shim.toml`](shim.toml);
 other launchers use the same [format](../README.md).
 
@@ -62,7 +60,7 @@ Set these to your own paths when discovery is ambiguous:
 Without an explicit Steam path, discovery checks `C:\Steam`,
 `C:\Program Files (x86)\Steam`, and `C:\Program Files\Steam` in the selected
 prefix. Legacy workflows require an existing client and game. PortCellar ships
-neither Valve account data nor proprietary CrossOver binaries.
+neither Valve account data nor proprietary third-party binaries.
 
 ## Inspect the client
 
@@ -115,7 +113,7 @@ make all paths or logs publication-safe.
 CEF preparation builds a MinGW wrapper and retains the original helper as
 `steamwebhelper_real.exe`. Login and Wine Steam launch may apply it automatically.
 This legacy wrapper is separate from the managed one described above.
-A profile can request CrossOver-compatible GPU/ANGLE flags. Steam
+A profile can request the same GPU/ANGLE flags. Steam
 can overwrite that wrapper during updates. Marker-based detection currently
 does not establish exact original/wrapper identity across client versions.
 

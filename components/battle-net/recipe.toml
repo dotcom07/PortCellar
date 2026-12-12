@@ -22,10 +22,10 @@ exe = 'C:\Program Files (x86)\Battle.net\Battle.net.exe'
 args = ["--in-process-gpu", "--use-gl=swiftshader"]
 
 [environment]
-# CrossOver disables Blizzard's system survey, which crashed Wine.
+# Blizzard's system survey crashes under Wine.
 WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml=;systemsurvey.exe=d"
 # Required by 32-bit Chromium ProtectedMemory (VirtualProtect PAGE_READONLY expects
-# old_protect == PAGE_READWRITE instead of PAGE_WRITECOPY; WineCX ).
+# old_protect == PAGE_READWRITE instead of PAGE_WRITECOPY).
 WINE_SIMULATE_WRITECOPY = "1"
 PORTCELLAR_WINE_FIX_LAUNCHER_ACL = "1"
 PORTCELLAR_WINE_FIX_MAC_ACTIVATION = "1"

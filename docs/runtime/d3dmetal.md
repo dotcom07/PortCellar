@@ -85,7 +85,7 @@ layers.
 
 ## Versions, ABI and macOS
 
-D3DMetal reaches Wine through the CrossOver-derived `apple_gptk` hook
+D3DMetal reaches Wine through the WineCX `apple_gptk` hook
 (`CX_APPLEGPTK_LIBD3DSHARED_PATH`). Each D3DMetal release is therefore an ABI
 pairing with the Cellar Wine build that must be verified, not assumed. The
 version is read from `D3DMetal.framework/Versions/A/Resources/Info.plist`.

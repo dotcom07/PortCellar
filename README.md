@@ -136,7 +136,6 @@ The [agent workflow](agents/README.md) shows how AI can help investigate
 a problem. You don’t need an AI account to use the results.
 
 - **Development** · [Architecture and roadmap](docs/roadmap.md) · [Runtime contracts](docs/architecture/foundation-decisions.md) · [Compatibility DBs](databases/README.md) · [Wine patches](runtimes/wine/patches/README.md)
-- **Background** · [Original concept](PortCellar.md) · [Migration proposal](docs/architecture/portcellar-plan.md)
 
 ---
 

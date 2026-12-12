@@ -33,7 +33,7 @@ cargo run -- game installation launch \
 
 Wine and DXMT are separately supplied, reviewed inputs. Wine must be a regular
 file with a sibling wineserver. The reference distribution's symlink needed a
-private adapter during the [recorded experiment](2026-10-11-korea-run.md);
+private adapter during the recorded experiment;
 the downloader does not prepare or distribute that runtime.
 
 On success, `<destination>/.portcellar-download/receipt.json` records the game

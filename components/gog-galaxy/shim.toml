@@ -1,13 +1,5 @@
-# Cellar Shim: no active rules yet on stock Wine Stable 11.0.
+# Cellar Shim: no active rules.
 #
-# CrossOver 26.3 appends "--in-process-gpu --use-gl=swiftshader" to
-# GalaxyClient.exe (an observed rule) plus one unnamed
-# environment variable. An earlier Wine Stable exit was traced to a stale
-# lock file (GalaxyClient.exe-galaxy-client.lock) left by wineserver -k, not
-# the flags. With the stale lock removed and cwd set to the install folder,
-# Galaxy 2.1.13.83 opened its authentication window with those flags and no
-# NTFS warning, but rendered black because Wine Stable 11.0 lacks a working
-# D3D11 shader path (DXMT/DXVK/vkd3d). Under CrossOver with open-source DXMT
-# the sign-in form rendered cleanly (2026-12-12;
-# docs/debugging/crossover-launchers.md). Revisit once DXMT/DXVK runtime
-# support is wired into launcher execution.
+# GalaxyClient.exe flags are set in recipe.toml. A stale
+# GalaxyClient.exe-galaxy-client.lock left by wineserver -k makes Galaxy exit
+# early. Revisit once DXMT/DXVK runtime support is wired into launcher execution.

@@ -1,7 +1,4 @@
 # Cellar Shim: no disk-rename wrapper for EA app.
 #
-# Dynamic testing on 2026-12-12 (docs/debugging/crossover-launchers.md) showed
-# that replacing EADesktop.exe on disk with an unsigned wrapper broke handoff
-# from EALaunchHelper.exe, while passing "--in-process-gpu --use-gl=angle"
-# directly to EADesktop.exe (configured in recipe.toml) avoids the wrapper
-# completely and rendered a crisp sign-in screen under open-source DXMT and DXVK.
+# Replacing EADesktop.exe with an unsigned wrapper breaks the handoff from
+# EALaunchHelper.exe, so its flags are passed in recipe.toml instead.

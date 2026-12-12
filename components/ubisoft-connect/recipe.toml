@@ -1,7 +1,7 @@
 # Cellar Recipe: Ubisoft Connect in its own prefix.
 id = "ubisoft-connect"
 name = "Ubisoft Connect"
-# 32-bit launcher; matches CrossOver 26.3 auto backend selection.
+# 32-bit launcher.
 graphics_backend = "wined3d"
 
 [installer]
@@ -14,7 +14,7 @@ timeout_seconds = 1200
 [launch]
 exe = 'C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\UbisoftConnect.exe'
 
-# Replaces CrossOver's kernelbase write_ubisoft_vulkan_json hack declaratively without a Wine C patch.
+# Points the launcher's Vulkan loader at SwiftShader without a Wine C patch.
 [[files]]
 path = "Program Files (x86)/Ubisoft/Ubisoft Game Launcher/vk_swiftshader_icd.json"
 only_if_parent_exists = true

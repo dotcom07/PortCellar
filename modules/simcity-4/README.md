@@ -68,8 +68,6 @@ reproducible. A binary check proves only the declared ABI slots; it does not
 prove gameplay compatibility.
 
 - [Compatibility summary](docs/compatibility.md)
-- [White texture debugging record](docs/2026-09-06-white-textures.md)
-- [Source publication plan and release checks](docs/first-public-release.md)
 - [Wine graphics candidates](../../runtimes/wine/patches/README.md)
 - [Investigation and evidence](docs/investigation.md)
 - [SCGL patch notes](patches/scgl/README.md)

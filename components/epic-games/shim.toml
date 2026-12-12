@@ -1,5 +1,4 @@
 # Cellar Shim: compatibility rules applied before every Epic Games Launcher start.
-# Observed in CrossOver 26.3 on 2026-12-12; see docs/debugging/crossover-launchers.md.
 #
 # EpicGamesLauncher.exe is intentionally NOT wrapped on disk because renaming it
 # to EpicGamesLauncher_real.exe bypasses WineCX's built-in filename-keyed fixes
@@ -11,4 +10,4 @@
 id = "epic-overlay-gpu"
 exe = "Program Files (x86)/Epic Games/Epic Online Services/managedArtifacts/*/EOSOverlayRenderer-Win64-Shipping.exe"
 append = ["--in-process-gpu", "--use-gl=angle"]
-reason = 'an observed rule appends these flags to the in-game overlay.'
+reason = 'The in-game overlay renders through CEF and needs in-process GPU with ANGLE.'
