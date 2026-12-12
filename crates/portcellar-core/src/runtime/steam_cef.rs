@@ -148,12 +148,14 @@ fn build_steamwebhelper_wrappers() -> Result<SteamWebHelperWrappers> {
         "x86_64-w64-mingw32-gcc",
         &source,
         &x86_64,
+        &[],
     )?;
     compile_steamwebhelper_wrapper(
         "PORTCELLAR_MINGW32_CC",
         "i686-w64-mingw32-gcc",
         &source,
         &x86,
+        &[],
     )?;
 
     Ok(SteamWebHelperWrappers { x86, x86_64 })
@@ -164,6 +166,7 @@ pub(crate) fn compile_steamwebhelper_wrapper(
     default_cc: &str,
     source: &Path,
     output: &Path,
+    defines: &[String],
 ) -> Result<()> {
     let cc = env::var_os(env_name)
         .map(PathBuf::from)
@@ -176,8 +179,9 @@ pub(crate) fn compile_steamwebhelper_wrapper(
             "-municode",
             "-DUNICODE",
             "-D_UNICODE",
-            "-o",
         ])
+        .args(defines)
+        .arg("-o")
         .arg(output)
         .arg(source)
         .args(["-static", "-lshell32", "-mwindows"])

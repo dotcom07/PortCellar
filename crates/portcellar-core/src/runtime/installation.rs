@@ -1,4 +1,10 @@
+mod launcher;
 use super::{
+    bundle::{binary_contains_ascii, validate_local_d3dmetal},
+    cellar::{
+        backup_container_saves, detect_new_executables, isolate_user_profile_dirs,
+        recommend_graphics_backend, snapshot_executables, CellarSpace, DetectedExecutable,
+    },
     managed_files::{self, confined, invalid, read_record, sha256, write_record},
     stage::prepare_game_runtime_stage_at,
     wine::{game_wine_installer_env, game_wine_launch_env},
@@ -7,6 +13,12 @@ use super::{
 use crate::{
     CommandPlan, GameModuleCatalog, GameProfile, GenericGameProfile, GraphicsBackend, Result,
     SteamIntegration, WineMacDriverConfig, WineSteamRuntime,
+};
+pub(crate) use launcher::managed_steam_client;
+pub use launcher::{
+    delete_application, install_application, install_windows_steam, launch_steam_game,
+    managed_applications, managed_launcher_statuses, open_application, open_windows_steam,
+    LauncherStatus,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -34,6 +46,28 @@ pub struct InstallationRequest {
     pub dxmt_root: Option<PathBuf>,
 }
 
+/// Request to create a standalone managed installation without a catalog module.
+#[derive(Debug, Clone)]
+pub struct GenericInstallationRequest {
+    pub id: String,
+    pub name: String,
+    pub windows_exe: String,
+    pub source_root: PathBuf,
+    pub wine: PathBuf,
+    pub backend: GraphicsBackend,
+    pub dxmt_root: Option<PathBuf>,
+    pub dxvk_root: Option<PathBuf>,
+    pub d3dmetal_root: Option<PathBuf>,
+    pub windows_version: Option<String>,
+    pub launch_arguments: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeleteReport {
+    pub removed_root: PathBuf,
+    pub save_backup: Option<PathBuf>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Binding {
@@ -48,6 +82,16 @@ struct Binding {
     wineserver_sha256: String,
     dxmt_root: Option<PathBuf>,
     dxmt_sha256: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dxvk_root: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    dxvk_sha256: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    d3dmetal_root: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    d3dmetal_sha256: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shared_drive_g: Option<PathBuf>,
     profile: toml::Table,
 }
 
@@ -72,6 +116,64 @@ impl ManagedInstallation {
         catalog: &GameModuleCatalog,
         request: &InstallationRequest,
     ) -> Result<Self> {
+        let profile = catalog
+            .profile(&request.module_id, &request.variant_id, &request.profile_id)
+            .ok_or_else(|| invalid("module/variant/profile tuple was not found"))?;
+        Self::create_from_profile(root, request, profile)
+    }
+
+    /// Create a managed standalone container without requiring a catalog module.
+    pub fn create_generic(root: &Path, request: &GenericInstallationRequest) -> Result<Self> {
+        slug(&request.id)?;
+        if request.name.trim().is_empty() {
+            return Err(invalid("generic installation requires a non-empty name"));
+        }
+        let mut profile = GenericGameProfile::new(
+            format!("generic-{}", request.id),
+            &request.name,
+            &request.windows_exe,
+        )
+        .with_steam_integration(SteamIntegration::None)
+        .with_graphics_backend(request.backend)
+        .with_wine_windows_version(request.windows_version.as_deref().unwrap_or("win10"));
+        for arg in &request.launch_arguments {
+            profile = profile.with_launch_argument(arg);
+        }
+        let base_request = InstallationRequest {
+            id: request.id.clone(),
+            module_id: "generic".into(),
+            variant_id: "windows-standalone".into(),
+            profile_id: "default".into(),
+            source_root: request.source_root.clone(),
+            wine: request.wine.clone(),
+            dxmt_root: request.dxmt_root.clone(),
+        };
+        Self::create_from_profile_extended(
+            root,
+            &base_request,
+            &profile,
+            request.dxvk_root.as_deref(),
+            request.d3dmetal_root.as_deref(),
+            None,
+        )
+    }
+
+    fn create_from_profile(
+        root: &Path,
+        request: &InstallationRequest,
+        profile: &GenericGameProfile,
+    ) -> Result<Self> {
+        Self::create_from_profile_extended(root, request, profile, None, None, None)
+    }
+
+    fn create_from_profile_extended(
+        root: &Path,
+        request: &InstallationRequest,
+        profile: &GenericGameProfile,
+        dxvk_root: Option<&Path>,
+        d3dmetal_root: Option<&Path>,
+        shared_drive_g: Option<&Path>,
+    ) -> Result<Self> {
         macos_execution()?;
         for value in [
             &request.id,
@@ -95,11 +197,7 @@ impl ManagedInstallation {
                 "installation already exists; refusing enrollment or replacement",
             ));
         }
-        let profile = catalog
-            .profile(&request.module_id, &request.variant_id, &request.profile_id)
-            .ok_or_else(|| invalid("module/variant/profile tuple was not found"))?
-            .clone();
-        validate_managed_profile(&profile)?;
+        validate_managed_profile(profile)?;
         let source = regular_directory(&request.source_root)?;
         let wine = regular_file(&request.wine)?;
         let wineserver = wine
@@ -111,12 +209,18 @@ impl ManagedInstallation {
             .as_deref()
             .map(regular_directory)
             .transpose()?;
+        let dxvk_root = dxvk_root.map(regular_directory).transpose()?;
+        let d3dmetal_root = d3dmetal_root.map(regular_directory).transpose()?;
+        let shared_drive_g = shared_drive_g.map(regular_directory).transpose()?;
         if root.starts_with(&source) || source.starts_with(&root) || wine.starts_with(&root) {
             return Err(invalid(
                 "installation resources must not overlap the source or runtime",
             ));
         }
         let dxmt_sha256 = dxmt_fingerprints(dxmt_root.as_deref(), profile.graphics_backend())?;
+        let dxvk_sha256 = dxvk_fingerprints(dxvk_root.as_deref(), profile.graphics_backend())?;
+        let d3dmetal_sha256 =
+            d3dmetal_fingerprints(d3dmetal_root.as_deref(), profile.graphics_backend())?;
         let captured_profile = toml::from_str(&profile.to_profile_toml()?)
             .map_err(|error| invalid(format!("could not capture profile: {error}")))?;
         let binding = Binding {
@@ -131,6 +235,11 @@ impl ManagedInstallation {
             wine,
             dxmt_root,
             dxmt_sha256,
+            dxvk_root,
+            dxvk_sha256,
+            d3dmetal_root,
+            d3dmetal_sha256,
+            shared_drive_g,
             profile: captured_profile,
         };
         fs::create_dir(&root)?;
@@ -210,6 +319,211 @@ impl ManagedInstallation {
         &self.root
     }
 
+    pub fn id(&self) -> &str {
+        &self.binding.id
+    }
+
+    pub fn graphics_backend(&self) -> GraphicsBackend {
+        self.profile.graphics_backend()
+    }
+
+    /// Resolve `Auto` to a bound graphics backend using PE imports when available.
+    pub fn effective_backend(&self) -> GraphicsBackend {
+        let configured = self.profile.graphics_backend();
+        if configured != GraphicsBackend::Auto {
+            return configured;
+        }
+        let exe = self
+            .root
+            .join("stage/game")
+            .join(self.profile.windows_exe().replace('\\', "/"));
+        let source_exe = self
+            .binding
+            .source_root
+            .join(self.profile.windows_exe().replace('\\', "/"));
+        let candidate = if exe.is_file() { exe } else { source_exe };
+        match recommend_graphics_backend(&candidate) {
+            GraphicsBackend::D3dMetal if self.binding.d3dmetal_root.is_some() => {
+                GraphicsBackend::D3dMetal
+            }
+            GraphicsBackend::D3dMetal => GraphicsBackend::Vkd3d,
+            GraphicsBackend::Dxmt if self.binding.dxmt_root.is_some() => GraphicsBackend::Dxmt,
+            GraphicsBackend::Dxmt if self.binding.dxvk_root.is_some() => GraphicsBackend::Dxvk,
+            GraphicsBackend::Dxvk if self.binding.dxvk_root.is_some() => GraphicsBackend::Dxvk,
+            GraphicsBackend::WineD3D => GraphicsBackend::WineD3D,
+            _ => GraphicsBackend::Auto,
+        }
+    }
+
+    /// Update the container's graphics backend and payload roots under the installation lock.
+    pub fn set_backend(
+        &self,
+        backend: GraphicsBackend,
+        dxmt_root: Option<&Path>,
+        dxvk_root: Option<&Path>,
+        d3dmetal_root: Option<&Path>,
+    ) -> Result<Self> {
+        let _guard = self.acquire()?;
+        self.ensure_idle()?;
+        let dxmt = dxmt_root.map(regular_directory).transpose()?.or_else(|| {
+            if matches!(backend, GraphicsBackend::Dxmt | GraphicsBackend::Auto) {
+                self.binding.dxmt_root.clone()
+            } else {
+                None
+            }
+        });
+        let dxvk = dxvk_root.map(regular_directory).transpose()?.or_else(|| {
+            if matches!(backend, GraphicsBackend::Dxvk | GraphicsBackend::Auto) {
+                self.binding.dxvk_root.clone()
+            } else {
+                None
+            }
+        });
+        let d3dmetal = d3dmetal_root
+            .map(regular_directory)
+            .transpose()?
+            .or_else(|| {
+                if matches!(backend, GraphicsBackend::D3dMetal | GraphicsBackend::Auto) {
+                    self.binding.d3dmetal_root.clone()
+                } else {
+                    None
+                }
+            });
+        let dxmt_sha256 = dxmt_fingerprints(dxmt.as_deref(), backend)?;
+        let dxvk_sha256 = dxvk_fingerprints(dxvk.as_deref(), backend)?;
+        let d3dmetal_sha256 = d3dmetal_fingerprints(d3dmetal.as_deref(), backend)?;
+        let updated_profile = self.profile.clone().with_graphics_backend(backend);
+        validate_managed_profile(&updated_profile)?;
+        let captured_profile = toml::from_str(&updated_profile.to_profile_toml()?)
+            .map_err(|error| invalid(format!("could not capture profile: {error}")))?;
+        let new_binding = Binding {
+            format_version: self.binding.format_version.clone(),
+            id: self.binding.id.clone(),
+            module_id: self.binding.module_id.clone(),
+            variant_id: self.binding.variant_id.clone(),
+            profile_id: self.binding.profile_id.clone(),
+            source_root: self.binding.source_root.clone(),
+            wine: self.binding.wine.clone(),
+            wine_sha256: self.binding.wine_sha256.clone(),
+            wineserver_sha256: self.binding.wineserver_sha256.clone(),
+            dxmt_root: dxmt,
+            dxmt_sha256,
+            dxvk_root: dxvk,
+            dxvk_sha256,
+            d3dmetal_root: d3dmetal,
+            d3dmetal_sha256,
+            shared_drive_g: self.binding.shared_drive_g.clone(),
+            profile: captured_profile,
+        };
+        let tmp_path = self
+            .root
+            .join(format!(".binding-update-{}", std::process::id()));
+        write_record(&tmp_path, &new_binding)?;
+        fs::rename(&tmp_path, self.root.join(BINDING))?;
+        drop(_guard);
+        Self::load(&self.root)
+    }
+
+    /// Cleanly shut down, optionally back up saves, and delete the entire owned container
+    /// with zero residue outside its root directory.
+    pub fn delete(self, backup_saves: bool, timeout: Duration) -> Result<DeleteReport> {
+        self.delete_with_saves_root(
+            backup_saves,
+            &CellarSpace::open_default().saves_dir(),
+            timeout,
+        )
+    }
+
+    pub(crate) fn delete_with_saves_root(
+        self,
+        backup_saves: bool,
+        saves_root: &Path,
+        timeout: Duration,
+    ) -> Result<DeleteReport> {
+        validate_timeout(timeout)?;
+        macos_execution()?;
+        self.recheck()?;
+        self.stop_server(timeout)?;
+        let guard = self.acquire_wait(Some(timeout))?;
+        self.wait_server(timeout)?;
+        let save_backup = if backup_saves {
+            backup_container_saves(&self.root, &self.binding.id, saves_root)?
+        } else {
+            None
+        };
+        let parent = self
+            .root
+            .parent()
+            .ok_or_else(|| invalid("installation has no parent"))?
+            .to_path_buf();
+        let removed_root = self.root.clone();
+        let trash = parent.join(format!(
+            ".portcellar-deleting-{}-{}",
+            self.binding.id,
+            std::process::id()
+        ));
+        if trash.exists() {
+            fs::remove_dir_all(&trash)?;
+        }
+        drop(guard);
+        fs::rename(&removed_root, &trash)?;
+        fs::remove_dir_all(&trash)?;
+        Ok(DeleteReport {
+            removed_root,
+            save_backup,
+        })
+    }
+
+    /// Run an installer inside the owned prefix and return newly created Windows executables
+    /// ranked by likelihood of being the main game executable.
+    pub fn install_and_detect(
+        &self,
+        installer: &Path,
+        args: &[OsString],
+        timeout: Duration,
+    ) -> Result<(i32, Vec<DetectedExecutable>)> {
+        validate_timeout(timeout)?;
+        let _guard = self.acquire()?;
+        self.ensure_idle()?;
+        let drive_c = confined(&self.root, "prefix/drive_c")?;
+        let before = snapshot_executables(&drive_c);
+        let code = self.install_locked(installer, args, timeout, None, false)?;
+        let detected = detect_new_executables(&drive_c, &before);
+        Ok((code, detected))
+    }
+
+    pub(crate) fn ensure_prefix_ready(
+        &self,
+        timeout: Duration,
+        cancelled: &AtomicBool,
+    ) -> Result<()> {
+        let _guard = self.acquire()?;
+        self.ensure_idle()?;
+        self.prepare_prefix(timeout, cancelled)
+    }
+
+    pub(crate) fn apply_registry_pairs(
+        &self,
+        key: &str,
+        pairs: &[(&str, &str)],
+        timeout: Duration,
+    ) -> Result<()> {
+        let _guard = self.acquire()?;
+        self.ensure_idle()?;
+        let cancelled = AtomicBool::new(false);
+        self.prepare_prefix(timeout, &cancelled)?;
+        let runtime = self.runtime();
+        for (name, data) in pairs {
+            let mut plan =
+                super::wine::wine_reg_add_plan(&self.binding.wine, &runtime, key, name, data);
+            plan.envs = self.environment(false)?;
+            if self.run_owned(&plan, Some(timeout), &cancelled, false)? != 0 {
+                return Err(invalid(format!("could not set registry {key}\\{name}")));
+            }
+        }
+        Ok(())
+    }
+
     pub fn launch_plan(&self) -> Result<CommandPlan> {
         self.recheck()?;
         confined(
@@ -248,17 +562,13 @@ impl ManagedInstallation {
         args: &[OsString],
     ) -> Result<(CommandPlan, String)> {
         self.recheck()?;
-        if installer
-            .extension()
-            .and_then(|s| s.to_str())
-            .is_none_or(|s| !s.eq_ignore_ascii_case("exe"))
-        {
-            return Err(invalid("managed installer must be an EXE"));
-        }
+        let extension = installer_extension(installer)?;
         let hash = sha256(installer)?;
-        let mut arguments = vec![OsString::from(format!(
-            "C:\\portcellar\\installers\\{hash}.exe"
-        ))];
+        let path = OsString::from(format!("C:\\portcellar\\installers\\{hash}.{extension}"));
+        let mut arguments = match extension {
+            "msi" => vec!["msiexec".into(), "/i".into(), path],
+            _ => vec![path],
+        };
         arguments.extend_from_slice(args);
         Ok((
             CommandPlan {
@@ -296,7 +606,7 @@ impl ManagedInstallation {
         self.ensure_idle()?;
         self.prepare_stage()?;
         self.prepare_prefix(timeout.unwrap_or(Duration::from_secs(3600)), cancelled)?;
-        self.prepare_dxmt()?;
+        self.prepare_graphics_payloads()?;
         self.run_owned(&self.launch_plan()?, timeout, cancelled, true)
     }
 
@@ -304,14 +614,31 @@ impl ManagedInstallation {
         validate_timeout(timeout)?;
         let _guard = self.acquire()?;
         self.ensure_idle()?;
+        self.install_locked(installer, args, timeout, None, false)
+    }
+
+    fn install_locked(
+        &self,
+        installer: &Path,
+        args: &[OsString],
+        timeout: Duration,
+        expected: Option<&str>,
+        stop_on_exit: bool,
+    ) -> Result<i32> {
         let (plan, hash) = self.selected_installer_plan(installer, args)?;
+        if expected.is_some_and(|digest| digest != hash) {
+            return Err(invalid("installer fingerprint changed before setup"));
+        }
         let cancelled = AtomicBool::new(false);
         self.prepare_prefix(timeout, &cancelled)?;
         let directory = confined(&self.root, "prefix/drive_c/portcellar/installers")?;
         fs::create_dir_all(&directory)?;
         let target = confined(
             &self.root,
-            &format!("prefix/drive_c/portcellar/installers/{hash}.exe"),
+            &format!(
+                "prefix/drive_c/portcellar/installers/{hash}.{}",
+                installer_extension(installer)?
+            ),
         )?;
         if !target.try_exists()? {
             fs::copy(installer, &target)?;
@@ -321,7 +648,7 @@ impl ManagedInstallation {
                 "installer changed while copying; copied file retained",
             ));
         }
-        self.run_owned(&plan, Some(timeout), &cancelled, false)
+        self.run_owned(&plan, Some(timeout), &cancelled, stop_on_exit)
     }
 
     pub fn replace(
@@ -426,6 +753,20 @@ impl ManagedInstallation {
         )? != self.binding.dxmt_sha256
         {
             return Err(invalid("DXMT payload changed"));
+        }
+        if dxvk_fingerprints(
+            self.binding.dxvk_root.as_deref(),
+            self.profile.graphics_backend(),
+        )? != self.binding.dxvk_sha256
+        {
+            return Err(invalid("DXVK payload changed"));
+        }
+        if d3dmetal_fingerprints(
+            self.binding.d3dmetal_root.as_deref(),
+            self.profile.graphics_backend(),
+        )? != self.binding.d3dmetal_sha256
+        {
+            return Err(invalid("D3DMetal payload changed"));
         }
         for child in ["prefix", "stage/game", "home", "logs", "recovery", SESSION] {
             confined(&self.root, child)?;
@@ -562,30 +903,109 @@ impl ManagedInstallation {
             environment.insert(key.into(), utf8(&confined(&self.root, relative)?)?);
         }
         let bin = self.binding.wine.parent().unwrap();
-        environment.insert("WINESERVER".into(), utf8(&bin.join("wineserver"))?);
+        let wine_root = bin.parent().unwrap();
+        let wineserver_path = bin.join("wineserver");
+        environment.insert("WINESERVER".into(), utf8(&wineserver_path)?);
         environment.insert("PATH".into(), format!("{}:/usr/bin:/bin", utf8(bin)?));
-        environment.insert(
-            "DYLD_FALLBACK_LIBRARY_PATH".into(),
-            utf8(&bin.parent().unwrap().join("lib"))?,
-        );
+        let mut dyld_paths = vec![utf8(&wine_root.join("lib"))?];
+        let lib64 = wine_root.join("lib64");
+        if lib64.is_dir() {
+            dyld_paths.push(utf8(&lib64)?);
+        }
+        // High-hit macOS defaults: advertise AVX under Rosetta 2 and disable .NET W^X JIT crashes.
+        match environment.get("ROSETTA_ADVERTISE_AVX").map(String::as_str) {
+            Some("" | "0") => {
+                environment.remove("ROSETTA_ADVERTISE_AVX");
+            }
+            None => {
+                environment.insert("ROSETTA_ADVERTISE_AVX".into(), "1".into());
+            }
+            Some(_) => {}
+        }
+        environment
+            .entry("DOTNET_EnableWriteXorExecute".into())
+            .or_insert_with(|| "0".into());
+        // Enable MSync automatically when the bound wineserver supports WINEMSYNC.
+        let msync_supported = binary_contains_ascii(&wineserver_path, b"WINEMSYNC");
+        if msync_supported
+            && !matches!(
+                environment.get("WINEMSYNC").map(String::as_str),
+                Some("" | "0")
+            )
+        {
+            environment.insert("WINEMSYNC".into(), "1".into());
+            environment.remove("WINEESYNC");
+        }
+        // Isolate GStreamer plugin registry when the Wine bundle ships GStreamer plugins.
+        for candidate in [
+            wine_root.join("lib64/gstreamer-1.0"),
+            wine_root.join("lib/gstreamer-1.0"),
+        ] {
+            if candidate.is_dir() {
+                environment.insert("GST_PLUGIN_SYSTEM_PATH".into(), utf8(&candidate)?);
+                environment.insert(
+                    "GST_REGISTRY".into(),
+                    utf8(&confined(
+                        &self.root,
+                        "home/.cache/gstreamer-1.0-registry.bin",
+                    )?)?,
+                );
+                break;
+            }
+        }
         environment.insert("LANG".into(), "en_US.UTF-8".into());
-        if game && self.profile.graphics_backend() == GraphicsBackend::Dxmt {
+        let active_backend = self.effective_backend();
+        if game {
             let existing = self
                 .profile
                 .runtime_environment()
                 .get("WINEDLLOVERRIDES")
                 .cloned()
                 .unwrap_or_default();
-            environment.insert(
-                "WINEDLLOVERRIDES".into(),
-                format!("d3d10core,d3d11,dxgi=n,b;winemetal=b;{existing}"),
-            );
-            environment.remove("WINEDLLPATH_PREPEND");
-            environment.remove("DXMT_CONFIG");
-            if let Some(config) = self.profile.dxmt_config() {
-                environment.insert("DXMT_CONFIG".into(), config.into());
+            match active_backend {
+                GraphicsBackend::Dxmt => {
+                    environment.insert(
+                        "WINEDLLOVERRIDES".into(),
+                        format!("d3d10core,d3d11,dxgi=n,b;winemetal=b;{existing}"),
+                    );
+                    environment.remove("WINEDLLPATH_PREPEND");
+                    environment.remove("DXMT_CONFIG");
+                    if let Some(config) = self.profile.dxmt_config() {
+                        environment.insert("DXMT_CONFIG".into(), config.into());
+                    }
+                }
+                GraphicsBackend::Dxvk => {
+                    environment.insert(
+                        "WINEDLLOVERRIDES".into(),
+                        format!("d3d9,d3d10,d3d10_1,d3d10core,d3d11,dxgi=n,b;{existing}"),
+                    );
+                }
+                GraphicsBackend::D3dMetal => {
+                    if let Some(root) = &self.binding.d3dmetal_root {
+                        let external = if root.join("external").is_dir() {
+                            root.join("external")
+                        } else {
+                            root.clone()
+                        };
+                        dyld_paths.insert(0, utf8(&external)?);
+                        let shared = external.join("libd3dshared.dylib");
+                        if shared.is_file() {
+                            environment
+                                .insert("CX_APPLEGPTK_LIBD3DSHARED_PATH".into(), utf8(&shared)?);
+                        }
+                    }
+                    environment.insert(
+                        "WINEDLLOVERRIDES".into(),
+                        format!("d3d11,d3d12,dxgi=n,b;{existing}"),
+                    );
+                }
+                GraphicsBackend::Vkd3d => {
+                    environment.insert("WINEDLLOVERRIDES".into(), format!("d3d12=b;{existing}"));
+                }
+                _ => {}
             }
         }
+        environment.insert("DYLD_FALLBACK_LIBRARY_PATH".into(), dyld_paths.join(":"));
         if let Some(user) = std::env::var_os("USER").and_then(|s| s.into_string().ok()) {
             environment.insert("USER".into(), user.clone());
             environment.insert("LOGNAME".into(), user);
@@ -610,6 +1030,8 @@ impl ManagedInstallation {
                 return Err(invalid("Wine prefix initialization failed; state retained"));
             }
         }
+        // Keep Windows user profile folders inside the prefix rather than macOS ~/Documents.
+        isolate_user_profile_dirs(&confined(&self.root, "prefix")?)?;
         // Only remove the standard host-root mapping; never follow its destination.
         let z = self.root.join("prefix/dosdevices/z:");
         match fs::symlink_metadata(&z) {
@@ -619,26 +1041,43 @@ impl ManagedInstallation {
             Err(error) => return Err(error.into()),
         }
         #[cfg(unix)]
-        for (drive, relative) in [("g:", "stage/game"), ("l:", "logs")] {
-            let destination = confined(&self.root, relative)?;
-            if !destination.is_dir() {
-                continue;
-            }
-            let directory = confined(&self.root, "prefix/dosdevices")?;
-            fs::create_dir_all(&directory)?;
-            let link = directory.join(drive);
-            match fs::symlink_metadata(&link) {
-                Ok(metadata) if metadata.file_type().is_symlink() => {
-                    if fs::read_link(&link)? == destination {
-                        continue;
-                    }
-                    return Err(invalid("existing drive mapping differs; mapping retained"));
+        {
+            let mut drive_targets: Vec<(&str, PathBuf)> = Vec::new();
+            if let Some(shared_g) = &self.binding.shared_drive_g {
+                if shared_g.is_dir() {
+                    drive_targets.push(("g:", shared_g.clone()));
                 }
-                Ok(_) => return Err(invalid("unexpected drive mapping retained")),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error.into()),
+            } else {
+                let stage_game = confined(&self.root, "stage/game")?;
+                if stage_game.is_dir() {
+                    drive_targets.push(("g:", stage_game));
+                }
             }
-            std::os::unix::fs::symlink(destination, link)?;
+            let logs_dir = confined(&self.root, "logs")?;
+            if logs_dir.is_dir() {
+                drive_targets.push(("l:", logs_dir));
+            }
+            let saves_dir = confined(&self.root, "saves")?;
+            if saves_dir.is_dir() {
+                drive_targets.push(("s:", saves_dir));
+            }
+            for (drive, destination) in drive_targets {
+                let directory = confined(&self.root, "prefix/dosdevices")?;
+                fs::create_dir_all(&directory)?;
+                let link = directory.join(drive);
+                match fs::symlink_metadata(&link) {
+                    Ok(metadata) if metadata.file_type().is_symlink() => {
+                        if fs::read_link(&link)? == destination {
+                            continue;
+                        }
+                        return Err(invalid("existing drive mapping differs; mapping retained"));
+                    }
+                    Ok(_) => return Err(invalid("unexpected drive mapping retained")),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error.into()),
+                }
+                std::os::unix::fs::symlink(destination, link)?;
+            }
         }
         let plan = CommandPlan {
             program: self.binding.wine.clone(),
@@ -669,19 +1108,43 @@ impl ManagedInstallation {
         Ok(())
     }
 
-    fn prepare_dxmt(&self) -> Result<()> {
-        let Some(payload) = &self.binding.dxmt_root else {
+    fn prepare_graphics_payloads(&self) -> Result<()> {
+        match self.effective_backend() {
+            GraphicsBackend::Dxmt => self.prepare_arch_dlls(
+                self.binding.dxmt_root.as_deref(),
+                &self.binding.dxmt_sha256,
+                &DXMT_LIBRARIES,
+                "DXMT",
+            ),
+            GraphicsBackend::Dxvk => self.prepare_arch_dlls(
+                self.binding.dxvk_root.as_deref(),
+                &self.binding.dxvk_sha256,
+                &DXVK_LIBRARIES,
+                "DXVK",
+            ),
+            GraphicsBackend::D3dMetal => self.prepare_d3dmetal(),
+            _ => Ok(()),
+        }
+    }
+
+    fn prepare_arch_dlls(
+        &self,
+        payload: Option<&Path>,
+        digests: &BTreeMap<String, String>,
+        libraries: &[&str],
+        label: &str,
+    ) -> Result<()> {
+        let Some(payload) = payload else {
             return Ok(());
         };
-        if self.profile.graphics_backend() != GraphicsBackend::Dxmt {
-            return Ok(());
-        }
         let game = confined(&self.root, "stage/game")?;
         let executable = self.profile.windows_exe().replace('\\', "/");
         let architecture = pe_architecture(&confined(&game, &executable)?)?;
+        let subdir = payload_arch_dir(payload, architecture)?;
         let directory = Path::new(&executable).parent().unwrap();
-        for name in DXMT_LIBRARIES {
-            let source = confined(payload, &format!("{architecture}/{name}"))?;
+        for name in libraries {
+            let key = format!("{subdir}/{name}");
+            let source = confined(payload, &key)?;
             let relative = directory.join(name);
             let relative = utf8(&relative)?;
             let target = confined(&game, &relative)?;
@@ -698,10 +1161,47 @@ impl ManagedInstallation {
                 &relative,
                 &source,
                 original_sha.as_deref(),
-                &self.binding.dxmt_sha256[&format!("{architecture}/{name}")],
+                &digests[&key],
             )?;
             if !target.is_file() {
-                return Err(invalid("DXMT file activation failed"));
+                return Err(invalid(format!("{label} file activation failed")));
+            }
+        }
+        Ok(())
+    }
+
+    fn prepare_d3dmetal(&self) -> Result<()> {
+        let Some(payload) = &self.binding.d3dmetal_root else {
+            return Ok(());
+        };
+        let game = confined(&self.root, "stage/game")?;
+        let executable = self.profile.windows_exe().replace('\\', "/");
+        if pe_architecture(&confined(&game, &executable)?)? != "x64" {
+            return Err(invalid("D3DMetal supports 64-bit Windows executables only"));
+        }
+        let directory = Path::new(&executable).parent().unwrap();
+        for name in D3DMETAL_LIBRARIES {
+            let key = format!("wine/x86_64-windows/{name}");
+            let source = confined(payload, &key)?;
+            let relative = utf8(&directory.join(name))?;
+            let target = confined(&game, &relative)?;
+            let original = confined(&self.binding.source_root, &relative)?;
+            let original_sha = if original.try_exists()? {
+                Some(sha256(&original)?)
+            } else {
+                None
+            };
+            managed_files::replace(
+                &self.root,
+                "game",
+                &game,
+                &relative,
+                &source,
+                original_sha.as_deref(),
+                &self.binding.d3dmetal_sha256[&key],
+            )?;
+            if !target.is_file() {
+                return Err(invalid("D3DMetal file activation failed"));
             }
         }
         Ok(())
@@ -736,10 +1236,9 @@ impl ManagedInstallation {
             self.stop_server(Duration::from_secs(30))?;
         } else {
             // Initializers/installers may hand off to another Wine process.
-            if let Err(error) = self.wait_server_cancellable(
-                timeout.unwrap_or(Duration::from_secs(3600)),
-                Some((cancelled, &stop_request)),
-            ) {
+            if let Err(error) =
+                self.wait_server_cancellable(timeout, Some((cancelled, &stop_request)))
+            {
                 self.stop_server(Duration::from_secs(30))?;
                 result = Err(error);
             }
@@ -764,15 +1263,17 @@ impl ManagedInstallation {
     }
 
     fn wait_server(&self, timeout: Duration) -> Result<()> {
-        self.wait_server_cancellable(timeout, None)
+        self.wait_server_cancellable(Some(timeout), None)
     }
 
     fn wait_server_cancellable(
         &self,
-        timeout: Duration,
+        timeout: Option<Duration>,
         cancelled: Option<(&AtomicBool, &Path)>,
     ) -> Result<()> {
-        validate_timeout(timeout)?;
+        if let Some(limit) = timeout {
+            validate_timeout(limit)?;
+        }
         if !self.root.join("prefix").exists() {
             return Ok(());
         }
@@ -782,7 +1283,7 @@ impl ManagedInstallation {
             envs: self.environment(false)?,
             current_dir: None,
         };
-        let code = run_foreground(&plan, Some(timeout), None, cancelled)?;
+        let code = run_foreground(&plan, timeout, None, cancelled)?;
         if code != 0 {
             return Err(invalid("Wine server quiescence could not be confirmed"));
         }
@@ -791,6 +1292,16 @@ impl ManagedInstallation {
 }
 
 const DXMT_LIBRARIES: [&str; 4] = ["d3d10core.dll", "d3d11.dll", "dxgi.dll", "winemetal.dll"];
+const DXVK_LIBRARIES: [&str; 6] = [
+    "d3d9.dll",
+    "d3d10.dll",
+    "d3d10_1.dll",
+    "d3d10core.dll",
+    "d3d11.dll",
+    "dxgi.dll",
+];
+const D3DMETAL_LIBRARIES: [&str; 3] = ["d3d11.dll", "d3d12.dll", "dxgi.dll"];
+
 fn validate_managed_profile(profile: &GenericGameProfile) -> Result<()> {
     if profile.steam_integration() != SteamIntegration::None
         || !profile.runtime_artifacts().is_empty()
@@ -801,19 +1312,31 @@ fn validate_managed_profile(profile: &GenericGameProfile) -> Result<()> {
             "managed profile must be standalone and contain no host artifact/options bindings",
         ));
     }
-    // shortcut: only explicitly bound runtime components are supported, extend bindings before adding backends/dependencies.
-    if !matches!(
-        profile.graphics_backend(),
-        GraphicsBackend::Auto
-            | GraphicsBackend::WineD3D
-            | GraphicsBackend::Scgl
-            | GraphicsBackend::Dxmt
-    ) || !profile.dependencies().is_empty()
-    {
-        return Err(invalid("managed execution supports auto, wine-d3-d, scgl and dxmt without additional runtime dependencies"));
+    if !profile.dependencies().is_empty() {
+        return Err(invalid(
+            "managed profile dependencies must be provisioned explicitly via `game installation provision`",
+        ));
     }
     Ok(())
 }
+
+fn payload_arch_dir(root: &Path, arch: &str) -> Result<&'static str> {
+    let (short, wine) = match arch {
+        "x64" => ("x64", "x86_64-windows"),
+        "x32" => ("x32", "i386-windows"),
+        _ => return Err(invalid("unsupported payload architecture")),
+    };
+    if root.join(short).is_dir() {
+        Ok(short)
+    } else if root.join(wine).is_dir() {
+        Ok(wine)
+    } else {
+        Err(invalid(format!(
+            "payload directory missing {short} or {wine} architecture folder"
+        )))
+    }
+}
+
 fn dxmt_fingerprints(
     root: Option<&Path>,
     backend: GraphicsBackend,
@@ -823,16 +1346,68 @@ fn dxmt_fingerprints(
             "DXMT profile requires an explicit local DXMT payload",
         ));
     }
-    if backend != GraphicsBackend::Dxmt && root.is_some() {
-        return Err(invalid("DXMT payload requires the DXMT backend"));
+    if !matches!(backend, GraphicsBackend::Dxmt | GraphicsBackend::Auto) && root.is_some() {
+        return Err(invalid("DXMT payload requires the DXMT or Auto backend"));
     }
     let mut hashes = BTreeMap::new();
     if let Some(root) = root {
         for arch in ["x64", "x32"] {
+            let dir = payload_arch_dir(root, arch)?;
             for name in DXMT_LIBRARIES {
-                let path = format!("{arch}/{name}");
+                let path = format!("{dir}/{name}");
                 hashes.insert(path.clone(), sha256(&confined(root, &path)?)?);
             }
+        }
+    }
+    Ok(hashes)
+}
+
+fn dxvk_fingerprints(
+    root: Option<&Path>,
+    backend: GraphicsBackend,
+) -> Result<BTreeMap<String, String>> {
+    if backend == GraphicsBackend::Dxvk && root.is_none() {
+        return Err(invalid(
+            "DXVK profile requires an explicit local DXVK payload",
+        ));
+    }
+    if !matches!(backend, GraphicsBackend::Dxvk | GraphicsBackend::Auto) && root.is_some() {
+        return Err(invalid("DXVK payload requires the DXVK or Auto backend"));
+    }
+    let mut hashes = BTreeMap::new();
+    if let Some(root) = root {
+        for arch in ["x64", "x32"] {
+            let dir = payload_arch_dir(root, arch)?;
+            for name in DXVK_LIBRARIES {
+                let path = format!("{dir}/{name}");
+                hashes.insert(path.clone(), sha256(&confined(root, &path)?)?);
+            }
+        }
+    }
+    Ok(hashes)
+}
+
+fn d3dmetal_fingerprints(
+    root: Option<&Path>,
+    backend: GraphicsBackend,
+) -> Result<BTreeMap<String, String>> {
+    if backend == GraphicsBackend::D3dMetal && root.is_none() {
+        return Err(invalid(
+            "D3DMetal profile requires an explicit local Apple D3DMetal/GPTK directory",
+        ));
+    }
+    if !matches!(backend, GraphicsBackend::D3dMetal | GraphicsBackend::Auto) && root.is_some() {
+        return Err(invalid(
+            "D3DMetal directory requires the D3DMetal or Auto backend",
+        ));
+    }
+    let mut hashes = BTreeMap::new();
+    if let Some(root) = root {
+        let validated = validate_local_d3dmetal(root)?;
+        hashes.insert("_framework".into(), validated.framework_sha256);
+        hashes.insert("_libd3dshared".into(), validated.libd3dshared_sha256);
+        for (rel, digest) in validated.dll_sha256 {
+            hashes.insert(rel, digest);
         }
     }
     Ok(hashes)
@@ -924,6 +1499,15 @@ fn run_foreground(
             }));
         }
         std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Managed installers run directly (EXE) or through msiexec (MSI).
+fn installer_extension(installer: &Path) -> Result<&'static str> {
+    match installer.extension().and_then(|s| s.to_str()) {
+        Some(e) if e.eq_ignore_ascii_case("exe") => Ok("exe"),
+        Some(e) if e.eq_ignore_ascii_case("msi") => Ok("msi"),
+        _ => Err(invalid("managed installer must be an EXE or MSI")),
     }
 }
 

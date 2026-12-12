@@ -1,0 +1,19 @@
+# Cellar Recipe: GOG Galaxy in its own prefix.
+id = "gog-galaxy"
+name = "GOG Galaxy"
+
+[installer]
+# The offline installer GOG's web installer downloads; Galaxy updates itself.
+url = "https://content-system.gog.com/open_link/download?path=/open/galaxy/client/setup_galaxy_2.1.13.83.exe"
+file = "setup_galaxy_2.1.13.83.exe"
+sha256 = "c58e5a2071bbe1cb889367af51afbf7810e526aefd9efea7e5720f9426493a0b"
+max_bytes = 536870912
+args = ["/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES"]
+timeout_seconds = 1200
+
+[launch]
+exe = 'C:\Program Files\GOG Galaxy\GalaxyClient.exe'
+
+[environment]
+# CrossOver disables the in-game overlay process.
+WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml=;GalaxyOverlay.exe=d"

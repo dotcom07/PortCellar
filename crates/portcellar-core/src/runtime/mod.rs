@@ -1,4 +1,6 @@
 use crate::*;
+mod bundle;
+mod cellar;
 mod compatibility;
 mod components;
 mod dependencies;
@@ -8,12 +10,24 @@ mod managed_files;
 mod observe;
 mod preflight;
 mod profile;
+mod provision;
+mod recipe;
 mod session;
+mod shim;
 mod smoke;
 mod stage;
 mod steam_cef;
+mod store_library;
 mod wine;
 
+pub use bundle::{
+    bind_local_d3dmetal, discover_runtime_bundles, inspect_runtime_bundle, read_local_d3dmetal,
+    validate_local_d3dmetal, LocalD3dMetalBinding, RuntimeBundle,
+};
+pub use cellar::{
+    detect_new_executables, discover_gog_games, parse_gog_game_info, recommend_graphics_backend,
+    snapshot_executables, CellarSpace, DetectedExecutable, GogGameInfo, SaveBackupManifest,
+};
 pub use compatibility::engine_backend_matrix;
 pub(crate) use compatibility::{
     engine_backend_candidates, engine_backend_compatibility, engine_backend_matrix_for_path,
@@ -24,8 +38,13 @@ pub use dependencies::{
     wine_bottle_mutation_plan, wine_bottle_rollback_plan, wine_bottle_snapshot_plan,
     wine_dependency_plans_for,
 };
-pub(crate) use installation::reject_managed_path;
-pub use installation::{InstallationRequest, ManagedInstallation};
+pub use installation::{
+    delete_application, install_application, install_windows_steam, launch_steam_game,
+    managed_applications, managed_launcher_statuses, open_application, open_windows_steam,
+    DeleteReport, GenericInstallationRequest, InstallationRequest, LauncherStatus,
+    ManagedInstallation,
+};
+pub(crate) use installation::{managed_steam_client, reject_managed_path};
 pub use launch::{
     game_installer_plan, game_launch_plan, game_launch_plan_with_stage, wine_steam_install_plan,
     wine_steam_login_plan_for,
@@ -33,6 +52,7 @@ pub use launch::{
 pub use observe::{game_runtime_ready, observe_game_runtime, steam_session_ready};
 pub use preflight::{game_runtime_preflight, inspect_game_runtime_preflight};
 pub use profile::{apply_game_runtime_profile, game_runtime_profile_plan};
+pub use provision::{list_dependencies, provision_dependencies, DependencyInfo, ProvisionStep};
 pub use session::apply_steam_session_reset;
 pub use smoke::{
     game_smoke_evidence, load_game_compatibility_evidence, write_game_compatibility_evidence,
@@ -40,6 +60,9 @@ pub use smoke::{
 };
 pub use stage::{prepare_game_runtime_stage, GameRuntimeStage};
 pub use steam_cef::{apply_steam_cef_patch, wine_steam_cef_patch_plan_for};
+pub use store_library::{
+    discover_managed_gog_games, discover_managed_steam_games, SteamInstalledGame,
+};
 pub use wine::wine_steam_configure_plans_for;
 
 #[cfg(test)]

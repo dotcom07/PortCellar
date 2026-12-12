@@ -1,0 +1,8 @@
+# Cellar Shim: no rules.
+#
+# CrossOver 26.3 appends "--in-process-gpu --use-gl=swiftshader" to
+# GalaxyClient.exe (an observed rule). On Wine Stable 11.0 the
+# same flags made GOG Galaxy 2.1.13.83 exit before showing any window, while
+# without them it showed the same "Unrecognized Filesystem" warning as under
+# CrossOver (2026-12-12; docs/debugging/crossover-launchers.md). The rule is
+# therefore not adopted.

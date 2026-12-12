@@ -1,7 +1,8 @@
 use super::pe;
 use crate::{
-    parse_key_values, state_root, windows_steam_exe_candidates, GameModuleCatalog, GameProfile,
-    ManagedInstallation, Result,
+    discover_managed_gog_games, discover_managed_steam_games, managed_launcher_statuses,
+    parse_key_values, state_root, windows_steam_exe_candidates, CellarSpace, GameModuleCatalog,
+    GameProfile, LauncherStatus, ManagedInstallation, Result,
 };
 use serde::Serialize;
 use std::{
@@ -28,6 +29,9 @@ pub struct GameDiscovery {
     pub entries: Vec<DiscoveryEntry>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub windows_steam: Vec<PathBuf>,
+    pub managed_steam: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub launchers: Vec<LauncherStatus>,
     pub skipped: usize,
     pub truncated: bool,
 }
@@ -38,6 +42,8 @@ impl GameDiscovery {
             version: 1,
             entries: Vec::new(),
             windows_steam: Vec::new(),
+            managed_steam: false,
+            launchers: Vec::new(),
             skipped: 0,
             truncated: false,
         }
@@ -77,6 +83,11 @@ impl GameDiscovery {
 // Keep store clients separate from game manifests. Discovery must never start Wine
 // or read login state, even when there are multiple Steam prefixes.
 fn discover_steam(result: &mut GameDiscovery) {
+    let state = state_root();
+    if let Some(path) = crate::managed_steam_client(&state) {
+        result.managed_steam = true;
+        result.windows_steam.push(path);
+    }
     fn client(path: &Path) -> Option<PathBuf> {
         if !fs::symlink_metadata(path).ok()?.is_file() {
             return None;
@@ -107,7 +118,7 @@ fn discover_steam(result: &mut GameDiscovery) {
         inspect(Path::new(&prefix));
         return;
     }
-    let prefixes = state_root().join("prefixes");
+    let prefixes = state.join("prefixes");
     let children = match fs::read_dir(prefixes) {
         Ok(children) => children,
         Err(e) => {
@@ -128,7 +139,6 @@ fn discover_steam(result: &mut GameDiscovery) {
             Err(_) => result.skipped += 1,
         }
     }
-    result.windows_steam.sort();
 }
 
 /// Without a selected folder, inspect managed bindings and Windows store clients.
@@ -139,7 +149,38 @@ pub fn discover_games(folder: Option<&Path>) -> Result<GameDiscovery> {
         .unwrap_or_else(|| state_root().join("installations"));
     if folder.is_none() {
         discover_steam(&mut result);
+        result.windows_steam.sort();
+        result.windows_steam.dedup();
+        if let Ok(statuses) = managed_launcher_statuses() {
+            result.launchers = statuses;
+        }
+        let cellar = CellarSpace::at(state_root());
+        for steam_game in discover_managed_steam_games(&cellar) {
+            result.entries.push(DiscoveryEntry {
+                kind: "steam",
+                name: steam_game.name,
+                detail: format!("Steam App ID {}", steam_game.app_id),
+                path: steam_game.manifest_path,
+                module_id: None,
+                icon_source: None,
+            });
+        }
+        if let Ok(gog_games) = discover_managed_gog_games(&cellar) {
+            for gog_game in gog_games {
+                result.entries.push(DiscoveryEntry {
+                    kind: "gog",
+                    name: gog_game.name,
+                    detail: format!("GOG Game {}", gog_game.game_id),
+                    path: gog_game.info_path,
+                    module_id: None,
+                    icon_source: gog_game.primary_exe,
+                });
+            }
+        }
         if !root.try_exists()? {
+            result
+                .entries
+                .sort_by_cached_key(|entry| (entry.name.to_lowercase(), entry.path.clone()));
             return Ok(result);
         }
     }

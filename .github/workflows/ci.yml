@@ -40,6 +40,14 @@ jobs:
           cargo run --locked --quiet -- game profiles --root modules/simcity-4/profiles
           cargo run --locked --quiet -- game module --root modules --id binding-of-isaac-rebirth
 
+      - name: Check read-only launcher, dependency, and runtime bundle commands
+        run: |
+          cargo run --locked --quiet -- launcher list
+          cargo run --locked --quiet -- launcher status --json > /dev/null
+          cargo run --locked --quiet -- deps list --json > /dev/null
+          cargo run --locked --quiet -- runtime list --json > /dev/null
+          ./script/build_runtime.sh --plan
+
       - name: Check the Korean publisher downloader without network or game files
         run: |
           python3 -m unittest discover -s modules/arknights/tools -p 'test_*.py'

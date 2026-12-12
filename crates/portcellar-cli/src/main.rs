@@ -45,6 +45,232 @@ fn run(args: Vec<OsString>) -> Result<()> {
             print_help();
             Ok(())
         }
+        [area, cmd, confirm] if area == "steam" && cmd == "setup" && confirm == "--confirm" => {
+            let client = portcellar_core::install_windows_steam()?;
+            println!("{}", client.display());
+            Ok(())
+        }
+        [area, cmd] if area == "steam" && cmd == "open" => portcellar_core::open_windows_steam(),
+        [area, cmd, rest @ ..] if area == "steam" && cmd == "games" => {
+            let games = portcellar_core::discover_managed_steam_games(
+                &portcellar_core::CellarSpace::open_default(),
+            );
+            if rest.iter().any(|a| a == "--json") {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&games)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else if games.is_empty() {
+                println!("no managed Steam games detected");
+            } else {
+                for game in games {
+                    println!(
+                        "{}\t{}\t{}\t{}",
+                        game.app_id,
+                        game.name,
+                        if game.ready { "ready" } else { "pending" },
+                        game.install_dir.display()
+                    );
+                }
+            }
+            Ok(())
+        }
+        [area, cmd, app_id] if area == "steam" && cmd == "launch" => {
+            portcellar_core::launch_steam_game(app_id)
+        }
+        [area, cmd] if area == "launcher" && cmd == "list" => {
+            for (id, name) in portcellar_core::managed_applications()? {
+                println!("{id}\t{name}");
+            }
+            Ok(())
+        }
+        [area, cmd, rest @ ..] if area == "launcher" && cmd == "status" => {
+            let statuses = portcellar_core::managed_launcher_statuses()?;
+            if rest.iter().any(|a| a == "--json") {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&statuses)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else {
+                for st in statuses {
+                    println!(
+                        "{}\t{}\t{}",
+                        st.id,
+                        st.name,
+                        if st.installed {
+                            "installed"
+                        } else {
+                            "available"
+                        }
+                    );
+                }
+            }
+            Ok(())
+        }
+        [area, cmd, id, confirm]
+            if area == "launcher" && cmd == "setup" && confirm == "--confirm" =>
+        {
+            println!("{}", portcellar_core::install_application(id)?.display());
+            Ok(())
+        }
+        [area, cmd, id] if area == "launcher" && cmd == "open" => {
+            portcellar_core::open_application(id)
+        }
+        [area, cmd, id, rest @ ..] if area == "launcher" && cmd == "delete" => {
+            if !rest.iter().any(|a| a == "--confirm") {
+                return Err(portcellar_core::PortCellarError::Message(
+                    "launcher delete requires --confirm".into(),
+                ));
+            }
+            let backup = rest.iter().any(|a| a == "--backup-saves");
+            let report = portcellar_core::delete_application(id, backup)?;
+            println!("deleted: {}", report.removed_root.display());
+            if let Some(save_dir) = report.save_backup {
+                println!("saves backed up to: {}", save_dir.display());
+            }
+            Ok(())
+        }
+        [area, cmd, rest @ ..] if area == "deps" && cmd == "list" => {
+            let deps = portcellar_core::list_dependencies();
+            if rest.iter().any(|a| a == "--json") {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&deps)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else {
+                for dep in deps {
+                    println!("{}\t{}\t{}", dep.id, dep.name, dep.description);
+                }
+            }
+            Ok(())
+        }
+        [area, cmd, rest @ ..] if area == "runtime" && cmd == "list" => {
+            let cellar = portcellar_core::CellarSpace::open_default();
+            let bundles = portcellar_core::discover_runtime_bundles(&cellar);
+            let d3dmetal = portcellar_core::read_local_d3dmetal(&cellar);
+            if rest.iter().any(|a| a == "--json") {
+                let payload = serde_json::json!({
+                    "cellar_root": cellar.root(),
+                    "bundles": bundles,
+                    "local_d3dmetal": d3dmetal,
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&payload)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else {
+                println!("cellar root: {}", cellar.root().display());
+                if bundles.is_empty() {
+                    println!(
+                        "runtime bundles: none installed (see ./script/build_runtime.sh --plan)"
+                    );
+                } else {
+                    for b in bundles {
+                        println!(
+                            "{}\tmsync={}\tdxmt={}\tdxvk={}\tmoltenvk={}\t{}",
+                            b.id,
+                            b.supports_msync,
+                            b.dxmt_root.is_some(),
+                            b.dxvk_root.is_some(),
+                            b.moltenvk.is_some(),
+                            b.wine.display()
+                        );
+                    }
+                }
+                if let Some(dm) = d3dmetal {
+                    println!("local D3DMetal bound: {}", dm.path.display());
+                }
+            }
+            Ok(())
+        }
+        [area, cmd, rest @ ..] if area == "runtime" && cmd == "bind-d3dmetal" => {
+            let mut path: Option<PathBuf> = None;
+            let mut confirm = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--path" => {
+                        i += 1;
+                        path = rest.get(i).map(PathBuf::from);
+                    }
+                    "--confirm" => confirm = true,
+                    other => {
+                        return Err(portcellar_core::PortCellarError::Message(format!(
+                            "unknown runtime bind-d3dmetal option: {other}"
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let path = path.ok_or_else(|| {
+                portcellar_core::PortCellarError::Message(
+                    "runtime bind-d3dmetal requires --path DIR".into(),
+                )
+            })?;
+            if !confirm {
+                let validated = portcellar_core::validate_local_d3dmetal(&path)?;
+                println!(
+                    "read-only check passed for {}; pass --confirm to bind",
+                    validated.path.display()
+                );
+                return Ok(());
+            }
+            let bound = portcellar_core::bind_local_d3dmetal(
+                &portcellar_core::CellarSpace::open_default(),
+                &path,
+            )?;
+            println!("bound local D3DMetal: {}", bound.path.display());
+            Ok(())
+        }
+        [area, cmd, rest @ ..] if area == "gog" && cmd == "inspect" => {
+            let mut root: Option<PathBuf> = None;
+            let mut json = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--root" => {
+                        i += 1;
+                        root = rest.get(i).map(PathBuf::from);
+                    }
+                    "--json" => json = true,
+                    other => {
+                        return Err(portcellar_core::PortCellarError::Message(format!(
+                            "unknown gog inspect option: {other}"
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let root = root
+                .unwrap_or_else(|| portcellar_core::CellarSpace::open_default().gog_library_dir());
+            let games = portcellar_core::discover_gog_games(&root)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&games)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else if games.is_empty() {
+                println!("no GOG games found in {}", root.display());
+            } else {
+                for g in games {
+                    println!(
+                        "{}\t{}\t{}",
+                        g.game_id,
+                        g.name,
+                        g.primary_exe
+                            .as_ref()
+                            .map(|p| p.display().to_string())
+                            .unwrap_or_else(|| "-".into())
+                    );
+                }
+            }
+            Ok(())
+        }
         [cmd] if cmd == "doctor" => {
             print_doctor(&system_report()?);
             Ok(())
@@ -148,9 +374,29 @@ fn print_help() {
     println!(
         "  portcellar isaac launch [--mode steam|native|direct|wine-steam|wine-direct] [--dry-run] [--detach] [--wait] [--wait-login] [--legacy-login] [--capture-wine-log] [--login-timeout-seconds N] [--launch-timeout-seconds N] [--stable-seconds N]"
     );
+    println!("  portcellar steam setup --confirm");
+    println!("  portcellar steam open");
+    println!("  portcellar steam games [--json]");
+    println!("  portcellar steam launch APPID");
+    println!("  portcellar launcher list");
+    println!("  portcellar launcher status [--json]");
+    println!("  portcellar launcher setup ID --confirm");
+    println!("  portcellar launcher open ID");
+    println!("  portcellar launcher delete ID [--backup-saves] --confirm");
+    println!("  portcellar deps list [--json]");
+    println!("  portcellar runtime list [--json]");
+    println!("  portcellar runtime bind-d3dmetal --path DIR [--confirm]");
+    println!("  portcellar gog inspect [--root DIR] [--json]");
     println!("  portcellar game discover [--root DIR | --modules DIR]");
     println!("  portcellar game profiles [--root PATH]");
     println!("  portcellar game installation create --root DIR --id ID --module MODULE --variant VARIANT --profile PROFILE --source-root DIR --wine FILE [--module-root DIR] [--dxmt-root DIR]");
+    println!("  portcellar game installation create-generic --root DIR --id ID --name NAME --exe REL.EXE --source-root DIR --wine FILE [--backend auto|dxmt|dxvk|vkd3d|d3dmetal|wined3d] [--dxmt-root DIR] [--dxvk-root DIR] [--d3dmetal-root DIR]");
+    println!("  portcellar game installation set-backend --root DIR --backend BACKEND [--dxmt-root DIR] [--dxvk-root DIR] [--d3dmetal-root DIR]");
+    println!(
+        "  portcellar game installation provision --root DIR --dep ID [--dry-run | --confirm]"
+    );
+    println!("  portcellar game installation install-detect --root DIR --installer EXE [--installer-arg VALUE] [--timeout-seconds N]");
+    println!("  portcellar game installation delete --root DIR [--backup-saves] --confirm [--timeout-seconds N]");
     println!(
         "  portcellar game installation plan --root DIR [--installer EXE] [--installer-arg VALUE]"
     );

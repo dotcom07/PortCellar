@@ -1,0 +1,28 @@
+# Cellar Recipe: how PortCellar provisions Steam's dedicated prefix.
+id = "steam"
+name = "Steam"
+
+[installer]
+url = "https://cdn.fastly.steamstatic.com/client/installer/SteamSetup.exe"
+file = "SteamSetup.exe"
+sha256 = "7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb"
+max_bytes = 8388608
+args = ["/S", '/D=C:\Steam']
+timeout_seconds = 180
+# The bootstrapper the installer must produce.
+installed_sha256 = "12222b0908eb69581985f7e04aa6240e928fb08aa5a3ec36acae3440633c9eb1"
+
+[launch]
+exe = 'C:\Steam\Steam.exe'
+# Steam restores the wrapped web helper (shim.toml) unless file verification is off.
+args = ["-noverifyfiles"]
+# Steam exits with 42 after updating itself and expects to be started again.
+restart_exit_code = 42
+
+[environment]
+WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml="
+
+[[registry]]
+key = 'HKCU\Software\Wine\Mac Driver'
+name = "AllowImmovableWindows"
+data = "N"

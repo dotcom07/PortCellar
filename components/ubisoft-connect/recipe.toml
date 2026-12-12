@@ -1,0 +1,16 @@
+# Cellar Recipe: Ubisoft Connect in its own prefix.
+id = "ubisoft-connect"
+name = "Ubisoft Connect"
+
+[installer]
+url = "https://ubistatic3-a.akamaihd.net/orbit/launcher_installer/UbisoftConnectInstaller.exe"
+file = "UbisoftConnectInstaller.exe"
+max_bytes = 536870912
+args = ["/S"]
+timeout_seconds = 1200
+
+[launch]
+exe = 'C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\UbisoftConnect.exe'
+
+[environment]
+WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml="

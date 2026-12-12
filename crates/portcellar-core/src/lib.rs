@@ -52,7 +52,17 @@ pub use runtime::{
     wine_steam_cef_patch_plan_for, wine_steam_configure_plans_for, wine_steam_install_plan,
     wine_steam_login_plan_for, write_game_compatibility_evidence, write_game_smoke_evidence,
 };
-pub use runtime::{GameRuntimeStage, InstallationRequest, ManagedInstallation};
+pub use runtime::{
+    bind_local_d3dmetal, delete_application, detect_new_executables, discover_gog_games,
+    discover_managed_gog_games, discover_managed_steam_games, discover_runtime_bundles,
+    inspect_runtime_bundle, install_application, install_windows_steam, launch_steam_game,
+    list_dependencies, managed_applications, managed_launcher_statuses, open_application,
+    open_windows_steam, parse_gog_game_info, provision_dependencies, read_local_d3dmetal,
+    recommend_graphics_backend, snapshot_executables, validate_local_d3dmetal, CellarSpace,
+    DeleteReport, DependencyInfo, DetectedExecutable, GameRuntimeStage, GenericInstallationRequest,
+    GogGameInfo, InstallationRequest, LauncherStatus, LocalD3dMetalBinding, ManagedInstallation,
+    ProvisionStep, RuntimeBundle, SaveBackupManifest, SteamInstalledGame,
+};
 pub use state::state_root;
 pub use types::{
     BottleMutationPlan, BottleRollbackPlan, BottleSnapshotPlan, CommandPlan, CompatibilityStatus,

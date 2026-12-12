@@ -1,0 +1,20 @@
+# Cellar Recipe: Rockstar Games Launcher in its own prefix.
+id = "rockstar-games"
+name = "Rockstar Games Launcher"
+
+[installer]
+url = "https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe"
+file = "Rockstar-Games-Launcher.exe"
+max_bytes = 536870912
+# The installer ignores /quiet and asks for a language and location: finish it
+# in its window.
+args = []
+timeout_seconds = 3600
+# The installer starts the launcher and its background service.
+stop_on_exit = true
+
+[launch]
+exe = 'C:\Program Files\Rockstar Games\Launcher\Launcher.exe'
+
+[environment]
+WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml="

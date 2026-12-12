@@ -168,7 +168,7 @@ fn retain_copy(source: &Path, destination: &Path, expected: &str) -> Result<()> 
     Ok(())
 }
 
-fn activate(source: &Path, target: &Path, expected: &str) -> Result<()> {
+pub(crate) fn activate(source: &Path, target: &Path, expected: &str) -> Result<()> {
     let parent = target
         .parent()
         .ok_or_else(|| invalid("file has no parent"))?;

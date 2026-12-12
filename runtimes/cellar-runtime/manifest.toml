@@ -1,0 +1,77 @@
+# PortCellar Cellar Runtime — Open-Source Build Manifest
+#
+# Every bundled component below is built strictly from public open-source
+# upstreams. Proprietary CrossOver binaries, encrypted compatibility databases,
+# and Apple D3DMetal frameworks are NEVER downloaded, bundled, or redistributed.
+# Users who hold a local Apple Game Porting Toolkit installation may optionally
+# bind it locally with `portcellar runtime bind-d3dmetal --path <dir> --confirm`.
+
+format_version = "cellar-runtime-manifest-v1"
+id = "cellar-wine-11.0-cx26"
+display_name = "Cellar Runtime (LGPL Wine 11.0 + DXMT + DXVK + MoltenVK)"
+target_arch = "macos-arm64-rosetta"
+supports_msync = true
+
+[wine]
+name = "CodeWeavers LGPL Wine Source (CrossOver 26.x baseline)"
+license = "LGPL-2.1-or-later"
+upstream_source_page = "https://www.codeweavers.com/crossover/source"
+upstream_git_reference = "wine-11.0"
+# Curated PortCellar opt-in patches live under runtimes/wine/patches/
+patch_index = "runtimes/wine/patches/README.md"
+corresponding_source_required = true
+
+[components.dxmt]
+name = "DXMT"
+role = "Direct3D 10/11 to Apple Metal"
+license = "MIT"
+repository = "https://github.com/3Shain/dxmt"
+default_backend_for = ["d3d10", "d3d11"]
+
+[components.dxvk]
+name = "DXVK"
+role = "Direct3D 9/10/11 to Vulkan (paired with MoltenVK on macOS)"
+license = "Zlib"
+repository = "https://github.com/doitsujin/dxvk"
+default_backend_for = ["d3d9"]
+
+[components.moltenvk]
+name = "MoltenVK"
+role = "Vulkan to Apple Metal"
+license = "Apache-2.0"
+repository = "https://github.com/KhronosGroup/MoltenVK"
+
+[components.vkd3d]
+name = "vkd3d"
+role = "Direct3D 12 to Vulkan"
+license = "LGPL-2.1-or-later"
+repository = "https://gitlab.winehq.org/wine/vkd3d"
+default_backend_for = ["d3d12-open-source"]
+
+[components.wine_mono]
+name = "Wine Mono"
+role = "Open-source .NET runtime for Wine"
+license = "MIT"
+repository = "https://github.com/madewokherd/wine-mono"
+
+[components.wine_gecko]
+name = "Wine Gecko"
+role = "Embedded HTML engine for Wine"
+license = "MPL-2.0 / LGPL-2.1-or-later"
+repository = "https://gitlab.winehq.org/wine/wine-gecko"
+
+[components.media]
+name = "GStreamer + FAudio + SDL2"
+role = "Cutscene video decoding, XAudio2/audio, and gamepad input"
+license = "LGPL-2.1-or-later / Zlib"
+repositories = [
+  "https://gstreamer.freedesktop.org/",
+  "https://github.com/FNA-XNA/FAudio",
+  "https://www.libsdl.org/",
+]
+
+[external.d3dmetal]
+name = "Apple D3DMetal (Game Porting Toolkit)"
+role = "Optional user-supplied Direct3D 11/12 to Metal backend"
+redistributable = false
+bind_command = "portcellar runtime bind-d3dmetal --path /path/to/gptk/lib --confirm"

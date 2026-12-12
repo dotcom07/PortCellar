@@ -1,5 +1,6 @@
 use portcellar_core::{
-    GameModuleCatalog, InstallationRequest, ManagedInstallation, PortCellarError, Result,
+    provision_dependencies, GameModuleCatalog, GenericInstallationRequest, GraphicsBackend,
+    InstallationRequest, ManagedInstallation, PortCellarError, Result,
 };
 use std::{
     collections::BTreeMap,
@@ -25,10 +26,33 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             "--wine",
             "--dxmt-root",
         ],
+        "create-generic" => &[
+            "--root",
+            "--id",
+            "--name",
+            "--exe",
+            "--source-root",
+            "--wine",
+            "--backend",
+            "--dxmt-root",
+            "--dxvk-root",
+            "--d3dmetal-root",
+            "--windows-version",
+            "--launch-arg",
+        ],
+        "set-backend" => &[
+            "--root",
+            "--backend",
+            "--dxmt-root",
+            "--dxvk-root",
+            "--d3dmetal-root",
+        ],
+        "provision" => &["--root", "--dep", "--dry-run", "--confirm"],
+        "delete" => &["--root", "--backup-saves", "--confirm", "--timeout-seconds"],
         "plan" => &["--root", "--installer", "--installer-arg"],
         "prepare" => &["--root"],
         "launch" | "recover" | "stop" => &["--root", "--timeout-seconds"],
-        "install" => &[
+        "install" | "install-detect" => &[
             "--root",
             "--installer",
             "--installer-arg",
@@ -45,7 +69,10 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
         _ => return Err(error("unknown installation operation")),
     };
     let mut options = BTreeMap::new();
+    let mut flags = std::collections::BTreeSet::new();
     let mut installer_args = Vec::new();
+    let mut launch_args = Vec::new();
+    let mut deps = Vec::new();
     let mut index = 1;
     while index < args.len() {
         let (key, inline) = args[index]
@@ -58,6 +85,14 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
                 "unknown installation {operation} option: {key}"
             )));
         }
+        if matches!(key, "--dry-run" | "--confirm" | "--backup-saves") {
+            if inline.is_some() {
+                return Err(error(format!("{key} does not take a value")));
+            }
+            flags.insert(key.to_string());
+            index += 1;
+            continue;
+        }
         let value = if let Some(value) = inline {
             value.to_string()
         } else {
@@ -68,6 +103,10 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
         };
         if key == "--installer-arg" {
             installer_args.push(OsString::from(value));
+        } else if key == "--launch-arg" {
+            launch_args.push(value);
+        } else if key == "--dep" {
+            deps.push(value);
         } else if options.insert(key.to_string(), value).is_some() {
             return Err(error(format!("duplicate option: {key}")));
         }
@@ -81,6 +120,33 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             .ok_or_else(|| error(format!("{operation} requires {key}")))
     };
     let root = Path::new(required("--root")?);
+    if operation == "create-generic" {
+        let backend = options
+            .get("--backend")
+            .map(|s| parse_backend(s))
+            .transpose()?
+            .unwrap_or(GraphicsBackend::Auto);
+        let request = GenericInstallationRequest {
+            id: required("--id")?.into(),
+            name: required("--name")?.into(),
+            windows_exe: required("--exe")?.into(),
+            source_root: required("--source-root")?.into(),
+            wine: required("--wine")?.into(),
+            backend,
+            dxmt_root: options.get("--dxmt-root").map(PathBuf::from),
+            dxvk_root: options.get("--dxvk-root").map(PathBuf::from),
+            d3dmetal_root: options.get("--d3dmetal-root").map(PathBuf::from),
+            windows_version: options.get("--windows-version").cloned(),
+            launch_arguments: launch_args,
+        };
+        let installation = ManagedInstallation::create_generic(root, &request)?;
+        println!(
+            "generic installation created: {}",
+            installation.root().display()
+        );
+        println!("prefix and staged game have not been prepared");
+        return Ok(());
+    }
     if operation == "create" {
         let catalog_root = options
             .get("--module-root")
@@ -158,6 +224,57 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             )?;
             println!("installer completed and Wine server stopped; installed files and gameplay require inspection");
         }
+        "install-detect" => {
+            let (code, detected) = installation.install_and_detect(
+                Path::new(required("--installer")?),
+                &installer_args,
+                timeout,
+            )?;
+            checked(code, "installer")?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&detected).map_err(|err| error(err.to_string()))?
+            );
+        }
+        "set-backend" => {
+            let backend = parse_backend(required("--backend")?)?;
+            let updated = installation.set_backend(
+                backend,
+                options.get("--dxmt-root").map(Path::new),
+                options.get("--dxvk-root").map(Path::new),
+                options.get("--d3dmetal-root").map(Path::new),
+            )?;
+            println!(
+                "backend updated to {:?} for {}",
+                updated.graphics_backend(),
+                updated.root().display()
+            );
+        }
+        "provision" => {
+            if deps.is_empty() {
+                return Err(error("provision requires at least one --dep <ID>"));
+            }
+            let dry_run = flags.contains("--dry-run");
+            if !dry_run && !flags.contains("--confirm") {
+                return Err(error(
+                    "provision requires --dry-run (plan) or --confirm (execute)",
+                ));
+            }
+            let steps = provision_dependencies(&installation, &deps, dry_run)?;
+            for step in steps {
+                println!("{}\t{}\t{}", step.dependency_id, step.status, step.detail);
+            }
+        }
+        "delete" => {
+            if !flags.contains("--confirm") {
+                return Err(error("delete requires --confirm"));
+            }
+            let report = installation.delete(flags.contains("--backup-saves"), timeout)?;
+            println!("deleted: {}", report.removed_root.display());
+            if let Some(backup) = report.save_backup {
+                println!("saves backed up to: {}", backup.display());
+            }
+        }
         "replace" => {
             let preimage = required("--original-sha256")?;
             installation.replace(
@@ -187,6 +304,19 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
 
 fn error(message: impl Into<String>) -> PortCellarError {
     PortCellarError::Message(message.into())
+}
+
+fn parse_backend(value: &str) -> Result<GraphicsBackend> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "auto" => Ok(GraphicsBackend::Auto),
+        "wined3d" | "wine-d3-d" | "wine-d3d" => Ok(GraphicsBackend::WineD3D),
+        "dxmt" => Ok(GraphicsBackend::Dxmt),
+        "dxvk" => Ok(GraphicsBackend::Dxvk),
+        "d3dmetal" | "d3d-metal" => Ok(GraphicsBackend::D3dMetal),
+        "vkd3d" => Ok(GraphicsBackend::Vkd3d),
+        "scgl" => Ok(GraphicsBackend::Scgl),
+        _ => Err(error(format!("unknown graphics backend: {value}"))),
+    }
 }
 fn checked(code: i32, operation: &str) -> Result<()> {
     if code != 0 {

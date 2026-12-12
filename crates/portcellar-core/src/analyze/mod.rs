@@ -2,7 +2,7 @@ mod library;
 pub use library::{discover_games, DiscoveryEntry, GameDiscovery};
 mod discovery;
 mod local;
-mod pe;
+pub(crate) mod pe;
 mod render;
 mod steam_client;
 mod steam_client_render;

@@ -1,0 +1,19 @@
+# Cellar Recipe: EA app in its own prefix.
+id = "ea-app"
+name = "EA app"
+
+[installer]
+url = "https://origin-a.akamaihd.net/EA-Desktop-Client-Download/installer-releases/EADesktopInstaller.exe"
+file = "EADesktopInstaller.exe"
+max_bytes = 33554432
+args = ["/quiet", "/norestart"]
+timeout_seconds = 1800
+# The installer starts the EA app and its background service.
+stop_on_exit = true
+
+[launch]
+# Installed in a versioned directory; updates add a new one.
+exe = 'C:\Program Files\Electronic Arts\EA Desktop\*\EA Desktop\EALauncher.exe'
+
+[environment]
+WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml="

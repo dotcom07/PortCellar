@@ -220,7 +220,7 @@ fn subsystem_name(subsystem: u16) -> Option<&'static str> {
 }
 
 /// Read only the DOS and COFF headers when indexing a directory.
-pub(super) fn executable_arch(file: &mut fs::File) -> std::io::Result<Option<&'static str>> {
+pub(crate) fn executable_arch(file: &mut fs::File) -> std::io::Result<Option<&'static str>> {
     use std::io::{Read, Seek, SeekFrom};
     let mut dos = [0; 64];
     file.read_exact(&mut dos)?;

@@ -1,0 +1,11 @@
+# Cellar Shim: compatibility rules applied before every Steam start.
+
+[[rule]]
+id = "steam-webhelper-gpu"
+exe = "Steam/bin/cef/cef.win*/steamwebhelper.exe"
+append = ["--no-sandbox", "--in-process-gpu", "--disable-gpu"]
+unless = "--type="
+reason = """
+Stock Wine draws the Steam window black. CrossOver 26.3 appends these flags to
+the main web helper (an observed rule). See
+docs/debugging/steam-black-window.md."""

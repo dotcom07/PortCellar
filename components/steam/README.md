@@ -5,6 +5,48 @@ Generic diagnostics inspect the client independently of any game. Login,
 patch, stop and reset commands remain legacy operations. A Steam client
 update can invalidate any earlier observation.
 
+## Install with Cellar
+
+Install Wine Stable in `~/Applications` or `/Applications` on macOS, or set
+`PORTCELLAR_WINE` to a standalone Wine executable for the CLI. In
+[Cellar](../../apps/PortCellar/README.md), choose **Install Steam**, confirm
+setup, then choose **Open**. Equivalent commands from the checkout are
+
+```sh
+cargo run --locked -- steam setup --confirm
+cargo run --locked -- steam open
+```
+
+Setup downloads the Windows installer from Valve to `stores/steam-setup/`
+under the state root. It checks the installer SHA-256 before running it
+silently and checks the initial `C:\Steam\Steam.exe` before recording success.
+A changed payload requires review of the [pinned hashes](recipe.toml).
+Setup preserves incomplete installations and does not adopt other prefixes.
+
+Open holds the installation lock while Steam runs. The first launch downloads
+client updates from Valve. PortCellar retries up to twice when the updater
+exits with code 42 and the executable changes. These checks do not verify the
+identity or compatibility of subsequent client builds. Sign-in is manual.
+The client has its own prefix under `stores/steam/prefix/`. The legacy game
+launch commands do not automatically use this prefix.
+
+Stock Wine draws Steam's sign-in window black. Before every start, Open wraps
+`steamwebhelper.exe` to add the same three flags CrossOver 26.3 adds
+(`--no-sandbox --in-process-gpu --disable-gpu`, main helper only), keeps Valve's
+binary as `steamwebhelper_real.exe`, and starts Steam with `-noverifyfiles`.
+Building the wrapper requires `x86_64-w64-mingw32-gcc` (Homebrew `mingw-w64`).
+The [investigation record](../../docs/debugging/steam-black-window.md) lists
+what was observed and what remains untested.
+These settings live in [`recipe.toml`](recipe.toml) and [`shim.toml`](shim.toml);
+other launchers use the same [format](../README.md).
+
+Exit Steam normally when possible. To stop all Wine processes in this
+dedicated environment from the project root, run
+
+```sh
+cargo run --locked -- game installation stop --root "${PORTCELLAR_STATE_ROOT:-$PWD/.portcellar}/stores/steam"
+```
+
 ## Select the local installation
 
 Set these to your own paths when discovery is ambiguous:
@@ -19,7 +61,7 @@ Set these to your own paths when discovery is ambiguous:
 
 Without an explicit Steam path, discovery checks `C:\Steam`,
 `C:\Program Files (x86)\Steam`, and `C:\Program Files\Steam` in the selected
-prefix. The client and game must be installed by the user. PortCellar ships
+prefix. Legacy workflows require an existing client and game. PortCellar ships
 neither Valve account data nor proprietary CrossOver binaries.
 
 ## Inspect the client
@@ -72,6 +114,7 @@ make all paths or logs publication-safe.
 
 CEF preparation builds a MinGW wrapper and retains the original helper as
 `steamwebhelper_real.exe`. Login and Wine Steam launch may apply it automatically.
+This legacy wrapper is separate from the managed one described above.
 A profile can request CrossOver-compatible GPU/ANGLE flags. Steam
 can overwrite that wrapper during updates. Marker-based detection currently
 does not establish exact original/wrapper identity across client versions.
