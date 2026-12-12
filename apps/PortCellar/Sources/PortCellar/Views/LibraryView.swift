@@ -5,9 +5,14 @@ struct LibraryView: View {
     @State private var source: Source = .library
     @State private var folder: URL?
     @State private var result: Discovery?
+    @State private var runtimeStatus: RuntimeStatus?
     @State private var error: String?
     @State private var query = ""
     @State private var refresh = 0
+    @State private var steamAction: DiscoveryClient.SteamAction?
+    @State private var busyId: String?
+    @State private var actionError: String?
+    @State private var showingAddGame = false
     @FocusState private var searching: Bool
 
     private var entries: [Discovery.Entry] {
@@ -17,9 +22,15 @@ struct LibraryView: View {
         }
     }
 
-    private var showSteam: Bool {
+    private var launchers: [Discovery.Launcher] {
+        (result?.launchers ?? []).filter {
+            query.isEmpty || $0.name.localizedStandardContains(query)
+        }
+    }
+
+    private var showStores: Bool {
         !developer && source == .library &&
-            (query.isEmpty || "Steam for Windows".localizedStandardContains(query))
+            (!launchers.isEmpty || query.isEmpty || "Steam for Windows".localizedStandardContains(query))
     }
 
     var body: some View {
@@ -32,6 +43,10 @@ struct LibraryView: View {
                     Text("Cellar")
                 }
                 Spacer()
+                if !developer {
+                    Button("Add Game", systemImage: "plus") { showingAddGame = true }
+                        .font(.body)
+                }
                 Button("Scan Folder", systemImage: "folder.badge.plus", action: chooseFolder)
                     .font(.body).keyboardShortcut("o")
                 if !developer {
@@ -58,6 +73,20 @@ struct LibraryView: View {
             .padding(.horizontal, 20)
             .background(Button("Search") { searching = true }.keyboardShortcut("f").hidden())
 
+            if developer, let runtimeStatus {
+                HStack(spacing: 12) {
+                    Label("\(runtimeStatus.bundles.count) runtime bundle(s)", systemImage: "cpu")
+                    if runtimeStatus.localD3dmetal != nil {
+                        Label("D3DMetal bound", systemImage: "checkmark.seal")
+                            .foregroundStyle(.green)
+                    }
+                    Spacer()
+                    Text(runtimeStatus.cellarRoot).lineLimit(1).truncationMode(.middle)
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.horizontal, 24).padding(.top, 10)
+            }
+
             HStack {
                 if developer || folder != nil {
                     Picker("Source", selection: $source) {
@@ -70,7 +99,7 @@ struct LibraryView: View {
                         Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     }
                 } else {
-                    Text(showSteam ? "Game Stores" : "My Games").font(.headline)
+                    Text(showStores ? "Game Stores" : "My Games").font(.headline)
                 }
                 Spacer()
                 if let result, result.truncated || result.skipped > 0 {
@@ -85,7 +114,17 @@ struct LibraryView: View {
             .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 6)
             results
         }
-        .frame(minWidth: 480, minHeight: 340)
+        .frame(minWidth: 520, minHeight: 360)
+        .sheet(isPresented: $showingAddGame) {
+            AddGameSheet(runtimeStatus: runtimeStatus) { refresh += 1 }
+        }
+        .alert("Cellar couldn’t complete the request", isPresented: Binding(
+            get: { actionError != nil }, set: { if !$0 { actionError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(actionError ?? "")
+        }
         .task(id: refresh) { await load() }
         .onChange(of: source) { query = ""; refresh += 1 }
     }
@@ -96,19 +135,31 @@ struct LibraryView: View {
                                    description: Text(developer ? error : "Check that the folder is accessible and try again."))
         } else if result == nil {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if showSteam {
+        } else if showStores {
             List {
                 if folder != nil { Text("Game Stores").font(.headline).foregroundStyle(.secondary) }
-                SteamRow(paths: result?.windowsSteam ?? [])
+                if !launchers.isEmpty {
+                    ForEach(launchers) { launcher in
+                        StoreRow(launcher: launcher, busy: busyId == "store:\(launcher.id)") { action in
+                            runLauncher(launcher.id, action: action)
+                        }
+                    }
+                } else {
+                    SteamRow(paths: result?.windowsSteam ?? [], managed: result?.managedSteam == true,
+                             action: steamAction, perform: runSteam)
+                }
                 if !entries.isEmpty || query.isEmpty {
                     Text("My Games").font(.headline).foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.top, 12)
                         .listRowSeparator(.hidden)
                     if entries.isEmpty {
-                        Text("Scan a folder to find your games.").foregroundStyle(.secondary)
+                        Text("Add a Windows game, install a store above, or scan a folder.")
+                            .foregroundStyle(.secondary)
                             .padding(8)
                     }
-                    ForEach(entries) { EntryRow(entry: $0, developer: false) }
+                    ForEach(entries) { entry in
+                        entryRow(for: entry)
+                    }
                 }
             }
             .listStyle(.inset)
@@ -117,11 +168,75 @@ struct LibraryView: View {
                 ContentUnavailableView.search(text: query)
             } else {
                 ContentUnavailableView("No games found", systemImage: "gamecontroller",
-                                       description: Text("Scan a folder containing a Windows game or Steam library."))
+                                       description: Text("Add a Windows game or scan a folder containing a Windows game or Steam library."))
             }
         } else {
-            List(entries) { EntryRow(entry: $0, developer: developer) }
-                .listStyle(.inset)
+            List(entries) { entry in
+                entryRow(for: entry)
+            }
+            .listStyle(.inset)
+        }
+    }
+
+    private func entryRow(for entry: Discovery.Entry) -> EntryRow {
+        let playAction: (() -> Void)? = if entry.kind == .managed {
+            { runTask(id: entry.id) { try await DiscoveryClient.launchManaged(root: entry.path) } }
+        } else if let appId = entry.steamAppId {
+            { runTask(id: entry.id) { try await DiscoveryClient.launchSteamGame(appId: appId) } }
+        } else {
+            nil
+        }
+        let backendAction: ((String) -> Void)? = entry.kind == .managed ? { backend in
+            runTask(id: entry.id) {
+                try await DiscoveryClient.setBackend(root: entry.path, backend: backend)
+            }
+        } : nil
+        let deleteAction: ((Bool) -> Void)? = entry.kind == .managed ? { backup in
+            runTask(id: entry.id) {
+                try await DiscoveryClient.deleteManaged(root: entry.path, backupSaves: backup)
+            }
+        } : nil
+        return EntryRow(
+            entry: entry,
+            developer: developer,
+            busy: busyId == entry.id,
+            onPlay: playAction,
+            onChangeBackend: backendAction,
+            onDelete: deleteAction
+        )
+    }
+
+    private func runSteam(_ action: DiscoveryClient.SteamAction) {
+        guard steamAction == nil else { return }
+        steamAction = action
+        Task {
+            defer { steamAction = nil }
+            do {
+                try await DiscoveryClient.steam(action)
+                refresh += 1
+            } catch {
+                actionError = error.localizedDescription
+            }
+        }
+    }
+
+    private func runLauncher(_ id: String, action: DiscoveryClient.LauncherAction) {
+        runTask(id: "store:\(id)") {
+            try await DiscoveryClient.launcher(id, action: action)
+        }
+    }
+
+    private func runTask(id: String, work: @escaping () async throws -> Void) {
+        guard busyId == nil else { return }
+        busyId = id
+        Task {
+            defer { busyId = nil }
+            do {
+                try await work()
+                refresh += 1
+            } catch {
+                actionError = error.localizedDescription
+            }
         }
     }
 
@@ -135,7 +250,11 @@ struct LibraryView: View {
                 let profiles = try? await DiscoveryClient.scan(.profiles)
                 response.groupGames(profiles: profiles?.entries ?? [])
             }
-            if !Task.isCancelled { result = response }
+            let rt = try? await DiscoveryClient.runtimes()
+            if !Task.isCancelled {
+                result = response
+                runtimeStatus = rt
+            }
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }

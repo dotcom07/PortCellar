@@ -21,6 +21,19 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(result.entries.map(\.path), ["/b", "/c", "/d"])
     }
 
+    func testGenericInstallationsStayDistinctDuringGrouping() {
+        let records = [
+            Discovery.Entry(kind: .managed, name: "Alpha", detail: "alpha", path: "/installations/alpha",
+                            moduleId: "generic", iconSource: "/installations/alpha/stage/game/Alpha.exe"),
+            Discovery.Entry(kind: .managed, name: "Beta", detail: "beta", path: "/installations/beta",
+                            moduleId: "generic", iconSource: "/installations/beta/stage/game/Beta.exe"),
+        ]
+        var result = Discovery(version: 1, entries: records, skipped: 0, truncated: false)
+        result.groupGames(profiles: [])
+        XCTAssertEqual(result.entries.map(\.name), ["Alpha", "Beta"])
+        XCTAssertTrue(result.entries.allSatisfy(\.isGenericManaged))
+    }
+
     func testSteamPathsAreOptionalAndSeparateFromGames() throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -29,7 +42,54 @@ final class DiscoveryTests: XCTestCase {
         let found = #"{"version":1,"entries":[],"skipped":0,"truncated":false,"windows_steam":["/A/Steam.exe"]}"#
         let library = try decoder.decode(Discovery.self, from: Data(found.utf8))
         XCTAssertEqual(library.windowsSteam, ["/A/Steam.exe"])
+        XCTAssertNil(library.managedSteam)
+        let owned = #"{"version":1,"entries":[],"skipped":0,"truncated":false,"windows_steam":["/B/Steam.exe"],"managed_steam":true}"#
+        XCTAssertEqual(try decoder.decode(Discovery.self, from: Data(owned.utf8)).managedSteam, true)
         XCTAssertTrue(library.entries.isEmpty)
+    }
+
+    func testDecodesLaunchersGogEntriesAndSteamAppId() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let json = """
+        {
+          "version": 1,
+          "entries": [
+            {"kind":"steam","name":"Stardew Valley","detail":"Steam App ID 413150","path":"/steamapps/appmanifest_413150.acf","module_id":null,"icon_source":null},
+            {"kind":"gog","name":"Example RPG","detail":"GOG Game 12345","path":"/gog/goggame-12345.info","module_id":null,"icon_source":"/gog/Game.exe"}
+          ],
+          "launchers": [
+            {"id":"steam","name":"Steam","installed":true,"client_path":"/stores/steam/Steam.exe","store_root":"/stores/steam"},
+            {"id":"gog-galaxy","name":"GOG Galaxy","installed":false,"client_path":null,"store_root":"/stores/gog-galaxy"}
+          ],
+          "skipped": 0,
+          "truncated": false
+        }
+        """
+        let decoded = try decoder.decode(Discovery.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.entries.count, 2)
+        XCTAssertEqual(decoded.entries[0].steamAppId, "413150")
+        XCTAssertEqual(decoded.entries[1].kind, .gog)
+        XCTAssertEqual(decoded.launchers?.count, 2)
+        XCTAssertEqual(decoded.launchers?[0].installed, true)
+        XCTAssertEqual(decoded.launchers?[1].installed, false)
+    }
+
+    func testDecodesRuntimeStatusJson() throws {
+        let json = """
+        {
+          "cellar_root": "/tmp/cellar",
+          "bundles": [
+            {"id":"cellar-wine-11.0","root":"/tmp/cellar/runtimes/cellar-wine-11.0","wine":"/tmp/cellar/runtimes/cellar-wine-11.0/bin/wine","supports_msync":true,"dxmt_root":null,"dxvk_root":null,"moltenvk":null}
+          ],
+          "local_d3dmetal": {"path":"/opt/gptk/lib"}
+        }
+        """
+        let status = try JSONDecoder().decode(RuntimeStatus.self, from: Data(json.utf8))
+        XCTAssertEqual(status.cellarRoot, "/tmp/cellar")
+        XCTAssertEqual(status.bundles.count, 1)
+        XCTAssertEqual(status.bundles[0].supportsMsync, true)
+        XCTAssertEqual(status.localD3dmetal?.path, "/opt/gptk/lib")
     }
 
     func testTruncatedExecutableFallsBackToInitial() async throws {

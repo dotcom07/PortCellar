@@ -50,8 +50,9 @@ root, run
 ./script/build_and_run.sh --verify
 ```
 
-Choose **Scan Folder** (⌘O) to look for games. Cellar is a read-only SwiftUI
-app. It doesn’t install games, launch them or bundle Wine.
+Choose **Scan Folder** (⌘O) to look for games. With Wine Stable installed,
+Cellar can [install and open Windows Steam](components/steam/README.md#install-with-cellar)
+in a dedicated environment. Game discovery is read-only. Wine is installed separately.
 
 ## Inspect from source
 
@@ -76,7 +77,7 @@ in the game’s module.
 
 Host diagnostics inspect local engines and Steam. If several Windows Steam
 prefixes are detected, set `PORTCELLAR_WINEPREFIX` to select one. Existing
-Steam workflows still lack managed ownership and update detection.
+legacy Steam workflows still lack managed ownership and update detection.
 
 Development state defaults to the ignored `.portcellar/` directory.
 `PORTCELLAR_STATE_ROOT` overrides that default. Managed commands take an

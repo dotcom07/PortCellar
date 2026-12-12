@@ -6,10 +6,20 @@ struct Discovery: Decodable {
     let skipped: Int
     let truncated: Bool
     var windowsSteam: [String]? = nil
+    var managedSteam: Bool? = nil
+    var launchers: [Launcher]? = nil
+
+    struct Launcher: Decodable, Identifiable, Equatable {
+        let id: String
+        let name: String
+        let installed: Bool
+        let clientPath: String?
+        let storeRoot: String
+    }
 
     struct Entry: Decodable, Identifiable {
         enum Kind: String, Decodable {
-            case managed, profile, steam, executable, shortcut
+            case managed, profile, steam, gog, executable, shortcut
         }
         let kind: Kind
         var name: String
@@ -18,18 +28,29 @@ struct Discovery: Decodable {
         let moduleId: String?
         let iconSource: String?
         var id: String { kind == .profile ? path + "\0" + detail : path }
+
+        var steamAppId: String? {
+            guard kind == .steam, detail.hasPrefix("Steam App ID ") else { return nil }
+            let raw = String(detail.dropFirst("Steam App ID ".count))
+            return !raw.isEmpty && raw.allSatisfy(\.isASCII) && raw.allSatisfy(\.isNumber) ? raw : nil
+        }
+
+        var isGenericManaged: Bool {
+            kind == .managed && moduleId == "generic"
+        }
     }
 
-    // Group only records with a shared module identity. File names alone can collide.
+    // Group only catalog-module records with a shared module identity. Generic containers
+    // and loose files stay distinct because their names or paths are independent.
     mutating func groupGames(profiles: [Entry]) {
         let titles = Dictionary(profiles.compactMap { profile in
             profile.moduleId.map { ($0, profile.name) }
         }, uniquingKeysWith: { first, _ in first })
         var games: [String: Entry] = [:]
-        var files: [Entry] = []
+        var independent: [Entry] = []
         for var entry in entries {
-            guard entry.kind == .managed, let module = entry.moduleId else {
-                files.append(entry)
+            guard entry.kind == .managed, let module = entry.moduleId, module != "generic" else {
+                independent.append(entry)
                 continue
             }
             if let previous = games[module], previous.iconSource != nil || entry.iconSource == nil {
@@ -38,9 +59,42 @@ struct Discovery: Decodable {
             entry.name = titles[module] ?? module.replacingOccurrences(of: "-", with: " ").capitalized
             games[module] = entry
         }
-        entries = (files + games.values).sorted {
+        entries = (independent + games.values).sorted {
             let order = $0.name.localizedStandardCompare($1.name)
             return order == .orderedSame ? $0.path < $1.path : order == .orderedAscending
         }
+    }
+}
+
+struct RuntimeStatus: Decodable, Equatable {
+    let cellarRoot: String
+    let bundles: [BundleInfo]
+    let localD3dmetal: LocalD3dMetal?
+
+    enum CodingKeys: String, CodingKey {
+        case cellarRoot = "cellar_root"
+        case bundles
+        case localD3dmetal = "local_d3dmetal"
+    }
+
+    struct BundleInfo: Decodable, Identifiable, Equatable {
+        let id: String
+        let root: String
+        let wine: String
+        let supportsMsync: Bool
+        let dxmtRoot: String?
+        let dxvkRoot: String?
+        let moltenvk: String?
+
+        enum CodingKeys: String, CodingKey {
+            case id, root, wine, moltenvk
+            case supportsMsync = "supports_msync"
+            case dxmtRoot = "dxmt_root"
+            case dxvkRoot = "dxvk_root"
+        }
+    }
+
+    struct LocalD3dMetal: Decodable, Equatable {
+        let path: String
     }
 }

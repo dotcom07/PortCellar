@@ -3,7 +3,23 @@ import SwiftUI
 struct EntryRow: View {
     let entry: Discovery.Entry
     let developer: Bool
+    var busy: Bool = false
+    var onPlay: (() -> Void)? = nil
+    var onChangeBackend: ((String) -> Void)? = nil
+    var onDelete: ((Bool) -> Void)? = nil
     @State private var icon: CGImage?
+    @State private var confirmingDelete = false
+
+    private var subtitle: String {
+        switch entry.kind {
+        case .steam: return "Steam"
+        case .gog: return "GOG"
+        case .shortcut: return "Shortcut"
+        case .managed: return entry.isGenericManaged ? "Cellar container" : "Cellar module"
+        case .executable: return "Windows app"
+        case .profile: return entry.detail
+        }
+    }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -38,17 +54,62 @@ struct EntryRow: View {
                     Text(entry.detail).font(.callout).foregroundStyle(.secondary)
                     Text(entry.path).font(.caption).foregroundStyle(.secondary)
                         .truncationMode(.middle).textSelection(.enabled)
-                } else if entry.kind != .managed {
-                    Text(entry.kind == .steam ? "Steam" : entry.kind == .shortcut ? "Shortcut" : "Windows app")
-                        .foregroundStyle(.secondary)
+                } else {
+                    Text(subtitle).foregroundStyle(.secondary)
                 }
             }
             .lineLimit(1)
             Spacer()
-            Button("Show in Finder", systemImage: "folder") {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.path)])
+            if busy {
+                ProgressView().controlSize(.small)
+            } else {
+                if !developer, let onPlay {
+                    Button("Play", action: onPlay)
+                        .buttonStyle(.borderedProminent)
+                }
+                if entry.kind == .managed && (onChangeBackend != nil || onDelete != nil) {
+                    Menu {
+                        if let onChangeBackend {
+                            Menu("Graphics Backend") {
+                                Button("Auto") { onChangeBackend("auto") }
+                                Button("WineD3D") { onChangeBackend("wined3d") }
+                                Button("DXMT") { onChangeBackend("dxmt") }
+                                Button("DXVK") { onChangeBackend("dxvk") }
+                                Button("D3DMetal") { onChangeBackend("d3dmetal") }
+                            }
+                        }
+                        Button("Show in Finder", systemImage: "folder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.path)])
+                        }
+                        if onDelete != nil {
+                            Divider()
+                            Button("Delete from Cellar…", systemImage: "trash", role: .destructive) {
+                                confirmingDelete = true
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .frame(width: 24)
+                    .confirmationDialog("Delete \(entry.name)?", isPresented: $confirmingDelete) {
+                        Button("Back Up Saves & Delete", role: .destructive) {
+                            onDelete?(true)
+                        }
+                        Button("Delete Everything", role: .destructive) {
+                            onDelete?(false)
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Original game files stay untouched. PortCellar stops Wine and removes this container cleanly.")
+                    }
+                } else {
+                    Button("Show in Finder", systemImage: "folder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.path)])
+                    }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Show in Finder")
+                }
             }
-            .labelStyle(.iconOnly).buttonStyle(.borderless).help("Show in Finder")
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 8)

@@ -2,8 +2,10 @@ import SwiftUI
 
 struct SteamRow: View {
     let paths: [String]
-    @State private var confirmingDownload = false
-    @Environment(\.openURL) private var openURL
+    let managed: Bool
+    let action: DiscoveryClient.SteamAction?
+    let perform: (DiscoveryClient.SteamAction) -> Void
+    @State private var confirmingInstall = false
 
     var body: some View {
         HStack(spacing: 14) {
@@ -18,22 +20,27 @@ struct SteamRow: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Steam").font(.system(size: 16, weight: .medium))
-                Text(paths.isEmpty ? "Windows · Not detected" : "Windows · Detected")
+                Text(paths.isEmpty ? "Windows" : "Windows · Detected")
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if paths.isEmpty {
-                Button("Get Steam") { confirmingDownload = true }
+            if action == .install {
+                ProgressView().controlSize(.small)
+                Text("Installing…").foregroundStyle(.secondary)
+            } else if paths.isEmpty {
+                Button("Install Steam") { confirmingInstall = true }
                     .buttonStyle(.borderedProminent)
-                    .alert("Download Steam for Windows?", isPresented: $confirmingDownload) {
+                    .alert("Install Steam for Windows?", isPresented: $confirmingInstall) {
                         Button("Cancel", role: .cancel) {}
-                        Button("Download") {
-                            openURL(URL(string: "https://cdn.fastly.steamstatic.com/client/installer/SteamSetup.exe")!)
-                        }
+                        Button("Install") { perform(.install) }
                     } message: {
-                        Text("Your browser will download SteamSetup.exe from Valve. This version of PortCellar can find Steam after manual setup, but can’t install it for you.")
+                        Text("PortCellar will download and verify Valve’s installer, create a separate Wine environment and run setup. Your Mac Steam library stays separate.")
                     }
             } else {
+                if managed {
+                    Button(action == .open ? "In use" : "Open") { perform(.open) }
+                        .buttonStyle(.borderedProminent).disabled(action != nil)
+                }
                 Button("Show in Finder", systemImage: "folder") {
                     NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0) })
                 }

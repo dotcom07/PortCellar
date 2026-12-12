@@ -15,6 +15,7 @@ what was verified, and what remains unknown. Historical observations are not a
 fresh verification of the current game, Steam client, or runtime.
 
 For shared client setup and diagnosis, see the [Windows Steam guide](../components/steam/README.md).
+Other Windows launchers are listed in the [launcher catalog](../components/README.md).
 
 ## Inspect modules from source
 

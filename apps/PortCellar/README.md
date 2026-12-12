@@ -1,6 +1,6 @@
 # Cellar
 
-Cellar is the read-only game library in PortCellar. On macOS 14 or later,
+Cellar is the game library in PortCellar. On macOS 14 or later,
 use Xcode with Swift 5.10 or newer and Rust 1.89 or newer. From the repository
 root, use the Codex Run action or run
 
@@ -16,19 +16,25 @@ This build has no distribution signing, notarization or bundled runtime.
 
 ## Browse games
 
-- **Game Stores** shows Steam for Windows even before setup. **Get Steam**
-  asks before opening Valve's Windows installer download in your browser.
-  Installation is manual. Refresh after setup to reveal detected clients in
-  Finder. A local macOS Steam app can supply the icon only.
-- **My Games** groups managed records by module ID and uses the catalog title
-  when available. The folder button reveals a representative record in Finder.
-  Records with a staged executable take priority. A record may describe an
-  unfinished setup.
+- **Game Stores** lists all managed Windows launchers (Steam, Epic Games
+  Launcher, EA app, Ubisoft Connect, GOG Galaxy, Rockstar Games Launcher, and
+  Battle.net). **Install** asks before downloading the vendor's installer into
+  an isolated Cellar container; **Open** launches it with its Shim rules;
+  **Delete Store…** stops Wine and removes the container cleanly (with an
+  optional save backup). See the [launcher catalog](../../components/README.md)
+  and [Steam setup guide](../../components/steam/README.md#install-with-cellar).
+- **My Games** shows managed containers (catalog modules grouped by module ID
+  plus independent generic containers created via **Add Game**), installed
+  Steam games inside managed Steam, and detected GOG games. Managed containers
+  support **Play**, per-container **Graphics Backend** switching (`Auto`,
+  `WineD3D`, `DXMT`, `DXVK`, `D3DMetal`), and clean deletion with optional save
+  backup.
 - **Scan Folder** (⌘O) inspects a directory you choose. Search (⌘F) filters
   the current view. Refresh (⌘R) repeats the scan. Closing the app discards
   the folder selection. There is no background watcher or automatic import.
-- **Settings** (⌘,) opens **Developer Tools** for individual installation
-  records, paths, catalog profiles and raw folder results.
+- **Settings** (⌘,) opens **Developer Tools** showing the Cellar root, detected
+  runtime bundles, optional local D3DMetal binding status, individual
+  installation records, paths, catalog profiles, and raw folder results.
 - The app reads embedded Windows icons from local executables on demand.
   It displays an initial when artwork is unavailable. Game icons stay local.
 
@@ -42,9 +48,10 @@ cargo run --locked -- game discover --modules modules
 
 The default reads managed records under the state root's `installations/`.
 It also reports an optional `windows_steam` array of client paths separately
-from games. It checks `PORTCELLAR_STEAM_EXE`, then `PORTCELLAR_WINEPREFIX`,
+from games. The `managed_steam` flag indicates a completed Cellar setup.
+For other clients it checks `PORTCELLAR_STEAM_EXE`, then `PORTCELLAR_WINEPREFIX`,
 otherwise up to 1,000 entries in the state root's `prefixes/`. An explicit
-override limits the scan to that location. See the [Windows Steam paths](../../components/steam/README.md#select-the-local-installation).
+override limits that additional scan. See the [Windows Steam paths](../../components/steam/README.md#select-the-local-installation).
 An executable header and location cannot verify client identity or login.
 A folder scan looks for managed records, Steam manifests with matching IDs,
 Windows executable headers and Shell Link headers. It skips symlink children,
