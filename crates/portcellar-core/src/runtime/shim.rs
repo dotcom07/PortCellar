@@ -165,7 +165,7 @@ impl ShimRule {
         Ok(sha256_bytes(text.as_bytes())?[..16].to_owned())
     }
 
-    fn marker(&self) -> Result<Vec<u8>> {
+    pub(crate) fn marker(&self) -> Result<Vec<u8>> {
         Ok([MARKER, self.digest()?.as_bytes()].concat())
     }
 }
@@ -219,12 +219,14 @@ fn real_path(target: &str) -> String {
 }
 
 /// Apply every rule below `drive_c`. `build` returns a compiled wrapper for a rule.
+/// Returns the number of target executables currently wrapped by active Shim rules.
 pub(crate) fn apply(
     drive_c: &Path,
     database: &ShimDatabase,
     build: impl Fn(&ShimRule) -> Result<PathBuf>,
-) -> Result<()> {
+) -> Result<usize> {
     let mut built = BTreeMap::new();
+    let mut active = 0usize;
     for rule in &database.rules {
         let marker = rule.marker()?;
         for relative in expand(drive_c, &rule.exe)? {
@@ -242,6 +244,7 @@ pub(crate) fn apply(
                     )));
                 }
                 if contains_bytes(&bytes, &marker) {
+                    active += 1;
                     continue;
                 }
             }
@@ -264,9 +267,10 @@ pub(crate) fn apply(
                 managed_files::activate(&target, &real, &sha256(&target)?)?;
             }
             managed_files::activate(path, &target, hash)?;
+            active += 1;
         }
     }
-    Ok(())
+    Ok(active)
 }
 
 /// Compile the wrapper for `rule` with MinGW-w64, cached by rule digest.

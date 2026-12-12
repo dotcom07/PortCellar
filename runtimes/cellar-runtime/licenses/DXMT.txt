@@ -1,0 +1,38 @@
+Copyright (c) 2023-2026 Feifan He for CodeWeavers
+
+DXMT is free software; you can redistribute it and/or modify it under
+the terms of the GNU Lesser General Public License as published by the
+Free Software Foundation; either version 2.1 of the License, or (at
+your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+A copy of the GNU Lesser General Public License is included in the
+DXMT distribution in the file COPYING.LIB (included alongside this
+notice in this licenses/ directory). If you did not receive this copy,
+write to the Free Software Foundation, Inc., 51 Franklin St, Fifth
+Floor, Boston, MA 02110-1301, USA.
+
+---
+Embedded third-party components in DXMT v0.81 binaries (nvapi/nvngx excluded):
+
+1. DXVK utility code (src/util/dxvk.LICENSE) — Zlib/libpng license
+   Copyright (c) 2017 Philip Rebohle
+   Copyright (c) 2019 Joshua Ashton
+   See DXVK.txt in this directory for the full Zlib/libpng license text.
+
+2. DXBCParser (libs/DXBCParser/) — MIT License
+   Copyright (c) Microsoft Corporation.
+   Licensed under the MIT License.
+
+3. LLVM (statically linked by airconv in winemetal.so) — Apache-2.0 WITH LLVM-exception
+   See LLVM-Apache-2.0-Exception.txt in this directory for full terms.
+
+4. mingw-directx-headers (include/native/directx, build-time headers) — MIT License
+   Source: https://github.com/misyltoad/mingw-directx-headers
+
+Corresponding source for DXMT v0.81:
+  https://github.com/3Shain/dxmt/tree/v0.81

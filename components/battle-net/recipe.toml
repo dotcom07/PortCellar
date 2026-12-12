@@ -1,22 +1,31 @@
 # Cellar Recipe: Battle.net in its own prefix.
 id = "battle-net"
 name = "Battle.net"
+# Battle.net.exe itself is 32-bit (WineD3D + SwiftShader), while 64-bit games launched
+# through Battle.net benefit from open-source DXMT / DXVK when available.
+graphics_backend = "auto-64"
 
 [installer]
 url = "https://us.battle.net/download/getInstaller?os=win&installer=Battle.net-Setup.exe"
 file = "Battle.net-Setup.exe"
 max_bytes = 33554432
-# The installer has no silent mode: continue in its window.
+# Installs unattended when language and target path are supplied.
 args = ["--lang=enUS", '--installpath=C:\Program Files (x86)\Battle.net']
 timeout_seconds = 3600
 # The installer starts Battle.net and its update agent (Agent.exe).
 stop_on_exit = true
 
 [launch]
-exe = 'C:\Program Files (x86)\Battle.net\Battle.net Launcher.exe'
+# Launch Battle.net.exe directly with Chromium GPU flags so its binary stays untouched
+# on disk (Battle.net Launcher.exe detects and replaces a disk-renamed Battle.net.exe).
+exe = 'C:\Program Files (x86)\Battle.net\Battle.net.exe'
+args = ["--in-process-gpu", "--use-gl=swiftshader"]
 
 [environment]
 # CrossOver disables Blizzard's system survey, which crashed Wine.
 WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml=;systemsurvey.exe=d"
+# Required by 32-bit Chromium ProtectedMemory (VirtualProtect PAGE_READONLY expects
+# old_protect == PAGE_READWRITE instead of PAGE_WRITECOPY; WineCX ).
+WINE_SIMULATE_WRITECOPY = "1"
 PORTCELLAR_WINE_FIX_LAUNCHER_ACL = "1"
 PORTCELLAR_WINE_FIX_MAC_ACTIVATION = "1"

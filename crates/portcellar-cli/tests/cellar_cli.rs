@@ -202,7 +202,8 @@ fn runtime_setup_graphics_dry_run_and_app_bundled_discovery() {
         .unwrap();
     assert!(full_plan.status.success());
     let full_items: serde_json::Value = serde_json::from_slice(&full_plan.stdout).unwrap();
-    assert_eq!(full_items.as_array().unwrap().len(), 3);
+    assert_eq!(full_items.as_array().unwrap().len(), 1);
+    assert_eq!(full_items[0]["id"], "cellar-wine-11.0-cx26");
     assert!(!tmp.0.join("runtimes").exists());
 
     let plan = Command::new(cli_bin())

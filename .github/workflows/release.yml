@@ -1,90 +1,132 @@
 name: Release Early Preview
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.1.0-alpha.1)'
+        description: 'New release tag (e.g. v0.1.0-alpha.2; existing tags are never overwritten)'
         required: true
-        default: 'v0.1.0-alpha.1'
+      runtime_run_id:
+        description: 'Successful Build Cellar Wine workflow run ID whose verified artifact will be consumed'
+        required: true
+      runtime_sha256:
+        description: 'Expected 64-hex SHA-256 of cellar-wine-11.0-cx26.tar.xz (must match pinned portcellar-core digest)'
+        required: true
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
-  package-macos:
-    name: Build macOS Early Preview App
-    runs-on: macos-latest
+  package-and-release-macos:
+    name: Verify WineCX artifact, package apps, and publish new release tag
+    runs-on: macos-15
+    timeout-minutes: 90
     steps:
       - name: Check out source
         uses: actions/checkout@v5
         with:
+          persist-credentials: false
           submodules: false
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Run foundation tests
-        run: |
-          cargo test --locked --all-targets
-          swift test --package-path apps/PortCellar
-          ./script/build_runtime.sh --verify-manifest
-
-      - name: Resolve tag
-        id: meta
-        run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-
-      - name: Build lightweight PortCellar.app (downloads runtime in-app)
-        run: |
-          ./script/build_and_run.sh --release --no-runtime --bundle-only
-          mkdir -p release-artifacts
-          ditto -c -k --sequesterRsrc --keepParent dist/PortCellar.app \
-            "release-artifacts/PortCellar-${{ steps.meta.outputs.tag }}-macos-lite.zip"
-
-      - name: Stage verified open-source Wine + MoltenVK + GStreamer + SDL2 + Mono + Gecko + DXVK + DXMT
-        run: |
-          cargo run --locked --release -- runtime setup --confirm
-          cargo run --locked --release -- runtime list
-
-      - name: Build all-in-one PortCellar.app
-        run: |
-          ./script/build_and_run.sh --release --bundle-only
-          ditto -c -k --sequesterRsrc --keepParent dist/PortCellar.app \
-            "release-artifacts/PortCellar-${{ steps.meta.outputs.tag }}-macos-all-in-one.zip"
-          (cd release-artifacts && shasum -a 256 *.zip > SHA256SUMS.txt)
-          cat release-artifacts/SHA256SUMS.txt
-
-      - name: Publish GitHub Pre-release
+      - name: Refuse overwriting an existing release tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ steps.meta.outputs.tag }}"
+          TAG="${{ github.event.inputs.tag }}"
+          case "$TAG" in
+            v[0-9]*) ;;
+            *) echo "error: tag must start with v<major>" >&2; exit 1 ;;
+          esac
           if gh release view "$TAG" >/dev/null 2>&1; then
-            # Re-running for an existing tag replaces its archives and checksums.
-            gh release upload "$TAG" release-artifacts/* --clobber
-            exit 0
+            echo "error: release $TAG already exists; refusing to overwrite or clobber an existing release" >&2
+            exit 1
           fi
-          gh release create "$TAG" release-artifacts/* \
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Run foundation formatting, Rust, Swift, and runtime script gates
+        run: |
+          cargo fmt --all -- --check
+          cargo test --locked --all-targets
+          swift test --package-path apps/PortCellar
+          python3 -m unittest discover -s script -p 'test_*.py' -v
+          ./script/build_runtime.sh --verify-manifest
+
+      - name: Download and verify the exact WineCX workflow artifact and digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RUN_ID="${{ github.event.inputs.runtime_run_id }}"
+          EXPECTED_SHA="${{ github.event.inputs.runtime_sha256 }}"
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]
+          CONCLUSION="$(gh run view "$RUN_ID" --json status,conclusion --jq '"\(.status)/\(.conclusion)"')"
+          if [[ "$CONCLUSION" != "completed/success" ]]; then
+            echo "error: runtime workflow run $RUN_ID is $CONCLUSION (must be completed/success)" >&2
+            exit 1
+          fi
+          mkdir -p release-artifacts
+          gh run download "$RUN_ID" -n cellar-wine-11.0-cx26 -D release-artifacts
+          (cd release-artifacts && shasum -a 256 -c runtime.sha256)
+          ACTUAL_SHA="$(awk -v f="cellar-wine-11.0-cx26.tar.xz" '$2 == f {print $1}' release-artifacts/runtime.sha256)"
+          if [[ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
+            echo "error: artifact SHA-256 $ACTUAL_SHA does not match expected $EXPECTED_SHA" >&2
+            exit 1
+          fi
+          test -f release-artifacts/cellar-wine-11.0-cx26-source-companion.tar.xz
+          (cd release-artifacts && shasum -a 256 -c cellar-wine-11.0-cx26-source-companion.sha256)
+
+      - name: Package Lite and All-in-One apps and verify codesign, installer, and exact runtime tree equivalence
+        run: |
+          ./script/package_apps.sh release-artifacts
+          # Append source companion checksum to SHA256SUMS.txt
+          (
+            cd release-artifacts
+            shasum -a 256 \
+              "PortCellar-${{ github.event.inputs.tag }}-macos-lite.zip" \
+              "PortCellar-${{ github.event.inputs.tag }}-macos-all-in-one.zip" \
+              cellar-wine-11.0-cx26.tar.xz \
+              cellar-wine-11.0-cx26-source-companion.tar.xz > SHA256SUMS.txt
+            shasum -a 256 -c SHA256SUMS.txt
+          )
+
+      - name: Run hardware/runtime probes on the packaged All-in-One runtime
+        run: |
+          if [ "$(uname -m)" = "arm64" ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            softwareupdate --install-rosetta --agree-to-license
+          fi
+          ./script/verify_winecx.sh dist/alpha.2/PortCellar.app/Contents/SharedSupport/Runtime/cellar-wine-11.0-cx26
+
+      - name: Publish GitHub Pre-release (only after all gates succeed)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          gh release create "$TAG" \
+            "release-artifacts/PortCellar-${TAG}-macos-all-in-one.zip" \
+            "release-artifacts/PortCellar-${TAG}-macos-lite.zip" \
+            "release-artifacts/cellar-wine-11.0-cx26.tar.xz" \
+            "release-artifacts/cellar-wine-11.0-cx26-source-companion.tar.xz" \
+            "release-artifacts/SHA256SUMS.txt" \
             --prerelease \
             --title "PortCellar $TAG (Early Preview)" \
             --notes "Early preview build of PortCellar (Cellar macOS app + Rust CLI) for macOS 14+.
 
           ### Install
-          This preview is not notarized by Apple, so macOS blocks it when it is downloaded in a browser. Install it from Terminal:
+          This preview is not notarized by Apple, so macOS blocks it when downloaded in a browser. Install it from Terminal:
 
           \`\`\`sh
           curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | PORTCELLAR_VERSION=$TAG bash
           \`\`\`
 
-          The installer checks the archive against SHA256SUMS.txt and its code signature, then copies PortCellar.app to Applications. Add PORTCELLAR_VARIANT=lite for the small app that downloads the runtime inside Cellar. Developers can build from source: https://github.com/dotcom07/PortCellar#build-from-source--open-cellar
+          The installer checks the archive against \`SHA256SUMS.txt\` and its code signature, then copies \`PortCellar.app\` to Applications. Add \`PORTCELLAR_VARIANT=lite\` for the small app that downloads the same verified runtime inside Cellar.
 
-          The archives below are the installer's payload.
-          - **all-in-one**: bundles verified open-source Wine Staging 11.23 (MoltenVK, GStreamer, SDL2, Wine Mono, Wine Gecko) plus DXVK-macOS (zlib) and DXMT (MIT) inside \`PortCellar.app/Contents/SharedSupport/Runtime/\`.
-          - **lite**: installs the open-source runtime from inside Cellar.
+          ### Runtime & Corresponding Source
+          - **all-in-one**: bundles the verified LGPL WineCX 26.3.0 runtime (\`cellar-wine-11.0-cx26\`: Wine 11.0 with \`WINEMSYNC\` and \`macdrv_functions\`, DXMT v0.81 LGPL-2.1-or-later, DXVK-macOS 1.10.3 Zlib, MoltenVK Apache-2.0, GStreamer 1.28.1 LGPL plugins, SDL2, Wine Mono 10.4.1, and Wine Gecko 2.47.4) inside \`PortCellar.app/Contents/SharedSupport/Runtime/\`.
+          - **lite**: installs the identical verified \`cellar-wine-11.0-cx26.tar.xz\` runtime from inside Cellar.
+          - **source companion**: \`cellar-wine-11.0-cx26-source-companion.tar.xz\` contains the unmodified LGPL \`sources/wine\` tree, PortCellar patch queues, build/audit/verify scripts, manifest, and notices.
 
-          Apple Silicon requires Rosetta 2. Back up saves before testing. Apple D3DMetal is never redistributed."
+          Apple Silicon requires Rosetta 2. Back up saves before testing. Apple D3DMetal and proprietary CrossOver binaries are never redistributed."

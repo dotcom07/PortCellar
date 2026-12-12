@@ -121,4 +121,17 @@ final class DiscoveryTests: XCTestCase {
         let image = await GameIcon.thumbnail(at: file.resolvingSymlinksInPath().path)
         XCTAssertNil(image)
     }
+
+    func testRealExecutablePathResolvesShimSiblingOnlyForUnwrappedExe() {
+        XCTAssertEqual(
+            GameIcon.realExecutablePath(for: "/prefix/EpicGamesLauncher.exe"),
+            "/prefix/EpicGamesLauncher_real.exe"
+        )
+        XCTAssertEqual(
+            GameIcon.realExecutablePath(for: "/prefix/Steam.EXE"),
+            "/prefix/Steam_real.EXE"
+        )
+        XCTAssertNil(GameIcon.realExecutablePath(for: "/prefix/EpicGamesLauncher_real.exe"))
+        XCTAssertNil(GameIcon.realExecutablePath(for: "/prefix/readme.txt"))
+    }
 }

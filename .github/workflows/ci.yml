@@ -50,7 +50,17 @@ jobs:
           cargo run --locked --quiet -- runtime patches --json > /dev/null
           cargo run --locked --quiet -- compat stats --json > /dev/null
           cargo run --locked --quiet -- compat lookup --steam 292030 --json > /dev/null
-          python3 -m py_compile script/prune_runtime.py script/sync_compat_db.py script/sync_pcgamingwiki.py script/sync_protondb.py
+          python3 -m py_compile \
+            script/assemble_winecx.py \
+            script/audit_winecx.py \
+            script/build_winecx.py \
+            script/compare_runtime_trees.py \
+            script/prune_runtime.py \
+            script/sync_compat_db.py \
+            script/sync_pcgamingwiki.py \
+            script/sync_protondb.py \
+            script/wine_sources.py
+          python3 -m unittest discover -s script -p 'test_*.py' -v
           ./script/build_runtime.sh --verify-manifest
           ./script/build_runtime.sh --plan
 

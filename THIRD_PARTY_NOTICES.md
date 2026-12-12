@@ -42,16 +42,16 @@ and corresponding-source obligations apply:
 
 | Component | License | Upstream source |
 | --- | --- | --- |
-| Wine / Wine Staging (`Gcenx/macOS_Wine_builds`) | LGPL-2.1-or-later | <https://gitlab.winehq.org/wine/wine> / <https://github.com/Gcenx/macOS_Wine_builds> |
-| CodeWeavers LGPL Wine (`crossover-sources-26.3.0.tar.gz`, optional source build) | LGPL-2.1-or-later | <https://www.codeweavers.com/crossover/source> |
-| DXMT | MIT | <https://github.com/3Shain/dxmt> |
-| DXVK / DXVK-macOS | Zlib | <https://github.com/doitsujin/dxvk> / <https://github.com/Gcenx/DXVK-macOS> |
+| Selected native support libraries and Gecko (`Gcenx/macOS_Wine_builds` 11.0_1) | Mixed (`LGPL-2.1-or-later`, `LGPL-3.0-or-later`, `Apache-2.0`, `FTL`, `Libpng`, `Zlib`, `MIT`, `BSD` — see `licenses/libraries.tsv` and `licenses/SupportLibraries.md`) | <https://github.com/Gcenx/macOS_Wine_builds> / individual GNU & upstream repositories |
+| CodeWeavers LGPL Wine (`crossover-sources-26.3.0.tar.gz`, WineCX runtime) | LGPL-2.1-or-later | <https://www.codeweavers.com/crossover/source> |
+| DXMT (`v0.81`, excluding `nvapi`/`nvngx`) | LGPL-2.1-or-later (includes Zlib DXVK util, MIT DXBCParser, and statically linked LLVM under Apache-2.0 WITH LLVM-exception) | <https://github.com/3Shain/dxmt/tree/v0.81> |
+| DXVK / DXVK-macOS (`v1.10.3-20230507-repack`) | Zlib | <https://github.com/doitsujin/dxvk> / <https://github.com/Gcenx/DXVK-macOS> |
 | MoltenVK | Apache-2.0 | <https://github.com/KhronosGroup/MoltenVK> |
 | vkd3d (optional source build) | LGPL-2.1-or-later | <https://gitlab.winehq.org/wine/vkd3d> |
-| GStreamer | LGPL-2.1-or-later | <https://gstreamer.freedesktop.org/> |
+| GStreamer (`1.28.1`, 21 LGPL plugins + deps via Cerbero) | LGPL-2.1-or-later (plus BSD/MIT/Zlib deps; see `licenses/libraries.tsv`) | <https://gstreamer.freedesktop.org/> / <https://gstreamer.freedesktop.org/pkg/src/1.28.1/cerbero-1.28.1.tar.gz> |
 | SDL2 | Zlib | <https://www.libsdl.org/> |
-| Wine Mono | MIT / GPL / LGPL (mixed upstream) | <https://github.com/madewokherd/wine-mono> |
-| Wine Gecko | MPL-2.0 / LGPL-2.1-or-later | <https://gitlab.winehq.org/wine/wine-gecko> |
+| Wine Mono (`10.4.1`) | MIT / GPL / LGPL (mixed upstream; see `licenses/WineMono.txt`) | <https://github.com/wine-mono/wine-mono/releases/tag/wine-mono-10.4.1> |
+| Wine Gecko (`2.47.4`) | MPL-2.0 / LGPL-2.1-or-later (see `licenses/MPL-2.0.txt`, `licenses/WineGecko.txt`) | <https://dl.winehq.org/wine/wine-gecko/2.47.4/> |
 
 All LGPL-2.1-or-later runtime bundles built by `script/build_runtime.sh` include
 this file and a `CORRESPONDING_SOURCE.md` pointer to the exact upstream source

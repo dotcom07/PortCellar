@@ -20,6 +20,7 @@ usage() {
 Usage:
   ./script/build_runtime.sh --plan
   ./script/build_runtime.sh --verify-manifest
+  ./script/build_runtime.sh --check-winecx
   ./script/build_runtime.sh --check-patches --wine-source <DIR> [--tier core|opt-in|all]
   ./script/build_runtime.sh --apply-patches --wine-source <DIR> [--tier core|opt-in|all]
   ./script/build_runtime.sh --fetch-winecx [--dest <DIR>]
@@ -67,9 +68,11 @@ while [[ $# -gt 0 ]]; do
       ;;
     --build-wine)
       MODE="build-wine"
+      RUNTIME_ID="upstream-local"
       PATCH_TIER="core"
       shift
       ;;
+    --check-winecx) MODE=check-winecx; shift ;;
     --fetch-winecx)
       MODE="fetch-winecx"
       shift
@@ -127,94 +130,20 @@ if [[ "$PATCH_TIER" != "all" && "$PATCH_TIER" != "core" && "$PATCH_TIER" != "opt
 fi
 
 run_patch_ops() {
-  local op="$1"
-  python3 - "$REPO_ROOT" "$MANIFEST" "$PATCH_TIER" "$op" "$WINE_SOURCE" <<'PY'
-import hashlib, pathlib, subprocess, sys, tomllib
-
-repo_root = pathlib.Path(sys.argv[1]).resolve()
-manifest_path = pathlib.Path(sys.argv[2])
-tier_filter = sys.argv[3]
-op = sys.argv[4]
-wine_source = sys.argv[5]
-
-with manifest_path.open("rb") as fh:
-    data = tomllib.load(fh)
-
-patches = data.get("patches", [])
-selected = [p for p in patches if tier_filter == "all" or p.get("tier") == tier_filter]
-
-if not selected:
-    print(f"No patches matched tier='{tier_filter}'")
-    sys.exit(0)
-
-for p in selected:
-    pid = p["id"]
-    rel = p["path"]
-    expected = p["sha256"]
-    full = (repo_root / rel).resolve()
-    if not str(full).startswith(str(repo_root) + "/") or not full.is_file():
-        print(f"error: patch {pid} missing or outside repo: {rel}", file=sys.stderr)
-        sys.exit(1)
-    actual = hashlib.sha256(full.read_bytes()).hexdigest()
-    if actual != expected:
-        print(f"error: patch {pid} SHA-256 mismatch: expected {expected}, got {actual}", file=sys.stderr)
-        sys.exit(1)
-    print(f"[sha256 ok] {pid} ({p.get('tier')}, {p.get('target_base')}, gate={p.get('env_gate', '-')})")
-
-if op in ("check-patches", "apply-patches"):
-    if not wine_source or not pathlib.Path(wine_source).is_dir():
-        print("error: --wine-source must point to an existing Wine checkout", file=sys.stderr)
-        sys.exit(2)
-    for p in selected:
-        full = (repo_root / p["path"]).resolve()
-        cmd = ["git", "-C", wine_source, "apply"]
-        if op == "check-patches":
-            cmd.append("--check")
-        cmd.append(str(full))
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        if res.returncode != 0:
-            print(f"error: {op} failed for {p['id']} ({p['path']}):\n{res.stderr}", file=sys.stderr)
-            sys.exit(1)
-        print(f"[{op} ok] {p['id']}")
-PY
+  python3 "$SCRIPT_DIR/wine_sources.py" "$1" "$CELLAR_ROOT" "$WINE_SOURCE" "$PATCH_TIER"
 }
 
-if [[ "$MODE" == "verify-manifest" || "$MODE" == "check-patches" || "$MODE" == "apply-patches" ]]; then
-  run_patch_ops "$MODE"
-  exit 0
-fi
+case "$MODE" in
+  verify-manifest|check-patches|apply-patches|fetch-winecx|check-winecx)
+    run_patch_ops "$MODE"
+    exit 0 ;;
+  build-winecx)
+    exec python3 "$SCRIPT_DIR/build_winecx.py" "$CELLAR_ROOT" "$RUNTIME_ID" ;;
+esac
 
-WINECX_URL="https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz"
-WINECX_SRC_DIR="${WINE_SOURCE:-$CELLAR_ROOT/sources/crossover-sources-26.3.0}"
-
-fetch_winecx() {
-  mkdir -p "$(dirname "$WINECX_SRC_DIR")"
-  local archive="$CELLAR_ROOT/sources/crossover-sources-26.3.0.tar.gz"
-  if [[ ! -f "$archive" ]]; then
-    echo "Downloading official public LGPL source archive: $WINECX_URL"
-    /usr/bin/curl -q --proto =https --location --proto-redir =https --fail --output "$archive.part" "$WINECX_URL"
-    mv "$archive.part" "$archive"
-  fi
-  if [[ ! -d "$WINECX_SRC_DIR/sources/wine" ]]; then
-    mkdir -p "$WINECX_SRC_DIR"
-    echo "Extracting LGPL Wine source subtree to: $WINECX_SRC_DIR/sources/wine"
-    /usr/bin/tar -xzf "$archive" -C "$WINECX_SRC_DIR" sources/wine
-  fi
-  # Ensure zero proprietary or non-LGPL artifacts enter the inspectable source tree.
-  rm -rf "$WINECX_SRC_DIR/sources/apple_gptk" "$WINECX_SRC_DIR/sources/cxcompatdb"
-  echo "LGPL WineCX source ready for inspection/build: $WINECX_SRC_DIR/sources/wine"
-}
-
-if [[ "$MODE" == "fetch-winecx" ]]; then
-  fetch_winecx
-  exit 0
-fi
-
-if [[ "$MODE" == "build-winecx" ]]; then
-  fetch_winecx
-  WINE_SOURCE="$WINECX_SRC_DIR/sources/wine"
-  MODE="build-wine"
-  SKIP_UPSTREAM_PATCHES="1"
+if [[ "$MODE" == stage && "$RUNTIME_ID" == cellar-wine-11.0-cx26 ]]; then
+  echo "Use --build-winecx for the reserved release runtime ID." >&2
+  exit 2
 fi
 
 if [[ "$MODE" == "build-wine" ]]; then
@@ -222,9 +151,9 @@ if [[ "$MODE" == "build-wine" ]]; then
     echo "error: --build-wine requires --wine-source <DIR>" >&2
     exit 2
   fi
-  if [[ "${SKIP_UPSTREAM_PATCHES:-0}" != "1" ]]; then
-    run_patch_ops "apply-patches"
-  fi
+  [[ "$RUNTIME_ID" != cellar-wine-11.0-cx26 ]] || exit 2
+  WINE_SOURCE="$(cd "$WINE_SOURCE" && pwd)"
+  run_patch_ops "apply-patches"
   BUILD_DIR="$CELLAR_ROOT/runtimes/.build-$RUNTIME_ID-$$"
   PREFIX_DIR="$BUILD_DIR/install"
   mkdir -p "$BUILD_DIR/obj" "$PREFIX_DIR"
@@ -262,7 +191,7 @@ if [[ "$MODE" == "plan" ]]; then
   echo "  cellar root: $CELLAR_ROOT"
   echo "  target dir:  $CELLAR_ROOT/runtimes/$RUNTIME_ID"
   echo "  wine source: https://www.codeweavers.com/crossover/source (LGPL-2.1)"
-  echo "  components:  DXMT (MIT), DXVK (Zlib), MoltenVK (Apache-2.0), vkd3d (LGPL-2.1)"
+  echo "  components:  DXMT (LGPL-2.1-or-later), DXVK (Zlib), MoltenVK (Apache-2.0), vkd3d (LGPL-2.1)"
   echo "  d3dmetal:    not bundled (bind local GPTK path via 'portcellar runtime bind-d3dmetal')"
   echo "Declared Wine patches:"
   run_patch_ops "verify-manifest"
@@ -309,27 +238,10 @@ TMP_DEST="$CELLAR_ROOT/runtimes/.staging-$RUNTIME_ID-$$"
 rm -rf "$TMP_DEST"
 cp -a "$STAGE_SRC" "$TMP_DEST"
 
-MSYNC="false"
-if grep -q "WINEMSYNC" "$TMP_DEST/bin/wineserver" 2>/dev/null; then
-  MSYNC="true"
-fi
-
 cat > "$TMP_DEST/runtime.toml" <<EOF
 id = "$RUNTIME_ID"
-supports_msync = $MSYNC
-source_note = "Staged from local FOSS build via script/build_runtime.sh; see runtimes/cellar-runtime/manifest.toml"
+source_note = "Local development runtime. Capabilities have not been verified."
 EOF
-
 cp "$REPO_ROOT/THIRD_PARTY_NOTICES.md" "$TMP_DEST/THIRD_PARTY_NOTICES.md"
-cat > "$TMP_DEST/CORRESPONDING_SOURCE.md" <<EOF
-# Corresponding Source Notice (LGPL-2.1-or-later)
-
-This Cellar Runtime bundle (`$RUNTIME_ID`) contains LGPL-2.1-or-later Wine
-binaries built from public open-source upstream trees.
-
-- CodeWeavers public LGPL source archive: https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz
-- PortCellar patch queue & build recipe: https://github.com/dotcom07/PortCellar/tree/main/runtimes
-- Full third-party license notices: see THIRD_PARTY_NOTICES.md alongside this file.
-EOF
 mv "$TMP_DEST" "$DEST"
-echo "Staged Cellar Runtime bundle at: $DEST (supports_msync=$MSYNC)"
+echo "Staged local development runtime at: $DEST"

@@ -17,6 +17,12 @@ done
 
 id=org.portcellar.PortCellar
 bundle="$PWD/dist/PortCellar.app"
+if [[ "$profile" == release ]]; then
+    bundle="$PWD/dist/alpha.2/PortCellar.app"
+    : "${PORTCELLAR_RUNTIME_ARCHIVE:?Use the verified archive from script/package_winecx.sh}"
+    : "${PORTCELLAR_RUNTIME_SHA256:?Missing WineCX SHA-256}"
+    [[ "$(shasum -a 256 "$PORTCELLAR_RUNTIME_ARCHIVE" | awk '{print $1}')" == "$PORTCELLAR_RUNTIME_SHA256" ]]
+fi
 binary="$bundle/Contents/MacOS/PortCellar"
 
 checkout_pids() {
@@ -53,38 +59,24 @@ cp "$PWD/LICENSE" "$bundle/Contents/Resources/LICENSE"
 cp "$PWD/THIRD_PARTY_NOTICES.md" "$bundle/Contents/Resources/THIRD_PARTY_NOTICES.md"
 
 # Only close a previous development build from this checkout.
-while read -r pid; do kill "$pid"; done < <(checkout_pids)
+if [[ "$mode" != --bundle-only ]]; then
+    while read -r pid; do kill "$pid"; done < <(checkout_pids)
+fi
 install -m 755 "$swift_bin/PortCellar" "$binary"
 install -m 755 "$rust_bin" "$bundle/Contents/Helpers/portcellar"
 
-# Mirror CrossOver.app/Contents/SharedSupport/CrossOver: embed any staged open-source
-# Wine runtime bundle and graphics layers (DXVK/DXMT) inside Contents/SharedSupport/Runtime/.
 runtime_dest="$bundle/Contents/SharedSupport/Runtime"
-if [[ "$embed_runtime" != "no" ]]; then
-    if [[ -n "${PORTCELLAR_BUNDLE_RUNTIME:-}" && -d "${PORTCELLAR_BUNDLE_RUNTIME}" ]]; then
-        mkdir -p "$(dirname "$runtime_dest")"
-        cp -a "${PORTCELLAR_BUNDLE_RUNTIME}" "$runtime_dest"
-    else
-        cellar_rt="${PORTCELLAR_CELLAR_ROOT:-$PWD/.portcellar}/runtimes"
-        if [[ -d "$cellar_rt" ]]; then
-            for entry in "$cellar_rt"/*; do
-                [[ -d "$entry" ]] || continue
-                name="$(basename "$entry")"
-                [[ "$name" == .* ]] && continue
-                # Copy validated open-source graphics layers or full Wine runtime bundles.
-                if [[ "$name" == "dxvk" || "$name" == "dxmt" || ( -f "$entry/bin/wineserver" && ( -f "$entry/bin/wine" || -f "$entry/bin/wine64" ) ) ]]; then
-                    if [[ -e "$entry/lib64/apple_gptk" || -e "$entry/lib/wine/x86_64-unix/cxcompatdb.so" ]]; then
-                        echo "error: refusing to bundle proprietary D3DMetal or cxcompatdb from $entry" >&2
-                        exit 1
-                    fi
-                    mkdir -p "$runtime_dest"
-                    cp -a "$entry" "$runtime_dest/$name"
-                fi
-            done
-        fi
-    fi
-    if [[ -d "$runtime_dest" ]]; then
-        python3 "$PWD/script/prune_runtime.py" "$runtime_dest"
+runtime_id=cellar-wine-11.0-cx26
+if [[ "$embed_runtime" != no ]]; then
+    if [[ "$profile" == release ]]; then
+        mkdir -p "$runtime_dest"
+        tar -xJf "$PORTCELLAR_RUNTIME_ARCHIVE" -C "$runtime_dest"
+        cmp runtimes/cellar-runtime/manifest.toml "$runtime_dest/$runtime_id/manifest.toml"
+        python3 script/audit_winecx.py "$runtime_dest/$runtime_id"
+    elif [[ -n "${PORTCELLAR_BUNDLE_RUNTIME:-}" ]]; then
+        mkdir -p "$runtime_dest"
+        cp -a "$PORTCELLAR_BUNDLE_RUNTIME" "$runtime_dest/"
+        python3 script/prune_runtime.py "$runtime_dest"
     fi
 fi
 
@@ -98,8 +90,8 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>PortCellar</string>
   <key>CFBundleDisplayName</key><string>Cellar</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0-alpha.1</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0-alpha.2</string>
+  <key>CFBundleVersion</key><string>2</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>

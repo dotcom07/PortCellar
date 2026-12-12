@@ -3,6 +3,29 @@ import ImageIO
 
 /// Read the first Windows icon group without loading the program or resolving shortcuts.
 enum GameIcon {
+    /// When a launcher executable is wrapped by PortCellar's Shim, the original
+    /// signed binary (with its embedded `.rsrc` icon) sits alongside it as `*_real.exe`.
+    static func realExecutablePath(for path: String) -> String? {
+        let url = URL(fileURLWithPath: path)
+        let ext = url.pathExtension
+        guard ext.lowercased() == "exe" else { return nil }
+        let stem = url.deletingPathExtension().lastPathComponent
+        guard !stem.lowercased().hasSuffix("_real") else { return nil }
+        return url.deletingLastPathComponent()
+            .appendingPathComponent("\(stem)_real.\(ext)")
+            .path
+    }
+
+    static func launcherThumbnail(at path: String) async -> CGImage? {
+        if let image = await thumbnail(at: path) {
+            return image
+        }
+        if let realPath = realExecutablePath(for: path) {
+            return await thumbnail(at: realPath)
+        }
+        return nil
+    }
+
     static func thumbnail(at path: String) async -> CGImage? {
         let fd = open(path, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK)
         guard fd >= 0 else { return nil }

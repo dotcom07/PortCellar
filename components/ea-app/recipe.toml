@@ -1,7 +1,7 @@
 # Cellar Recipe: EA app in its own prefix.
 id = "ea-app"
 name = "EA app"
-# Prefer open-source DXMT (MIT) or standalone DXVK (Zlib) when available.
+# Prefer open-source DXMT (LGPL-2.1-or-later) or standalone DXVK (Zlib) when available.
 graphics_backend = "auto-64"
 
 [installer]
@@ -20,4 +20,5 @@ exe = 'C:\Program Files\Electronic Arts\EA Desktop\*\EA Desktop\EADesktop.exe'
 args = ["--in-process-gpu", "--use-gl=angle"]
 
 [environment]
-WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml="
+# Keep Wine Gecko (mshtml) enabled: EA app's WiX MSI JunoInitializeSession custom action fails with 1603 when mshtml is disabled.
+WINEDLLOVERRIDES = "winemenubuilder.exe="

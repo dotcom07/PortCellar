@@ -14,8 +14,9 @@ installed_sha256 = "12222b0908eb69581985f7e04aa6240e928fb08aa5a3ec36acae3440633c
 
 [launch]
 exe = 'C:\Steam\Steam.exe'
-# Steam restores the wrapped web helper (shim.toml) unless file verification is off.
-args = ["-noverifyfiles"]
+# Pass -noverifyfiles only once steamwebhelper.exe is present and wrapped (shim.toml).
+# On a pristine bootstrap install, -noverifyfiles skips downloading the client and exits 255.
+args_when_shimmed = ["-noverifyfiles"]
 # Steam exits with 42 after updating itself and expects to be started again.
 restart_exit_code = 42
 

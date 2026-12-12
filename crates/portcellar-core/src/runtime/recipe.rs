@@ -74,6 +74,9 @@ pub(crate) struct Launch {
     pub exe: String,
     #[serde(default)]
     pub args: Vec<String>,
+    /// Extra arguments added only when at least one Shim wrapper is active in the prefix.
+    #[serde(default)]
+    pub args_when_shimmed: Vec<String>,
     /// Exit code with which the application asks to be started again after an update.
     #[serde(default)]
     pub restart_exit_code: Option<i32>,

@@ -1,2 +1,7 @@
-# Cellar Shim: no rules yet. The vendor installer needs interaction, so the
-# CrossOver comparison that produced the other launchers' rules has not been run.
+# Cellar Shim: no disk-rename wrapper for Battle.net.
+#
+# Dynamic testing on 2026-12-12 (docs/debugging/crossover-launchers.md) showed
+# that Battle.net Launcher.exe detects and restores a wrapped Battle.net.exe,
+# whereas launching Battle.net.exe directly with "--in-process-gpu --use-gl=swiftshader"
+# and WINE_SIMULATE_WRITECOPY=1 (configured in recipe.toml) renders the login UI
+# cleanly without modifying files on disk.

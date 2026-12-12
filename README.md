@@ -48,7 +48,7 @@ checks it against the release's `SHA256SUMS.txt` and its code signature, and
 copies `PortCellar.app` to `/Applications` (or `~/Applications`). Read the
 script before running it if you prefer. By default it installs the all-in-one
 app with open-source Wine Staging 11.23 (MoltenVK, GStreamer, SDL2, Wine Mono,
-Wine Gecko), DXVK-macOS (zlib) and DXMT (MIT) in
+Wine Gecko), DXVK-macOS (zlib) and DXMT (LGPL-2.1-or-later) in
 `Contents/SharedSupport/Runtime/`. For the small app that downloads the runtime
 when you click **Install Runtime** in Cellar, run the same command with
 `PORTCELLAR_VARIANT=lite` before `bash`:

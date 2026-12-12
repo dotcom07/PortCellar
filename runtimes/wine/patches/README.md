@@ -6,6 +6,9 @@ source change. No catalog, installation or launch command applies these files.
 
 | Area | Candidate | Scope and limits |
 | --- | --- | --- |
+| WineCX Graphics (`core`) | [WineCX graphics builtins](winecx/graphics-builtins.patch) | Selects bundled DXMT or DXVK builtin directories ahead of Wine's default DLL directory via `PORTCELLAR_WINE_GRAPHICS`. Targets `winecx-26.3.0`. |
+| WineCX MSHTML (`core`) | [WineCX MSHTML detached guard](winecx/mshtml-detached.patch) | Guards against null-document dereference during MSHTML navigation error handling. Targets `winecx-26.3.0`. |
+| WineCX Syscall ABI (`core`) | [WineCX BOOLEAN syscall ABI](winecx/syscall-boolean-abi.patch) | Forces byte-width `testb` checks on `BOOLEAN` parameters in `NtQueryDirectoryObject` and `NtQueryDirectoryFile` on macOS x86_64 Clang. Targets `winecx-26.3.0`. |
 | Network (`core`) | [macOS loopback bind](network/macos-loopback-bind.patch) | Gated by `PORTCELLAR_WINE_FIX_LOOPBACK_BIND=1`. Rewrites IPv4 `127.x.y.z` `bind()` calls to `127.0.0.1` on macOS (`lo0`). Targets Wine 11.13 (`6eb2e4c3`). |
 | Windowing (`core`) | [Default window station](windowing/default-winstation.patch) | Gated by `PORTCELLAR_WINE_FIX_DEFAULT_WINSTATION=1`. Routes non-default `lpDesktop` launches to `WinSta0\Default` (Epic Games Launcher). Targets Wine 11.13 (`6eb2e4c3`). |
 | Process (`core`) | [ProgramData ACL fallback](process/programdata-acl-fallback.patch) | Gated by `PORTCELLAR_WINE_FIX_LAUNCHER_ACL=1`. Prevents `SetNamedSecurityInfoW` `ProgramData` ACL errors from blocking Battle.net Agent / Epic updaters. Targets Wine 11.13 (`6eb2e4c3`). |

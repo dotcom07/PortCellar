@@ -77,7 +77,7 @@ printf 'save-v1' > "$WINEPREFIX/drive_c/users/player/Documents/MyGame/slot1.sav"
             host_docs.display()
         ),
     );
-    // Include WINEMSYNC marker so runtime auto-enables MSync.
+    fs::write(engine.join("runtime.toml"), "supports_msync = true\n").unwrap();
     write_script(
         &engine.join("bin/wineserver"),
         "# WINEMSYNC supported\nexit 0\n",
@@ -250,7 +250,7 @@ fn cellar_space_discovers_runtime_bundles_d3dmetal_and_shared_steam_library() {
     fs::write(rt.join("bin/wineserver"), b"WINEMSYNC").unwrap();
     let bundles = discover_runtime_bundles(&cellar);
     assert_eq!(bundles.len(), 1);
-    assert!(bundles[0].supports_msync);
+    assert!(!bundles[0].supports_msync);
 
     // Local D3DMetal binding.
     let gptk = tmp.0.join("my-gptk");

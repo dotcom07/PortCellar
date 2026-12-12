@@ -1,7 +1,7 @@
 # Cellar Recipe: Epic Games Launcher in its own prefix.
 id = "epic-games"
 name = "Epic Games Launcher"
-# Prefer open-source DXMT (MIT) or standalone DXVK (Zlib) when available.
+# Prefer open-source DXMT (LGPL-2.1-or-later) or standalone DXVK (Zlib) when available.
 graphics_backend = "auto-64"
 
 [installer]
@@ -12,7 +12,11 @@ args = ["/qn"]
 timeout_seconds = 1200
 
 [launch]
+# Launch EpicGamesLauncher.exe directly with Chromium GPU flags so its filename
+# stays intact for WineCX's built-in EpicGamesLauncher.exe fixes (advapi32,
+# kernelbase, winemac.drv). The launcher forwards these flags when relaunching itself.
 exe = 'C:\Program Files\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe'
+args = ["--in-process-gpu", "--use-gl=angle"]
 
 [environment]
 WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml="

@@ -261,8 +261,27 @@ fn open_with_extra_args_and_env(
 ) -> Result<()> {
     let recipe = &app.recipe;
     let stores = regular_directory(&confined(state, "stores")?)?;
+    let root = confined(&stores, &recipe.id)?;
+    // Existing installations keep their pinned engine when the default changes.
+    let bound = ManagedInstallation::read_binding(&root)?.0.wine;
+    let wine = if bound != wine && std::env::var_os("PORTCELLAR_WINE").is_none() {
+        let known = discover_runtime_bundles(&CellarSpace::at(state))
+            .iter()
+            .any(|rt| rt.wine == bound)
+            || app_roots()
+                .iter()
+                .any(|dir| dir.join("Wine Stable.app/Contents/Resources/wine/bin/wine") == bound);
+        if !known {
+            return Err(invalid(
+                "The original Wine runtime is unavailable. The prefix was preserved.",
+            ));
+        }
+        &bound
+    } else {
+        wine
+    };
     let installation = load_owned(
-        &confined(&stores, &recipe.id)?,
+        &root,
         wine,
         &stores.join(format!("{}-setup", recipe.id)),
         app,
@@ -284,9 +303,12 @@ fn open_with_extra_args_and_env(
     let mut previous = sha256(&client)?;
     let mut restarts = 0;
     loop {
-        shim::apply(&drive_c, &app.shims, shim::build_wrapper)?;
+        let shimmed = shim::apply(&drive_c, &app.shims, shim::build_wrapper)?;
         let mut args = vec![windows_path(&installation.root, &client)?];
         args.extend(recipe.launch.args.iter().map(OsString::from));
+        if shimmed > 0 {
+            args.extend(recipe.launch.args_when_shimmed.iter().map(OsString::from));
+        }
         args.extend(extra_args.iter().cloned());
         let mut envs = installation.environment(false)?;
         for (k, v) in extra_envs {
@@ -313,6 +335,9 @@ fn open_with_extra_args_and_env(
                     format!("{extra_overrides};{existing}")
                 },
             );
+        }
+        if let Some(layer) = graphics_plan.builtin {
+            envs.insert("PORTCELLAR_WINE_GRAPHICS".into(), layer.into());
         }
         if let Some(prepend_dir) = &graphics_plan.dll_path_prepend {
             let dir_str = prepend_dir.to_string_lossy();
@@ -385,9 +410,10 @@ pub(crate) fn apply_recipe_prelaunch(drive_c: &Path, recipe: &Recipe) -> Result<
 pub(crate) struct LauncherGraphicsPlan {
     pub dll_overrides: Option<String>,
     pub dll_path_prepend: Option<PathBuf>,
+    builtin: Option<&'static str>,
 }
 
-/// Wire open-source DXMT (MIT) or DXVK-macOS (Zlib: standalone with `dxgi.dll`,
+/// Wire open-source DXMT (LGPL-2.1-or-later) or DXVK-macOS (Zlib: standalone with `dxgi.dll`,
 /// or verified `-builtin` layout via `WINEDLLPATH_PREPEND`) for a 64-bit launcher
 /// when available from `PortCellar.app/Contents/SharedSupport/Runtime/`,
 /// `<CELLAR_ROOT>/runtimes/`, a discovered Cellar runtime bundle, or env overrides.
@@ -404,20 +430,26 @@ pub(crate) fn provision_launcher_graphics(
         return Ok(LauncherGraphicsPlan {
             dll_overrides: Some("d3d10core,d3d11,dxgi=b".into()),
             dll_path_prepend: None,
+            builtin: None,
         });
     }
     let Some(client_dir) = client_exe.parent() else {
         return Ok(LauncherGraphicsPlan::default());
     };
     let wine_root = wine.parent().and_then(Path::parent);
-    let has_winemetal = wine_root.is_some_and(|root| {
-        root.join("lib/dxmt/x86_64-unix/winemetal.so").is_file()
-            || root.join("lib/wine/x86_64-unix/winemetal.so").is_file()
-            || super::super::bundle::binary_contains_ascii(
-                &root.join("lib/wine/x86_64-unix/winemac.so"),
-                b"macdrv_functions",
-            )
-    });
+    let bundle = wine_root.and_then(inspect_runtime_bundle);
+    let has_winemetal = bundle.as_ref().is_some_and(|rt| rt.supports_dxmt_macdrv);
+    if has_winemetal
+        && bundle.as_ref().is_some_and(|rt| rt.id == CELLAR_WINE)
+        && matches!(mode, "auto-64" | "dxmt" | "dxvk")
+    {
+        let layer = if mode == "dxvk" { "dxvk" } else { "dxmt" };
+        return Ok(LauncherGraphicsPlan {
+            dll_overrides: Some("d3d10core,d3d11,dxgi,winemetal=b".into()),
+            dll_path_prepend: None,
+            builtin: Some(layer),
+        });
+    }
 
     let cellar = CellarSpace::at(state);
     let layers = discover_graphics_layers(&cellar);
@@ -444,6 +476,7 @@ pub(crate) fn provision_launcher_graphics(
                     return Ok(LauncherGraphicsPlan {
                         dll_overrides: Some("d3d10core,d3d11,dxgi=n,b;winemetal=b".into()),
                         dll_path_prepend: prepend,
+                        builtin: None,
                     });
                 }
             }
@@ -469,6 +502,7 @@ pub(crate) fn provision_launcher_graphics(
                     return Ok(LauncherGraphicsPlan {
                         dll_overrides: Some("d3d10core,d3d11,dxgi=n,b".into()),
                         dll_path_prepend: None,
+                        builtin: None,
                     });
                 }
                 // Verified DXVK-macOS builtin archive (installed with component.toml) uses
@@ -480,6 +514,7 @@ pub(crate) fn provision_launcher_graphics(
                     return Ok(LauncherGraphicsPlan {
                         dll_overrides: Some("d3d10core,d3d11=b".into()),
                         dll_path_prepend: Some(dxvk_root),
+                        builtin: None,
                     });
                 }
             }
@@ -814,7 +849,7 @@ mod tests {
         let client_exe = client_dir.join("Launcher.exe");
         fs::write(&client_exe, b"exe").unwrap();
 
-        // With winemetal present, auto-64 selects DXMT.
+        fs::write(rt.join("runtime.toml"), "supports_dxmt_macdrv = true\n").unwrap();
         let plan =
             provision_launcher_graphics(&state, &rt.join("bin/wine"), &client_exe, Some("auto-64"))
                 .unwrap();
@@ -875,10 +910,14 @@ case "$1" in
 wineboot.exe) mkdir -p "$WINEPREFIX/drive_c"; touch "$WINEPREFIX/system.reg";;
 reg.exe|reg) echo "$*" >> "$WINEPREFIX/reg.log";;
 'C:\Steam\Steam.exe')
-   test "$2" = -noverifyfiles
    case "$(cat Steam.exe)" in
-       client) printf update > Steam.exe; exit 42;;
-       update) printf ready > Steam.exe; exit 42;;
+       client)
+           test "${2:-}" != -noverifyfiles
+           printf update > Steam.exe
+           exit 42;;
+       update)
+           printf ready > Steam.exe
+           exit 42;;
        ready) exit 0;;
        stuck) echo attempt >> attempts; exit 42;;
        loop*) printf x >> Steam.exe; exit 42;;
@@ -937,6 +976,209 @@ esac
         assert!(run(b"installer").is_err());
         assert_eq!(fs::read(&client).unwrap(), b"loopxxx");
         assert!(!state.join("prefixes").exists());
+        fs::remove_dir_all(state).unwrap();
+    }
+
+    #[test]
+    fn preserves_old_binding_rejects_changed_recipe_and_handles_runtime_loss() {
+        let state = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("pc-migration-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&state);
+        fs::create_dir_all(state.join("runtimes")).unwrap();
+
+        let make_runtime = |id: &str, tag: &str| {
+            let root = state.join("runtimes").join(id);
+            let bin = root.join("bin");
+            fs::create_dir_all(&bin).unwrap();
+            let wine = bin.join("wine");
+            let server = bin.join("wineserver");
+            fs::write(&server, "#!/bin/sh\nexit 0\n").unwrap();
+            fs::write(
+                &wine,
+                format!(
+                    r#"#!/bin/sh
+set -eu
+case "$1" in
+wineboot.exe) mkdir -p "$WINEPREFIX/drive_c"; touch "$WINEPREFIX/system.reg";;
+reg.exe|reg) : ;;
+'C:\Steam\Steam.exe') printf '%s\n' "{tag}" >> "$WINEPREFIX/runs.log";;
+*) mkdir -p "$WINEPREFIX/drive_c/Steam"; printf client > "$WINEPREFIX/drive_c/Steam/Steam.exe";;
+esac
+"#
+                ),
+            )
+            .unwrap();
+            for path in [&wine, &server] {
+                fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            wine
+        };
+
+        let alpha1_wine = make_runtime("wine-staging-11.23", "alpha1");
+        let alpha2_wine = make_runtime(CELLAR_WINE, "alpha2");
+
+        let mut app = application("steam").unwrap();
+        app.recipe.installer.sha256 = Some(managed_files::sha256_bytes(b"inst").unwrap());
+        app.recipe.installer.installed_sha256 =
+            Some(managed_files::sha256_bytes(b"client").unwrap());
+
+        setup(&state, &alpha1_wine, &app, |_, _, p| {
+            Ok(fs::write(p, b"inst")?)
+        })
+        .unwrap();
+        let save_file = state.join("stores/steam/prefix/drive_c/user_save.dat");
+        fs::write(&save_file, b"important-save").unwrap();
+
+        // Opening with alpha2_wine as the new default keeps the existing alpha1 binding.
+        open(&state, &alpha2_wine, &app).unwrap();
+        assert_eq!(
+            fs::read_to_string(state.join("stores/steam/prefix/runs.log")).unwrap(),
+            "alpha1\n"
+        );
+        assert_eq!(fs::read(&save_file).unwrap(), b"important-save");
+
+        // Changed recipe settings fail safely without mutating the prefix or saves.
+        let mut changed = application("steam").unwrap();
+        changed.recipe.installer.sha256 = app.recipe.installer.sha256.clone();
+        changed.recipe.installer.installed_sha256 = app.recipe.installer.installed_sha256.clone();
+        changed
+            .recipe
+            .environment
+            .insert("PORTCELLAR_TEST_DRIFT".into(), "1".into());
+        let drift_err = open(&state, &alpha2_wine, &changed)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            drift_err.contains("differs"),
+            "unexpected error: {drift_err}"
+        );
+        assert_eq!(fs::read(&save_file).unwrap(), b"important-save");
+
+        // Removing the originally bound runtime reports loss clearly and preserves the prefix.
+        fs::remove_dir_all(state.join("runtimes/wine-staging-11.23")).unwrap();
+        let loss_err = open(&state, &alpha2_wine, &app).unwrap_err().to_string();
+        assert!(
+            loss_err.contains("original Wine runtime is unavailable"),
+            "unexpected error: {loss_err}"
+        );
+        assert_eq!(fs::read(&save_file).unwrap(), b"important-save");
+
+        fs::remove_dir_all(state).unwrap();
+    }
+
+    #[test]
+    fn steam_passes_noverifyfiles_only_when_shim_is_active() {
+        let state = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("pc-steam-shim-arg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&state);
+        fs::create_dir(&state).unwrap();
+        let wine = state.join("wine");
+        let server = state.join("wineserver");
+        fs::write(&server, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::write(
+            &wine,
+            r#"#!/bin/sh
+set -eu
+case "$1" in
+wineboot.exe) mkdir -p "$WINEPREFIX/drive_c"; touch "$WINEPREFIX/system.reg";;
+reg.exe|reg) : ;;
+'C:\Steam\Steam.exe') printf '%s\n' "${2:-<none>}" >> "$WINEPREFIX/args.log";;
+*) mkdir -p "$WINEPREFIX/drive_c/Steam"; printf client > "$WINEPREFIX/drive_c/Steam/Steam.exe";;
+esac
+"#,
+        )
+        .unwrap();
+        for path in [&wine, &server] {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let mut app = application("steam").unwrap();
+        app.recipe.installer.sha256 = Some(managed_files::sha256_bytes(b"inst").unwrap());
+        app.recipe.installer.installed_sha256 =
+            Some(managed_files::sha256_bytes(b"client").unwrap());
+        setup(&state, &wine, &app, |_, _, p| Ok(fs::write(p, b"inst")?)).unwrap();
+
+        // Pristine install has no steamwebhelper.exe yet -> must NOT pass -noverifyfiles.
+        open(&state, &wine, &app).unwrap();
+        assert_eq!(
+            fs::read_to_string(state.join("stores/steam/prefix/args.log")).unwrap(),
+            "<none>\n"
+        );
+
+        // Once steamwebhelper.exe exists and is wrapped by Shim -> MUST pass -noverifyfiles.
+        let cef_dir = state.join("stores/steam/prefix/drive_c/Steam/bin/cef/cef.win64");
+        fs::create_dir_all(&cef_dir).unwrap();
+        fs::write(cef_dir.join("steamwebhelper.exe"), b"vendor").unwrap();
+        let applied = shim::apply(
+            &state.join("stores/steam/prefix/drive_c"),
+            &app.shims,
+            |r| {
+                let p = state.join(format!("wrap-{}.exe", r.id));
+                fs::write(&p, r.marker()?)?;
+                Ok(p)
+            },
+        )
+        .unwrap();
+        assert_eq!(applied, 1);
+
+        open(&state, &wine, &app).unwrap();
+        assert_eq!(
+            fs::read_to_string(state.join("stores/steam/prefix/args.log")).unwrap(),
+            "<none>\n-noverifyfiles\n"
+        );
+        fs::remove_dir_all(state).unwrap();
+    }
+
+    #[test]
+    fn maps_runtime_share_drive_r_when_gecko_present_without_restoring_z() {
+        let state = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("pc-drive-r-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&state);
+        let rt_root = state.join("runtimes/cellar-wine-11.0-cx26");
+        fs::create_dir_all(rt_root.join("bin")).unwrap();
+        fs::create_dir_all(rt_root.join("share/wine/gecko")).unwrap();
+        let wine = rt_root.join("bin/wine");
+        let server = rt_root.join("bin/wineserver");
+        fs::write(&server, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::write(
+            &wine,
+            r#"#!/bin/sh
+set -eu
+case "$1" in
+wineboot.exe)
+  mkdir -p "$WINEPREFIX/drive_c" "$WINEPREFIX/dosdevices"
+  ln -s / "$WINEPREFIX/dosdevices/z:"
+  touch "$WINEPREFIX/system.reg"
+  ;;
+reg.exe|reg) : ;;
+*) mkdir -p "$WINEPREFIX/drive_c/Steam"; printf client > "$WINEPREFIX/drive_c/Steam/Steam.exe";;
+esac
+"#,
+        )
+        .unwrap();
+        for path in [&wine, &server] {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let mut app = application("steam").unwrap();
+        app.recipe.installer.sha256 = Some(managed_files::sha256_bytes(b"inst").unwrap());
+        app.recipe.installer.installed_sha256 =
+            Some(managed_files::sha256_bytes(b"client").unwrap());
+        setup(&state, &wine, &app, |_, _, p| Ok(fs::write(p, b"inst")?)).unwrap();
+
+        let dos = state.join("stores/steam/prefix/dosdevices");
+        assert!(
+            fs::symlink_metadata(dos.join("z:")).is_err(),
+            "Z: must stay removed"
+        );
+        assert_eq!(
+            fs::read_link(dos.join("r:")).unwrap(),
+            rt_root.join("share/wine")
+        );
         fs::remove_dir_all(state).unwrap();
     }
 }

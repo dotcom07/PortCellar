@@ -10,22 +10,45 @@ format_version = "cellar-runtime-manifest-v1"
 id = "cellar-wine-11.0-cx26"
 display_name = "Cellar Runtime (LGPL Wine 11.0 + DXMT + DXVK + MoltenVK)"
 target_arch = "macos-arm64-rosetta"
-supports_msync = true
+
 
 [wine]
 name = "CodeWeavers LGPL Wine Source (CrossOver 26.3.0 baseline)"
 license = "LGPL-2.1-or-later"
 upstream_source_page = "https://www.codeweavers.com/crossover/source"
 upstream_source_tarball = "https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz"
-upstream_git_reference = "wine-11.0"
+version = "26.3.0"
+wine_version = "11.0"
+sha256 = "ac99c8ca4b3848f3e81784135f023df266b61c2345726ea55a50b3e030dd6872"
+provided = ["dxmt-macdrv-export"]
 # Curated PortCellar opt-in patches live under runtimes/wine/patches/
 patch_index = "runtimes/wine/patches/README.md"
 corresponding_source_required = true
 
+[inputs.support]
+url = "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.0_1/wine-stable-11.0_1-macos-x64.tar.xz"
+sha256 = "b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388"
+
+[inputs.media]
+url = "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.23/wine-staging-11.23-macos-x64.tar.xz"
+sha256 = "a0ed1eb91bdb90e255c62c4ad60521ac4b7b88bbb8759775c61d8921ef5eed63"
+
+[inputs.mono]
+url = "https://github.com/wine-mono/wine-mono/releases/download/wine-mono-10.4.1/wine-mono-10.4.1-x86.tar.xz"
+sha256 = "a16606ef0724202e6a6848ece6e0cbba64d11e2f11aefe744af1d93c6d9f99bb"
+
+[inputs.dxmt]
+url = "https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz"
+sha256 = "476e59eccd974c3dc74510ea8a9d8d923684414ff1a67c3c76d919cc05eccbe3"
+
+[inputs.dxvk]
+url = "https://github.com/Gcenx/DXVK-macOS/releases/download/v1.10.3-20230507-repack/dxvk-macOS-async-v1.10.3-20230507-repack-builtin.tar.gz"
+sha256 = "810b1e5caf8ce975b784fae866a130ad23fa0ea233b0e5609cbc4a45f3ef6f00"
+
 [components.dxmt]
 name = "DXMT"
 role = "Direct3D 10/11 to Apple Metal"
-license = "MIT"
+license = "LGPL-2.1-or-later"
 repository = "https://github.com/3Shain/dxmt"
 default_backend_for = ["d3d10", "d3d11"]
 
@@ -52,8 +75,8 @@ default_backend_for = ["d3d12-open-source"]
 [components.wine_mono]
 name = "Wine Mono"
 role = "Open-source .NET runtime for Wine"
-license = "MIT"
-repository = "https://github.com/madewokherd/wine-mono"
+license = "Mixed (see WineMono.txt)"
+repository = "https://github.com/wine-mono/wine-mono"
 
 [components.wine_gecko]
 name = "Wine Gecko"
@@ -91,6 +114,9 @@ bind_command = "portcellar runtime bind-d3dmetal --path /path/to/gptk/lib --conf
 # ---------------------------------------------------------------------------
 
 [[patches]]
+queue = "upstream"
+order = 10
+test_record = "Candidate only. Unverified on WineCX and excluded from the release."
 id = "dxmt-macdrv-export"
 path = "runtimes/wine/patches/graphics/dxmt-macdrv-export.patch"
 sha256 = "8e60f8cd592e927193d7b1c708a1e769b06cdd45fb2669d7830efe290bbacde6"
@@ -101,6 +127,9 @@ retire_when = "upstream winemac.drv exports Metal view hooks for winemetal.so na
 reason = "Exports the macdrv_functions Metal view table from winemac.so so open-source DXMT (winemetal.so) can create CAMetalLayer views on macOS."
 
 [[patches]]
+queue = "upstream"
+order = 20
+test_record = "Candidate only. Unverified on WineCX and excluded from the release."
 id = "macos-loopback-bind"
 path = "runtimes/wine/patches/network/macos-loopback-bind.patch"
 sha256 = "33f3d5d6c77b8c9a18c44640b00bc619c145a24ab6b04340b907019b96f03642"
@@ -112,6 +141,9 @@ retire_when = "upstream wineserver maps non-127.0.0.1 loopback binds to 127.0.0.
 reason = "Rewrites IPv4 127.x.y.z loopback bind() to 127.0.0.1 on macOS lo0 (fixes GOG Galaxy local IPC bind)."
 
 [[patches]]
+queue = "upstream"
+order = 30
+test_record = "Candidate only. Unverified on WineCX and excluded from the release."
 id = "default-winstation"
 path = "runtimes/wine/patches/windowing/default-winstation.patch"
 sha256 = "f8d034124c22ad9857ad89106994266b07e359910c5a9d344740fe57ee9bdb5b"
@@ -123,6 +155,9 @@ retire_when = "Epic Games Launcher and service children open interactively on de
 reason = "Routes non-default lpDesktop child processes to WinSta0\\Default when gated (fixes Epic Games Launcher window station)."
 
 [[patches]]
+queue = "upstream"
+order = 40
+test_record = "Candidate only. Unverified on WineCX and excluded from the release."
 id = "programdata-acl-fallback"
 path = "runtimes/wine/patches/process/programdata-acl-fallback.patch"
 sha256 = "7339a5e8286db63c80e0c929f9a18830b3db93efb627763fe00d0cfae6395397"
@@ -134,6 +169,9 @@ retire_when = "upstream advapi32 ACL handling supports Battle.net Agent and Epic
 reason = "Prevents restrictive ProgramData SetNamedSecurityInfoW failures from locking out Battle.net Agent and Epic updaters."
 
 [[patches]]
+queue = "upstream"
+order = 50
+test_record = "Candidate only. Unverified on WineCX and excluded from the release."
 id = "macos-launcher-activation"
 path = "runtimes/wine/patches/windowing/macos-launcher-activation.patch"
 sha256 = "7eda48d413368f5d2cd4fa57e632cf65fdb63c471a430a4df3a2e4cefc8399ba"
@@ -145,6 +183,9 @@ retire_when = "upstream winemac.drv reliably activates initial launcher and auth
 reason = "Ensures initial non-noForeground windows activate and accept focus on macOS for Steam, Epic, GOG, Battle.net, and Rockstar."
 
 [[patches]]
+queue = "upstream"
+order = 60
+test_record = "Candidate only. Unverified on WineCX and excluded from the release."
 id = "apple-opengl-wine-11-10"
 path = "runtimes/wine/patches/graphics/apple-opengl-wine-11.10.patch"
 sha256 = "05f23b48fbbac6947217cd4188e6e261faeea1bc79214798bb1b824626bb7dd5"
@@ -156,6 +197,9 @@ retire_when = "upstream wine recognizes Apple GL_VENDOR and FBO probing natively
 reason = "Fixes Apple Silicon GL_VENDOR fallback to NVIDIA GeForce 6800 and raw monitor DPI."
 
 [[patches]]
+queue = "upstream"
+order = 70
+test_record = "Candidate only. Unverified on WineCX and excluded from the release."
 id = "apple-opengl-wine-11-13"
 path = "runtimes/wine/patches/graphics/apple-opengl-wine-11.13.patch"
 sha256 = "7a940de9c500ca1bf762bddcfd5517d15cec2cc4377ad0363d791a995a638ffc"
@@ -167,28 +211,37 @@ retire_when = "upstream wine recognizes Apple GL_VENDOR and FBO probing natively
 reason = "Alternative Apple OpenGL vendor/FBO patch rebased for Wine 11.13."
 
 [[patches]]
+queue = "upstream"
+order = 80
+test_record = "Candidate only. Unverified on WineCX and excluded from the release."
 id = "steam-immovable-default"
 path = "runtimes/wine/patches/windowing/steam-immovable-default.patch"
 sha256 = "71f8488a31e6a1a5c34cd0597f4e587534eebe3f561dc731ac36901c6e6af260"
 subsystem = "windowing"
 tier = "opt-in"
-target_base = "wine-11.x"
+target_base = "wine-11.13"
 env_gate = "PORTCELLAR_WINE_FIX_STEAM_IMMOVABLE"
 retire_when = "Recipe AllowImmovableWindows=N registry setting remains sufficient or upstream fixes Steam dragging"
 reason = "Mac driver default allowing Steam and WebHelper windows to move when registry key is unset."
 
 [[patches]]
+queue = "upstream"
+order = 90
+test_record = "Candidate only. Unverified on WineCX and excluded from the release."
 id = "offscreen-placement"
 path = "runtimes/wine/patches/windowing/offscreen-placement.patch"
 sha256 = "51f59501197734e6c9b4f2558b4ccd4cc7065dbf36882d661dbcdcf12c271cc9"
 subsystem = "windowing"
 tier = "opt-in"
-target_base = "wine-11.x"
+target_base = "wine-11.13"
 env_gate = "PORTCELLAR_WINE_FIX_OFFSCREEN"
 retire_when = "upstream winemac.drv clamps fully offscreen top-level windows"
 reason = "Repositions fully offscreen windows that fit the desktop back near the display origin."
 
 [[patches]]
+queue = "downstream"
+order = 100
+test_record = "Candidate only. Unverified on WineCX and excluded from the release."
 id = "steam-cef-flags-idempotent"
 path = "runtimes/wine/patches/process/steam-cef-flags-idempotent.patch"
 sha256 = "b018a0fd64dc7c47e9baa8ecea65afa8f8571c3b5c4846e97246d3a9eadd6f32"
@@ -198,3 +251,42 @@ target_base = "winecx-downstream"
 env_gate = "PORTCELLAR_WINE_FIX_CEF_IDEMPOTENT"
 retire_when = "Cellar Shim v2 replaces downstream kernelbase argument injection"
 reason = "Avoids duplicating Steam CEF flags on downstream Wine trees that inject kernelbase args."
+
+[[patches]]
+queue = "winecx"
+order = 10
+id = "winecx-graphics-builtins"
+path = "runtimes/wine/patches/winecx/graphics-builtins.patch"
+sha256 = "c34dc1f95ec677df46fd5d5fd22b7ff62b6370675e8a67b3937e7d3a6c6b7a6c"
+subsystem = "graphics"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "WineCX supports selecting packaged builtin graphics layers ahead of the default DLL directory."
+reason = "Select the bundled DXMT or DXVK builtins per process without overriding unrelated Wine libraries."
+test_record = "2026-12-12 M4 Pro, WineCX 26.3.0. D3D11 green/red readback and Present passed on DXMT and DXVK. See tests/probe.c."
+
+[[patches]]
+queue = "winecx"
+order = 20
+id = "winecx-mshtml-detached"
+path = "runtimes/wine/patches/winecx/mshtml-detached.patch"
+sha256 = "21b5ad183cf91fae0156028a2a6b66394686ca5f729f5316fe341c76e9fb0586"
+subsystem = "mshtml"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "WineCX handles navigation errors after the browser loses its document and passes tests/gecko.c unmodified."
+reason = "Avoid dereferencing a null document while handling an MSHTML navigation error."
+test_record = "2026-12-12 M4 Pro. tests/gecko.c failed with an access violation in handle_navigation_error before the guard and passed with it."
+
+[[patches]]
+queue = "winecx"
+order = 30
+id = "winecx-syscall-boolean-abi"
+path = "runtimes/wine/patches/winecx/syscall-boolean-abi.patch"
+sha256 = "c7a7316488ca3553e913310b1aef56f91a002847f7cf172eb01c95c993a3aeea"
+subsystem = "ntdll"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Wine's x86_64 macOS syscall dispatcher or compiler flags prevent Darwin zeroext assumptions on BOOLEAN syscall parameters."
+reason = "Force byte-width tests on BOOLEAN parameters in NtQueryDirectoryObject and NtQueryDirectoryFile so Win64 callers leaving dirty upper bytes do not infinite-loop GetLogicalDrives()."
+test_record = "2026-12-12 M4 Pro, WineCX 26.3.0. Fixes GetLogicalDrives() infinite loop on index=0 that blocked EA app hardware survey and Epic Games Frame 1."

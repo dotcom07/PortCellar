@@ -1,0 +1,11 @@
+--- a/dlls/mshtml/navigate.c
++++ b/dlls/mshtml/navigate.c
+@@ -1458,7 +1458,7 @@
+ 
+     outer_window = This->bsc.window->base.outer_window;
+     doc = outer_window->browser->doc;
+-    if(!doc->doc_object_service || !doc->client)
++    if(!doc || !doc->doc_object_service || !doc->client)
+         return;
+ 
+     hres = IDocObjectService_IsErrorUrl(doc->doc_object_service,

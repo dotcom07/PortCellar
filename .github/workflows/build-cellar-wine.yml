@@ -13,46 +13,56 @@ permissions:
 
 jobs:
   build-winecx:
-    name: Compile LGPL cellar-wine from CodeWeavers public source
-    runs-on: macos-latest
+    name: Build, audit, probe, and package LGPL WineCX runtime
+    runs-on: macos-15
     timeout-minutes: 180
     steps:
       - name: Check out PortCellar
         uses: actions/checkout@v5
         with:
+          persist-credentials: false
           submodules: false
 
-      - name: Verify patch manifest and runtime plan
+      - name: Verify patch manifest, script unit tests, and clean WineCX patch application
         run: |
+          python3 -m unittest discover -s script -p 'test_*.py' -v
           ./script/build_runtime.sh --verify-manifest
+          ./script/build_runtime.sh --check-winecx
           ./script/build_runtime.sh --plan
 
-      - name: Install macOS Wine build prerequisites
+      - name: Install macOS WineCX cross-build prerequisites
         run: |
-          brew install bison flex mingw-w64 pkg-config freetype gnutls sdl2 molten-vk gstreamer
+          brew install bison flex mingw-w64 pkg-config xz
+          if [ "$(uname -m)" = "arm64" ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            softwareupdate --install-rosetta --agree-to-license
+          fi
 
-      - name: Fetch official public LGPL crossover-sources-26.3.0.tar.gz and compile cellar-wine
+      - name: Build fresh relocatable LGPL WineCX candidate
+        id: build
         env:
           PATH: "/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         run: |
-          ./script/build_runtime.sh --build-winecx --id "${{ github.event.inputs.runtime_id }}"
+          CANDIDATE="$(./script/build_runtime.sh --build-winecx --id "${{ github.event.inputs.runtime_id }}" | tail -n 1)"
+          test -d "$CANDIDATE"
+          echo "candidate=$CANDIDATE" >> "$GITHUB_OUTPUT"
 
-      - name: Verify WINEMSYNC, macdrv_functions export, and LGPL notices
+      - name: Audit Mach-O relocatability, run isolated WineCX probes, and package runtime
         run: |
-          RT=".portcellar/runtimes/${{ github.event.inputs.runtime_id }}"
-          test -f "$RT/THIRD_PARTY_NOTICES.md"
-          test -f "$RT/CORRESPONDING_SOURCE.md"
-          "$RT/bin/wine" --version
-          strings "$RT/bin/wineserver" | grep -q "WINEMSYNC"
-          dyld_info -exports "$RT/lib/wine/x86_64-unix/winemac.so" | grep -q "macdrv_functions"
-          tar -cJf "${{ github.event.inputs.runtime_id }}.tar.xz" -C .portcellar/runtimes "${{ github.event.inputs.runtime_id }}"
-          shasum -a 256 "${{ github.event.inputs.runtime_id }}.tar.xz" > SHA256SUMS.txt
+          ./script/package_winecx.sh "${{ steps.build.outputs.candidate }}" release-runtime
+          shasum -a 256 -c release-runtime/runtime.sha256
 
-      - name: Upload built LGPL cellar-wine bundle artifact
+      - name: Assemble LGPL corresponding-source companion archive
+        run: |
+          ./script/package_source_companion.sh release-runtime
+          shasum -a 256 -c release-runtime/cellar-wine-11.0-cx26-source-companion.sha256
+
+      - name: Upload verified LGPL WineCX runtime and corresponding-source artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ${{ github.event.inputs.runtime_id }}
           path: |
-            ${{ github.event.inputs.runtime_id }}.tar.xz
-            SHA256SUMS.txt
+            release-runtime/${{ github.event.inputs.runtime_id }}.tar.xz
+            release-runtime/runtime.sha256
+            release-runtime/${{ github.event.inputs.runtime_id }}-source-companion.tar.xz
+            release-runtime/${{ github.event.inputs.runtime_id }}-source-companion.sha256
           retention-days: 30

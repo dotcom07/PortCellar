@@ -37,6 +37,10 @@ fn run(args: Vec<OsString>) -> Result<()> {
         .collect::<Vec<_>>();
 
     match args.as_slice() {
+        [cmd] if cmd == "--version" || cmd == "-V" => {
+            println!("portcellar {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
         [] => {
             print_help();
             Ok(())

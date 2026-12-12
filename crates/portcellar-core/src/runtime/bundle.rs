@@ -1,7 +1,7 @@
 //! Cellar Runtime Bundle discovery, open-source graphics layer provisioning,
 //! and optional local D3DMetal binding.
 //!
-//! Runtime bundles hold open-source builds (LGPL Wine/winecx, MIT DXMT, zlib DXVK,
+//! Runtime bundles hold open-source builds (LGPL Wine/winecx, LGPL DXMT, zlib DXVK,
 //! Apache-2.0 MoltenVK, LGPL vkd3d, GStreamer, Wine Mono/Gecko) either bundled inside
 //! `PortCellar.app/Contents/SharedSupport/Runtime/` or installed under
 //! `<CELLAR_ROOT>/runtimes/<id>/`. Standalone open-source graphics layers (`dxmt`,
@@ -63,21 +63,27 @@ struct InstalledComponentReceipt {
     sha256: String,
 }
 
-/// Official open-source self-contained Wine runtime spec (LGPL Wine Staging +
-/// Apache-2.0 MoltenVK + GStreamer + SDL2 + Wine Mono + Wine Gecko; zero Apple D3DMetal).
+pub(crate) const CELLAR_WINE: &str = "cellar-wine-11.0-cx26";
+
+/// Both app variants pin the exact archive built and tested in the release job.
 pub fn open_source_wine_spec() -> GraphicsComponentSpec {
     GraphicsComponentSpec {
-        id: "wine-staging-11.23".into(),
-        name: "Wine Staging 11.23 (MoltenVK + GStreamer + SDL2 + Mono + Gecko)".into(),
-        version: "11.23".into(),
+        id: CELLAR_WINE.into(),
+        name: "Cellar Wine 11.0 (WineCX 26.3.0)".into(),
+        version: "26.3.0".into(),
         license: "LGPL-2.1-or-later".into(),
-        url: "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.23/wine-staging-11.23-macos-x64.tar.xz".into(),
-        sha256: "a0ed1eb91bdb90e255c62c4ad60521ac4b7b88bbb8759775c61d8921ef5eed63".into(),
-        max_bytes: 350 * 1024 * 1024,
+        url: format!(
+            "https://github.com/dotcom07/PortCellar/releases/download/v{}/{CELLAR_WINE}.tar.xz",
+            env!("CARGO_PKG_VERSION")
+        ),
+        sha256: option_env!("PORTCELLAR_RUNTIME_SHA256")
+            .unwrap_or_default()
+            .into(),
+        max_bytes: 512 * 1024 * 1024,
     }
 }
 
-/// Official open-source graphics layer catalog (MIT DXMT + zlib DXVK-macOS builtin).
+/// Official open-source graphics layer catalog (LGPL DXMT + zlib DXVK-macOS builtin).
 pub fn graphics_component_catalog() -> Vec<GraphicsComponentSpec> {
     vec![
         GraphicsComponentSpec {
@@ -93,7 +99,7 @@ pub fn graphics_component_catalog() -> Vec<GraphicsComponentSpec> {
             id: "dxmt".into(),
             name: "DXMT (Direct3D 11 on Metal)".into(),
             version: "v0.81".into(),
-            license: "MIT".into(),
+            license: "LGPL-2.1-or-later".into(),
             url: "https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz".into(),
             sha256: "476e59eccd974c3dc74510ea8a9d8d923684414ff1a67c3c76d919cc05eccbe3".into(),
             max_bytes: 64 * 1024 * 1024,
@@ -241,7 +247,9 @@ struct LocalLinksRecord {
 #[derive(Debug, Default, Deserialize)]
 struct BundleManifest {
     #[serde(default)]
-    supports_msync: Option<bool>,
+    supports_msync: bool,
+    #[serde(default)]
+    supports_dxmt_macdrv: bool,
     #[serde(default)]
     source_note: Option<String>,
 }
@@ -250,20 +258,18 @@ struct BundleManifest {
 /// `PortCellar.app/Contents/SharedSupport/Runtime/`, and `<CELLAR_ROOT>/runtimes/`.
 /// Read-only.
 pub fn discover_runtime_bundles(cellar: &CellarSpace) -> Vec<RuntimeBundle> {
-    let mut bundles = Vec::new();
+    let mut bundles: Vec<RuntimeBundle> = Vec::new();
+    if let Some(explicit) = std::env::var_os("PORTCELLAR_RUNTIME_ROOT").filter(|v| !v.is_empty()) {
+        if let Some(bundle) = inspect_runtime_bundle(&PathBuf::from(explicit)) {
+            bundles.push(bundle);
+        }
+    }
+    let explicit_count = bundles.len();
     let mut push_unique = |bundle: RuntimeBundle| {
-        if !bundles
-            .iter()
-            .any(|b: &RuntimeBundle| b.root == bundle.root)
-        {
+        if !bundles.iter().any(|b| b.root == bundle.root) {
             bundles.push(bundle);
         }
     };
-    if let Some(explicit) = std::env::var_os("PORTCELLAR_RUNTIME_ROOT").filter(|v| !v.is_empty()) {
-        if let Some(bundle) = inspect_runtime_bundle(&PathBuf::from(explicit)) {
-            push_unique(bundle);
-        }
-    }
     if let Some(app_rt) = app_bundled_runtime_root() {
         if let Some(bundle) = inspect_runtime_bundle(&app_rt) {
             push_unique(bundle);
@@ -271,6 +277,7 @@ pub fn discover_runtime_bundles(cellar: &CellarSpace) -> Vec<RuntimeBundle> {
         scan_bundle_dir(&app_rt, &mut push_unique);
     }
     scan_bundle_dir(&cellar.runtimes_dir(), &mut push_unique);
+    bundles[explicit_count..].sort_by_key(|b| b.id != CELLAR_WINE);
     bundles
 }
 
@@ -372,9 +379,7 @@ pub fn setup_complete_runtime(
     cellar: &CellarSpace,
     dry_run: bool,
 ) -> Result<Vec<GraphicsInstallResult>> {
-    let mut results = vec![setup_open_source_wine(cellar, dry_run)?];
-    results.extend(setup_open_source_graphics(cellar, "all", dry_run)?);
-    Ok(results)
+    Ok(vec![setup_open_source_wine(cellar, dry_run)?])
 }
 
 fn setup_open_source_wine_with(
@@ -411,6 +416,13 @@ fn setup_open_source_wine_with(
         });
     }
 
+    super::managed_files::digest(&spec.sha256)
+        .map_err(|_| invalid("No verified runtime digest was embedded in this build."))?;
+    if dest.try_exists()? {
+        return Err(invalid(
+            "A different runtime already exists. It was left intact.",
+        ));
+    }
     let runtimes_dir = cellar.runtimes_dir();
     fs::create_dir_all(&runtimes_dir)?;
     let stage_dir = runtimes_dir.join(format!(".{}-stage-{}", spec.id, std::process::id()));
@@ -443,12 +455,10 @@ fn setup_open_source_wine_with(
                 spec.id, status
             )));
         }
-        let wine_root = locate_extracted_wine_root(&extract_dir).ok_or_else(|| {
-            invalid(format!(
-                "extracted {} archive did not contain bin/wine and bin/wineserver",
-                spec.id
-            ))
-        })?;
+        let wine_root = extract_dir.join(CELLAR_WINE);
+        if wine_root.symlink_metadata()?.file_type().is_symlink() {
+            return Err(invalid("Invalid WineCX archive root"));
+        }
         // Refuse any proprietary Apple D3DMetal or CrossOver compatdb payload.
         if wine_root.join("lib64/apple_gptk").exists()
             || wine_root
@@ -459,12 +469,18 @@ fn setup_open_source_wine_with(
                 "refusing to install archive containing proprietary D3DMetal or cxcompatdb",
             ));
         }
-        let supports_msync = binary_contains_ascii(&wine_root.join("bin/wineserver"), b"WINEMSYNC");
-        let runtime_toml = format!(
-            "id = \"{}\"\nsupports_msync = {}\nsource_note = \"Verified open-source {} ({}) installed by PortCellar\"\n",
-            spec.id, supports_msync, spec.name, spec.license
-        );
-        fs::write(wine_root.join("runtime.toml"), runtime_toml)?;
+        let bundle =
+            inspect_runtime_bundle(&wine_root).ok_or_else(|| invalid("Invalid WineCX runtime"))?;
+        if bundle.id != CELLAR_WINE
+            || !bundle.supports_msync
+            || !bundle.supports_dxmt_macdrv
+            || bundle.dxmt_root.is_none()
+            || bundle.dxvk_root.is_none()
+        {
+            return Err(invalid(
+                "The runtime did not pass the WineCX release checks.",
+            ));
+        }
         write_record(
             &wine_root.join("component.toml"),
             &InstalledComponentReceipt {
@@ -475,9 +491,6 @@ fn setup_open_source_wine_with(
                 sha256: spec.sha256.clone(),
             },
         )?;
-        if dest.exists() {
-            fs::remove_dir_all(&dest)?;
-        }
         fs::rename(&wine_root, &dest)?;
         Ok(dest.clone())
     })();
@@ -492,32 +505,6 @@ fn setup_open_source_wine_with(
         sha256: spec.sha256.clone(),
         status: "installed".into(),
     })
-}
-
-fn locate_extracted_wine_root(dir: &Path) -> Option<PathBuf> {
-    let has_bins = |p: &Path| {
-        (p.join("bin/wine").is_file() || p.join("bin/wine64").is_file())
-            && p.join("bin/wineserver").is_file()
-    };
-    if has_bins(dir) {
-        return Some(dir.to_path_buf());
-    }
-    if let Ok(entries) = fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if !p.is_dir() {
-                continue;
-            }
-            if has_bins(&p) {
-                return Some(p);
-            }
-            let app_wine = p.join("Contents/Resources/wine");
-            if has_bins(&app_wine) {
-                return Some(app_wine);
-            }
-        }
-    }
-    None
 }
 
 /// Download (over HTTPS), SHA-256-verify, and install pinned open-source graphics
@@ -725,9 +712,7 @@ pub fn inspect_runtime_bundle(root: &Path) -> Option<RuntimeBundle> {
         return None;
     }
     let manifest: BundleManifest = read_record(&root.join("runtime.toml")).unwrap_or_default();
-    let supports_msync = manifest
-        .supports_msync
-        .unwrap_or_else(|| binary_contains_ascii(&wineserver, b"WINEMSYNC"));
+    let supports_msync = manifest.supports_msync;
     let dxmt_root = ["lib/dxmt", "dxmt"]
         .iter()
         .map(|rel| root.join(rel))
@@ -766,12 +751,7 @@ pub fn inspect_runtime_bundle(root: &Path) -> Option<RuntimeBundle> {
     .any(|p| p.is_file());
     let has_mono = root.join("share/wine/mono").is_dir();
     let has_gecko = root.join("share/wine/gecko").is_dir();
-    let supports_dxmt_macdrv = root.join("lib/dxmt/x86_64-unix/winemetal.so").is_file()
-        || root.join("lib/wine/x86_64-unix/winemetal.so").is_file()
-        || binary_contains_ascii(
-            &root.join("lib/wine/x86_64-unix/winemac.so"),
-            b"macdrv_functions",
-        );
+    let supports_dxmt_macdrv = manifest.supports_dxmt_macdrv;
     let id = root
         .file_name()
         .and_then(|n| n.to_str())
@@ -971,19 +951,47 @@ pub fn validate_local_d3dmetal(path: &Path) -> Result<LocalD3dMetalBinding> {
     })
 }
 
-pub(crate) fn binary_contains_ascii(path: &Path, needle: &[u8]) -> bool {
-    let Ok(bytes) = fs::read(path) else {
-        return false;
-    };
-    if needle.is_empty() || bytes.len() < needle.len() {
-        return false;
-    }
-    bytes.windows(needle.len()).any(|w| w == needle)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires the locally verified release archive"]
+    fn installs_verified_winecx_archive() {
+        let root = PathBuf::from(std::env::var_os("PORTCELLAR_TEST_ROOT").unwrap());
+        let archive = PathBuf::from(std::env::var_os("PORTCELLAR_RUNTIME_ARCHIVE").unwrap());
+        let cellar = CellarSpace::at(&root);
+        let spec = open_source_wine_spec();
+        let result = setup_open_source_wine_with(&cellar, &spec, false, |_, limit, out| {
+            assert!(fs::metadata(&archive)?.len() <= limit);
+            fs::copy(&archive, out)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(result.status, "installed");
+        assert_eq!(
+            setup_open_source_wine(&cellar, false).unwrap().status,
+            "already-installed"
+        );
+        let rt = inspect_runtime_bundle(&result.destination).unwrap();
+        assert!(rt.has_gecko && rt.has_mono && rt.has_sdl2 && rt.gstreamer_plugins.is_some());
+    }
+
+    #[test]
+    fn rejects_wrong_winecx_hash_before_extraction() {
+        let root = std::env::temp_dir().join(format!("pc-invalid-{}", std::process::id()));
+        let cellar = CellarSpace::at(&root);
+        let mut spec = open_source_wine_spec();
+        spec.sha256 = "0".repeat(64);
+        let err = setup_open_source_wine_with(&cellar, &spec, false, |_, _, out| {
+            fs::write(out, b"invalid archive")?;
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("SHA-256 mismatch"));
+        assert!(!cellar.runtimes_dir().join(CELLAR_WINE).exists());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn discovers_runtime_bundle_and_validates_local_d3dmetal() {
@@ -1007,7 +1015,15 @@ mod tests {
 
         let bundles = discover_runtime_bundles(&cellar);
         assert_eq!(bundles.len(), 1);
-        assert!(bundles[0].supports_msync);
+        assert!(!bundles[0].supports_msync);
+        assert!(!bundles[0].supports_dxmt_macdrv);
+        fs::write(
+            rt.join("runtime.toml"),
+            "supports_msync = true\nsupports_dxmt_macdrv = true\n",
+        )
+        .unwrap();
+        let verified = inspect_runtime_bundle(&rt).unwrap();
+        assert!(verified.supports_msync && verified.supports_dxmt_macdrv);
         assert!(bundles[0].dxmt_root.is_some());
         assert!(bundles[0].dxvk_root.is_some());
         assert!(bundles[0].moltenvk.is_some());
@@ -1073,6 +1089,36 @@ mod tests {
         fs::rename(&gptk2, tmp.join("det/d3dmetal/3.0")).unwrap();
         let detected = detect_local_d3dmetal(&CellarSpace::at(tmp.join("det")));
         assert!(detected.iter().any(|b| b.path.ends_with("d3dmetal/3.0")));
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn prefers_winecx_default_and_falls_back_when_absent() {
+        let tmp = std::env::temp_dir().join(format!("pc-default-sel-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let cellar = CellarSpace::at(&tmp);
+        let make = |id: &str| {
+            let root = cellar.runtimes_dir().join(id);
+            fs::create_dir_all(root.join("bin")).unwrap();
+            fs::write(root.join("bin/wine"), b"wine").unwrap();
+            fs::write(root.join("bin/wineserver"), b"WINEMSYNC").unwrap();
+            root
+        };
+        let _alpha1 = make("wine-staging-11.23");
+        // Without WineCX installed, fallback selects wine-staging-11.23.
+        let found_fallback = discover_runtime_bundles(&cellar);
+        assert_eq!(
+            found_fallback.first().map(|b| b.id.as_str()),
+            Some("wine-staging-11.23")
+        );
+        // Once WineCX is present, discovery orders cellar-wine-11.0-cx26 first.
+        let _alpha2 = make(CELLAR_WINE);
+        let found_default = discover_runtime_bundles(&cellar);
+        assert_eq!(
+            found_default.first().map(|b| b.id.as_str()),
+            Some(CELLAR_WINE)
+        );
+        assert!(found_default.iter().any(|b| b.id == "wine-staging-11.23"));
         fs::remove_dir_all(&tmp).unwrap();
     }
 

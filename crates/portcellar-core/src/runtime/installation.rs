@@ -1,6 +1,6 @@
 mod launcher;
 use super::{
-    bundle::{binary_contains_ascii, validate_local_d3dmetal},
+    bundle::{inspect_runtime_bundle, validate_local_d3dmetal, CELLAR_WINE},
     cellar::{
         backup_container_saves, detect_new_executables, isolate_user_profile_dirs,
         recommend_graphics_backend, snapshot_executables, CellarSpace, DetectedExecutable,
@@ -169,6 +169,31 @@ impl ManagedInstallation {
         for arg in &request.launch_arguments {
             profile = profile.with_launch_argument(arg);
         }
+        let bundle = request
+            .wine
+            .parent()
+            .and_then(Path::parent)
+            .and_then(inspect_runtime_bundle)
+            .filter(|rt| rt.id == CELLAR_WINE);
+        let backend = profile.graphics_backend();
+        let dxmt = request.dxmt_root.clone().or_else(|| {
+            bundle
+                .as_ref()
+                .filter(|rt| {
+                    rt.supports_dxmt_macdrv
+                        && matches!(backend, GraphicsBackend::Auto | GraphicsBackend::Dxmt)
+                })
+                .and_then(|rt| rt.dxmt_root.clone())
+        });
+        let dxvk = request.dxvk_root.as_deref().or_else(|| {
+            bundle
+                .as_ref()
+                .filter(|rt| {
+                    rt.supports_dxmt_macdrv
+                        && matches!(backend, GraphicsBackend::Auto | GraphicsBackend::Dxvk)
+                })
+                .and_then(|rt| rt.dxvk_root.as_deref())
+        });
         let base_request = InstallationRequest {
             id: request.id.clone(),
             module_id: "generic".into(),
@@ -176,13 +201,13 @@ impl ManagedInstallation {
             profile_id: "default".into(),
             source_root: request.source_root.clone(),
             wine: request.wine.clone(),
-            dxmt_root: request.dxmt_root.clone(),
+            dxmt_root: dxmt,
         };
         Self::create_from_profile_extended(
             root,
             &base_request,
             &profile,
-            request.dxvk_root.as_deref(),
+            dxvk,
             request.d3dmetal_root.as_deref(),
             None,
         )
@@ -984,8 +1009,7 @@ impl ManagedInstallation {
         environment
             .entry("DOTNET_EnableWriteXorExecute".into())
             .or_insert_with(|| "0".into());
-        // Enable MSync automatically when the bound wineserver supports WINEMSYNC.
-        let msync_supported = binary_contains_ascii(&wineserver_path, b"WINEMSYNC");
+        let msync_supported = inspect_runtime_bundle(wine_root).is_some_and(|rt| rt.supports_msync);
         if msync_supported
             && !matches!(
                 environment.get("WINEMSYNC").map(String::as_str),
@@ -1015,6 +1039,10 @@ impl ManagedInstallation {
         environment.insert("LANG".into(), "en_US.UTF-8".into());
         let active_backend = self.effective_backend();
         if game {
+            let builtin = self.bundled_layer(active_backend);
+            if let Some(layer) = builtin {
+                environment.insert("PORTCELLAR_WINE_GRAPHICS".into(), layer.into());
+            }
             let existing = self
                 .profile
                 .runtime_environment()
@@ -1025,7 +1053,11 @@ impl ManagedInstallation {
                 GraphicsBackend::Dxmt => {
                     environment.insert(
                         "WINEDLLOVERRIDES".into(),
-                        format!("d3d10core,d3d11,dxgi=n,b;winemetal=b;{existing}"),
+                        if builtin.is_some() {
+                            format!("d3d10core,d3d11,dxgi,winemetal=b;{existing}")
+                        } else {
+                            format!("d3d10core,d3d11,dxgi=n,b;winemetal=b;{existing}")
+                        },
                     );
                     environment.remove("WINEDLLPATH_PREPEND");
                     environment.remove("DXMT_CONFIG");
@@ -1036,7 +1068,11 @@ impl ManagedInstallation {
                 GraphicsBackend::Dxvk => {
                     environment.insert(
                         "WINEDLLOVERRIDES".into(),
-                        format!("d3d9,d3d10,d3d10_1,d3d10core,d3d11,dxgi=n,b;{existing}"),
+                        if builtin.is_some() {
+                            format!("d3d10core,d3d11,dxgi=b;{existing}")
+                        } else {
+                            format!("d3d9,d3d10,d3d10_1,d3d10core,d3d11,dxgi=n,b;{existing}")
+                        },
                     );
                 }
                 GraphicsBackend::D3dMetal => {
@@ -1120,6 +1156,19 @@ impl ManagedInstallation {
             if saves_dir.is_dir() {
                 drive_targets.push(("s:", saves_dir));
             }
+            // Expose only the runtime's share/wine tree (bundled Gecko/Mono) on R: so
+            // mshtml/mscoree resolve unpacked runtime payloads even with Z: removed.
+            if let Some(wine_share) = self
+                .binding
+                .wine
+                .parent()
+                .and_then(Path::parent)
+                .map(|root| root.join("share/wine"))
+            {
+                if wine_share.join("gecko").is_dir() || wine_share.join("mono").is_dir() {
+                    drive_targets.push(("r:", wine_share));
+                }
+            }
             for (drive, destination) in drive_targets {
                 let directory = confined(&self.root, "prefix/dosdevices")?;
                 fs::create_dir_all(&directory)?;
@@ -1167,7 +1216,21 @@ impl ManagedInstallation {
         Ok(())
     }
 
+    fn bundled_layer(&self, backend: GraphicsBackend) -> Option<&'static str> {
+        let root = self.binding.wine.parent()?.parent()?;
+        let (name, payload) = match backend {
+            GraphicsBackend::Dxmt => ("dxmt", self.binding.dxmt_root.as_ref()?),
+            GraphicsBackend::Dxvk => ("dxvk", self.binding.dxvk_root.as_ref()?),
+            _ => return None,
+        };
+        (root.file_name()? == CELLAR_WINE && *payload == root.join("lib").join(name))
+            .then_some(name)
+    }
+
     fn prepare_graphics_payloads(&self) -> Result<()> {
+        if self.bundled_layer(self.effective_backend()).is_some() {
+            return Ok(());
+        }
         match self.effective_backend() {
             GraphicsBackend::Dxmt => self.prepare_arch_dlls(
                 self.binding.dxmt_root.as_deref(),
@@ -1220,7 +1283,9 @@ impl ManagedInstallation {
                 &relative,
                 &source,
                 original_sha.as_deref(),
-                &digests[&key],
+                digests
+                    .get(&key)
+                    .ok_or_else(|| invalid(format!("Missing {label} digest for {key}")))?,
             )?;
             if !target.is_file() {
                 return Err(invalid(format!("{label} file activation failed")));
@@ -1437,7 +1502,15 @@ fn dxvk_fingerprints(
     if let Some(root) = root {
         for arch in ["x64", "x32"] {
             let dir = payload_arch_dir(root, arch)?;
-            for name in DXVK_LIBRARIES {
+            let builtin = root.parent().and_then(Path::parent).is_some_and(|p| {
+                p.file_name().is_some_and(|id| id == CELLAR_WINE) && root == p.join("lib/dxvk")
+            });
+            let libraries: &[&str] = if builtin {
+                &["d3d10core.dll", "d3d11.dll"]
+            } else {
+                &DXVK_LIBRARIES
+            };
+            for name in libraries {
                 let path = format!("{dir}/{name}");
                 hashes.insert(path.clone(), sha256(&confined(root, &path)?)?);
             }

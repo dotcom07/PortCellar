@@ -1,0 +1,32 @@
+--- a/dlls/ntdll/unix/file.c
++++ b/dlls/ntdll/unix/file.c
+@@ -2863,6 +2863,11 @@
+     struct dir_data *data;
+     unsigned int status;
+ 
++#if defined(__clang__) && defined(__x86_64__)
++    /* Win64 callers only guarantee the low byte of BOOLEAN arguments. */
++    __asm__( "" : "+r" (single_entry), "+r" (restart_scan) );
++#endif
++
+     TRACE("(%p %p %p %p %p %p 0x%08x 0x%08x 0x%08x %s 0x%08x\n",
+           handle, event, apc_routine, apc_context, io, buffer,
+           length, info_class, single_entry, debugstr_us(mask),
+--- a/dlls/ntdll/unix/sync.c
++++ b/dlls/ntdll/unix/sync.c
+@@ -2081,8 +2081,14 @@
+                                         ULONG *context, ULONG *ret_size )
+ {
+     unsigned int status, i, count, total_len, pos, used_size, used_count, strpool_head;
+-    ULONG index = restart ? 0 : *context;
++    ULONG index;
+     struct directory_entry *entries;
++
++#if defined(__clang__) && defined(__x86_64__)
++    /* Win64 callers only guarantee the low byte of BOOLEAN arguments. */
++    __asm__( "" : "+r" (single_entry), "+r" (restart) );
++#endif
++    index = restart ? 0 : *context;
+ 
+     if (!(entries = malloc( size ))) return STATUS_NO_MEMORY;
+ 

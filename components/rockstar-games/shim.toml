@@ -1,2 +1,8 @@
-# Cellar Shim: no rules yet. The vendor installer needs interaction, so the
-# CrossOver comparison that produced the other launchers' rules has not been run.
+# Cellar Shim: compatibility rules applied before every Rockstar Games Launcher start.
+# Observed in CrossOver 26.3 on 2026-12-12; see docs/debugging/crossover-launchers.md.
+
+[[rule]]
+id = "rockstar-social-club-gpu"
+exe = "Program Files/Rockstar Games/Social Club/SocialClubHelper.exe"
+append = ["--in-process-gpu", "--use-gl=angle", "--use-angle=swiftshader"]
+reason = 'an observed rule appends these flags to SocialClubHelper.exe and its CEF child processes.'

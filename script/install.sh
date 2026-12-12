@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | bash
 #
 # Environment:
-#   PORTCELLAR_VERSION      release tag (default: v0.1.0-alpha.1)
+#   PORTCELLAR_VERSION      release tag (default: v0.1.0-alpha.1; switch after v0.1.0-alpha.2 is published)
 #   PORTCELLAR_VARIANT      all-in-one (bundled runtime) or lite (default: all-in-one)
 #   PORTCELLAR_INSTALL_DIR  destination folder (default: /Applications, or
 #                           ~/Applications when /Applications is not writable)
@@ -74,7 +74,7 @@ if [ -e "$TARGET" ]; then
   # Keep the old copy until the new one is in place.
   mv "$TARGET" "$WORK/previous.app"
 fi
-if ! ditto "$NEW" "$TARGET"; then
+if ! ditto "$NEW" "$TARGET" || ! codesign --verify --deep --strict "$TARGET"; then
   rm -rf "$TARGET"
   [ -d "$WORK/previous.app" ] && mv "$WORK/previous.app" "$TARGET"
   fail "could not copy $APP to $DEST"
