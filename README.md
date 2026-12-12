@@ -59,9 +59,14 @@ curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/ins
 
 Developers can also [build from source](#build-from-source--open-cellar).
 Apple Silicon Macs require Rosetta 2 (`softwareupdate --install-rosetta`).
-Apple D3DMetal and proprietary CrossOver binaries are never redistributed; if you
-have your own local Apple Game Porting Toolkit directory, you can bind it with
-`portcellar runtime bind-d3dmetal --path <dir> --confirm`.
+Apple D3DMetal and proprietary CrossOver binaries are never redistributed.
+
+**Optional: Apple D3DMetal.** Some DirectX 11/12 games may run better with
+Apple's D3DMetal, which ships in Apple's Game Porting Toolkit. PortCellar works
+without it. You download the toolkit from Apple yourself, read its license, and
+link your copy in **Cellar → Settings → Runtime**. No GPTK version is
+rendering-verified on the Cellar runtime yet, so D3DMetal is a per-game opt-in
+and `Auto` does not select it. See the [D3DMetal guide](docs/runtime/d3dmetal.md).
 
 ## Start here
 

@@ -33,6 +33,24 @@ enum DiscoveryClient {
         _ = try await run(["runtime", "setup-graphics", "--component", "all", "--confirm"])
     }
 
+    static func detectD3dMetal() async throws -> [RuntimeStatus.LocalD3dMetal] {
+        let data = try await run(["runtime", "detect-d3dmetal", "--json"])
+        return try JSONDecoder().decode([RuntimeStatus.LocalD3dMetal].self, from: data)
+    }
+
+    /// Callers must have collected the user's acknowledgement of Apple's GPTK license.
+    static func linkD3dMetal(path: String) async throws {
+        _ = try await run(["runtime", "bind-d3dmetal", "--path", path, "--confirm", "--accept-apple-license"])
+    }
+
+    static func unlinkD3dMetal() async throws {
+        _ = try await run(["runtime", "unbind-d3dmetal", "--confirm"])
+    }
+
+    static func rollbackD3dMetal() async throws {
+        _ = try await run(["runtime", "rollback-d3dmetal", "--confirm"])
+    }
+
     static func compatStats() async throws -> CompatDbStats {
         let data = try await run(["compat", "stats", "--json"])
         return try JSONDecoder().decode(CompatDbStats.self, from: data)

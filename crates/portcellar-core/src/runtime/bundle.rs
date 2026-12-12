@@ -153,12 +153,89 @@ pub struct LocalD3dMetalBinding {
     pub framework_sha256: String,
     pub libd3dshared_sha256: String,
     pub dll_sha256: BTreeMap<String, String>,
+    /// `CFBundleShortVersionString` of the supplied `D3DMetal.framework`, when readable.
+    #[serde(default)]
+    pub version: Option<String>,
+}
+
+/// A D3DMetal major release PortCellar knows about. Apple ships it inside the
+/// Game Porting Toolkit (GPTK) download; the major version tracks the GPTK major.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+pub struct D3dMetalRelease {
+    pub major: u32,
+    pub gptk: &'static str,
+    /// Lowest macOS major release accepted for binding.
+    pub min_macos: u32,
+    /// True only after a recorded in-game rendering observation with this release on
+    /// the Cellar runtime. Unverified releases may be selected per game but are never
+    /// chosen by `Auto`.
+    pub rendering_verified: bool,
+    pub note: &'static str,
+}
+
+/// Every D3DMetal build talks to Wine through the CrossOver-derived `apple_gptk`
+/// hook (`CX_APPLEGPTK_LIBD3DSHARED_PATH`), so each release is an ABI pairing with the
+/// Cellar Wine build that must be re-verified rather than assumed.
+pub const D3DMETAL_RELEASES: &[D3dMetalRelease] = &[
+    D3dMetalRelease {
+        major: 1,
+        gptk: "1.x",
+        min_macos: 14,
+        rendering_verified: false,
+        note: "Legacy; not rendering-verified on the Cellar runtime.",
+    },
+    D3dMetalRelease {
+        major: 2,
+        gptk: "2.x",
+        min_macos: 14,
+        rendering_verified: false,
+        note: "Not rendering-verified on the Cellar runtime.",
+    },
+    D3dMetalRelease {
+        major: 3,
+        gptk: "3.x",
+        min_macos: 14,
+        rendering_verified: false,
+        note: "Not rendering-verified on the Cellar runtime.",
+    },
+    D3dMetalRelease {
+        major: 4,
+        gptk: "4.x (beta)",
+        min_macos: 27,
+        rendering_verified: false,
+        note:
+            "Apple lists macOS 27 as a prerequisite; not rendering-verified on the Cellar runtime.",
+    },
+];
+
+/// Look up the known release for a bound D3DMetal version string such as `3.0`.
+pub fn d3dmetal_release(version: Option<&str>) -> Option<&'static D3dMetalRelease> {
+    let major: u32 = version?.split('.').next()?.trim().parse().ok()?;
+    D3DMETAL_RELEASES.iter().find(|r| r.major == major)
+}
+
+/// Host macOS major version, or `None` off macOS.
+pub fn host_macos_major() -> Option<u32> {
+    let out = Command::new("/usr/bin/sw_vers")
+        .arg("-productVersion")
+        .output()
+        .ok()?;
+    String::from_utf8(out.stdout)
+        .ok()?
+        .trim()
+        .split('.')
+        .next()?
+        .parse()
+        .ok()
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct LocalLinksRecord {
     #[serde(default)]
     d3dmetal: Option<LocalD3dMetalBinding>,
+    /// The binding replaced by the last bind/unlink, kept for rollback.
+    #[serde(default)]
+    d3dmetal_previous: Option<LocalD3dMetalBinding>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -735,24 +812,112 @@ pub(crate) fn has_dxvk_payload(dir: &Path) -> bool {
 
 /// Validate and record a user-supplied local Apple D3DMetal/GPTK directory.
 /// PortCellar never downloads, bundles, or redistributes Apple's D3DMetal binaries.
+/// The previous binding is kept for [`rollback_local_d3dmetal`].
 pub fn bind_local_d3dmetal(cellar: &CellarSpace, path: &Path) -> Result<LocalD3dMetalBinding> {
     let binding = validate_local_d3dmetal(path)?;
-    fs::create_dir_all(cellar.runtimes_dir())?;
-    let links_path = cellar.runtimes_dir().join(LOCAL_LINKS_FILE);
-    let mut record: LocalLinksRecord = if links_path.is_file() {
-        read_record(&links_path)?
-    } else {
-        LocalLinksRecord::default()
-    };
+    if let (Some(release), Some(host)) = (
+        d3dmetal_release(binding.version.as_deref()),
+        host_macos_major(),
+    ) {
+        if host < release.min_macos {
+            return Err(invalid(format!(
+                "D3DMetal {} requires macOS {} or later; this Mac runs macOS {host}",
+                release.gptk, release.min_macos
+            )));
+        }
+    }
+    let mut record = read_links(cellar)?;
+    if record.d3dmetal.as_ref() != Some(&binding) {
+        record.d3dmetal_previous = record.d3dmetal.take();
+    }
     record.d3dmetal = Some(binding.clone());
-    write_record(&links_path, &record)?;
+    write_links(cellar, &record)?;
     Ok(binding)
 }
 
 pub fn read_local_d3dmetal(cellar: &CellarSpace) -> Option<LocalD3dMetalBinding> {
-    let links_path = cellar.runtimes_dir().join(LOCAL_LINKS_FILE);
-    let record: LocalLinksRecord = read_record(&links_path).ok()?;
-    record.d3dmetal
+    read_links(cellar).ok()?.d3dmetal
+}
+
+pub fn read_previous_d3dmetal(cellar: &CellarSpace) -> Option<LocalD3dMetalBinding> {
+    read_links(cellar).ok()?.d3dmetal_previous
+}
+
+/// Remove the current link (Apple's files are left untouched); it becomes the rollback target.
+pub fn unbind_local_d3dmetal(cellar: &CellarSpace) -> Result<Option<LocalD3dMetalBinding>> {
+    let mut record = read_links(cellar)?;
+    let Some(current) = record.d3dmetal.take() else {
+        return Ok(None);
+    };
+    record.d3dmetal_previous = Some(current.clone());
+    write_links(cellar, &record)?;
+    Ok(Some(current))
+}
+
+/// Swap back to the previous link after re-checking its files are byte-identical.
+pub fn rollback_local_d3dmetal(cellar: &CellarSpace) -> Result<LocalD3dMetalBinding> {
+    let mut record = read_links(cellar)?;
+    let previous = record
+        .d3dmetal_previous
+        .take()
+        .ok_or_else(|| invalid("no previous D3DMetal link to roll back to"))?;
+    if validate_local_d3dmetal(&previous.path)? != previous {
+        return Err(invalid(
+            "previous D3DMetal files changed or moved; link the directory again instead",
+        ));
+    }
+    record.d3dmetal_previous = record.d3dmetal.take();
+    record.d3dmetal = Some(previous.clone());
+    write_links(cellar, &record)?;
+    Ok(previous)
+}
+
+/// Read-only scan for user-downloaded GPTK D3DMetal directories: copies under
+/// `<cellar>/d3dmetal/*`, a mounted GPTK disk image (`/Volumes/*/redist/lib`) and
+/// Homebrew `game-porting-toolkit` prefixes. Only directories that validate are returned.
+pub fn detect_local_d3dmetal(cellar: &CellarSpace) -> Vec<LocalD3dMetalBinding> {
+    let children = |dir: PathBuf| -> Vec<PathBuf> {
+        fs::read_dir(dir)
+            .map(|it| it.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default()
+    };
+    let mut candidates = children(cellar.root().join("d3dmetal"));
+    candidates.extend(
+        children(PathBuf::from("/Volumes"))
+            .into_iter()
+            .map(|v| v.join("redist/lib")),
+    );
+    candidates.push(PathBuf::from("/opt/homebrew/opt/game-porting-toolkit/lib"));
+    candidates.push(PathBuf::from("/usr/local/opt/game-porting-toolkit/lib"));
+    let mut found: Vec<LocalD3dMetalBinding> = candidates
+        .iter()
+        .filter(|p| p.join("external").is_dir() || p.join("D3DMetal.framework").is_dir())
+        .filter_map(|p| validate_local_d3dmetal(p).ok())
+        .collect();
+    found.dedup_by(|a, b| a.path == b.path);
+    found
+}
+
+fn read_links(cellar: &CellarSpace) -> Result<LocalLinksRecord> {
+    let path = cellar.runtimes_dir().join(LOCAL_LINKS_FILE);
+    if path.is_file() {
+        read_record(&path)
+    } else {
+        Ok(LocalLinksRecord::default())
+    }
+}
+
+/// Replace the links record atomically (`write_record` refuses existing files).
+fn write_links(cellar: &CellarSpace, record: &LocalLinksRecord) -> Result<()> {
+    fs::create_dir_all(cellar.runtimes_dir())?;
+    let target = cellar.runtimes_dir().join(LOCAL_LINKS_FILE);
+    let tmp = cellar
+        .runtimes_dir()
+        .join(format!(".{LOCAL_LINKS_FILE}.{}", std::process::id()));
+    let _ = fs::remove_file(&tmp);
+    write_record(&tmp, record)?;
+    fs::rename(&tmp, &target)?;
+    Ok(())
 }
 
 /// Validate a local D3DMetal directory (GPTK `lib/` layout: `external/D3DMetal.framework`,
@@ -787,11 +952,22 @@ pub fn validate_local_d3dmetal(path: &Path) -> Result<LocalD3dMetalBinding> {
         }
         dll_sha256.insert(rel, sha256(&file)?);
     }
+    let plist = framework_bin.with_file_name("Resources/Info.plist");
+    let version = Command::new("/usr/bin/plutil")
+        .args(["-extract", "CFBundleShortVersionString", "raw", "-o", "-"])
+        .arg(&plist)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty());
     Ok(LocalD3dMetalBinding {
         path: root,
         framework_sha256: sha256(&framework_bin)?,
         libd3dshared_sha256: sha256(&libd3dshared)?,
         dll_sha256,
+        version,
     })
 }
 
@@ -850,7 +1026,53 @@ mod tests {
             fs::write(gptk.join("wine/x86_64-windows").join(dll), dll.as_bytes()).unwrap();
         }
         let bound = bind_local_d3dmetal(&cellar, &gptk).unwrap();
-        assert_eq!(read_local_d3dmetal(&cellar), Some(bound));
+        assert_eq!(read_local_d3dmetal(&cellar), Some(bound.clone()));
+
+        // Version change, rollback, unlink and rollback-after-unlink.
+        let gptk2 = tmp.join("local-gptk-2");
+        fs::create_dir_all(gptk2.join("external/D3DMetal.framework/Versions/A/Resources")).unwrap();
+        fs::create_dir_all(gptk2.join("wine/x86_64-windows")).unwrap();
+        fs::write(
+            gptk2.join("external/D3DMetal.framework/Versions/A/D3DMetal"),
+            b"fw2",
+        )
+        .unwrap();
+        fs::write(
+            gptk2.join("external/D3DMetal.framework/Versions/A/Resources/Info.plist"),
+            r#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>3.0</string></dict></plist>"#,
+        )
+        .unwrap();
+        fs::write(gptk2.join("external/libd3dshared.dylib"), b"shared2").unwrap();
+        for dll in D3DMETAL_DLLS {
+            fs::write(gptk2.join("wine/x86_64-windows").join(dll), b"v2").unwrap();
+        }
+        let second = bind_local_d3dmetal(&cellar, &gptk2).unwrap();
+        if cfg!(target_os = "macos") {
+            assert_eq!(second.version.as_deref(), Some("3.0"));
+            assert!(
+                !d3dmetal_release(second.version.as_deref())
+                    .unwrap()
+                    .rendering_verified
+            );
+        }
+        assert_eq!(read_previous_d3dmetal(&cellar), Some(bound.clone()));
+        assert_eq!(rollback_local_d3dmetal(&cellar).unwrap(), bound);
+        assert_eq!(read_previous_d3dmetal(&cellar), Some(second.clone()));
+        assert_eq!(unbind_local_d3dmetal(&cellar).unwrap(), Some(bound.clone()));
+        assert_eq!(read_local_d3dmetal(&cellar), None);
+        assert_eq!(rollback_local_d3dmetal(&cellar).unwrap(), bound);
+
+        // Rollback refuses a previous link whose files changed.
+        bind_local_d3dmetal(&cellar, &gptk2).unwrap();
+        fs::write(gptk.join("wine/x86_64-windows/d3d11.dll"), b"tampered").unwrap();
+        assert!(rollback_local_d3dmetal(&cellar).is_err());
+
+        let detected = detect_local_d3dmetal(&CellarSpace::at(tmp.join("no-cellar")));
+        assert!(detected.iter().all(|b| !b.path.starts_with(&tmp)));
+        fs::create_dir_all(tmp.join("det/d3dmetal")).unwrap();
+        fs::rename(&gptk2, tmp.join("det/d3dmetal/3.0")).unwrap();
+        let detected = detect_local_d3dmetal(&CellarSpace::at(tmp.join("det")));
+        assert!(detected.iter().any(|b| b.path.ends_with("d3dmetal/3.0")));
         fs::remove_dir_all(&tmp).unwrap();
     }
 

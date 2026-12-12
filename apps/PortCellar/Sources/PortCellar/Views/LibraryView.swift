@@ -15,6 +15,7 @@ struct LibraryView: View {
     @State private var busyId: String?
     @State private var actionError: String?
     @State private var showingAddGame = false
+    @AppStorage("hideD3dMetalHint") private var hideD3dMetalHint = false
     @FocusState private var searching: Bool
 
     private var entries: [Discovery.Entry] {
@@ -126,6 +127,17 @@ struct LibraryView: View {
                 .padding(10)
                 .background(.blue.opacity(0.08), in: .rect(cornerRadius: 10))
                 .padding(.horizontal, 20).padding(.top, 10)
+            } else if let runtimeStatus, runtimeStatus.localD3dmetal == nil, !hideD3dMetalHint {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles").foregroundStyle(.secondary)
+                    Text("Optional: some DirectX 11/12 games may run better with Apple D3DMetal from Game Porting Toolkit, downloaded separately.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    SettingsLink { Text("Set Up…") }.controlSize(.small)
+                    Button("Dismiss", systemImage: "xmark") { hideD3dMetalHint = true }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 24).padding(.top, 10)
             }
 
             HStack {

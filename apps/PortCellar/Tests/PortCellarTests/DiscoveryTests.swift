@@ -88,7 +88,10 @@ final class DiscoveryTests: XCTestCase {
             "dxvk_root": "/tmp/cellar/runtimes/dxvk",
             "app_bundled_runtime": "/Applications/PortCellar.app/Contents/SharedSupport/Runtime"
           },
-          "local_d3dmetal": {"path":"/opt/gptk/lib"}
+          "local_d3dmetal": {"path":"/opt/gptk/lib","version":"3.0"},
+          "previous_d3dmetal": {"path":"/opt/gptk2/lib"},
+          "d3dmetal_release": {"major":3,"gptk":"3.x","min_macos":14,"rendering_verified":false,"note":"n"},
+          "host_macos": 26
         }
         """
         let status = try JSONDecoder().decode(RuntimeStatus.self, from: Data(json.utf8))
@@ -101,6 +104,11 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertTrue(status.hasGraphicsLayers)
         XCTAssertTrue(status.isRuntimeReady)
         XCTAssertEqual(status.localD3dmetal?.path, "/opt/gptk/lib")
+        XCTAssertEqual(status.localD3dmetal?.version, "3.0")
+        XCTAssertEqual(status.previousD3dmetal?.path, "/opt/gptk2/lib")
+        XCTAssertNil(status.previousD3dmetal?.version)
+        XCTAssertEqual(status.d3dmetalRelease?.renderingVerified, false)
+        XCTAssertEqual(status.hostMacos, 26)
     }
 
     func testTruncatedExecutableFallsBackToInitial() async throws {

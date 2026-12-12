@@ -12,7 +12,9 @@
 //!    - `databases/winetricks-map.toml` (verb-to-native provisioner map)
 
 use super::{
-    bundle::{discover_graphics_layers, discover_runtime_bundles, read_local_d3dmetal},
+    bundle::{
+        d3dmetal_release, discover_graphics_layers, discover_runtime_bundles, read_local_d3dmetal,
+    },
     cellar::CellarSpace,
     managed_files::invalid,
 };
@@ -224,7 +226,10 @@ impl RuntimeGraphicsCapabilities {
         Self {
             has_dxmt: layers.dxmt_root.is_some() && has_dxmt_macdrv,
             has_dxvk: layers.dxvk_root.is_some(),
-            has_local_d3dmetal: read_local_d3dmetal(cellar).is_some(),
+            // Auto only picks D3DMetal releases that passed rendering verification.
+            has_local_d3dmetal: read_local_d3dmetal(cellar).is_some_and(|b| {
+                d3dmetal_release(b.version.as_deref()).is_some_and(|r| r.rendering_verified)
+            }),
             has_vkd3d: bundles.iter().any(|b| b.has_vkd3d),
         }
     }
@@ -294,7 +299,7 @@ impl ResolvedCompatFix {
                         ),
                         GraphicsBackend::D3dMetal if !caps.has_local_d3dmetal && caps.has_dxmt => (
                             GraphicsBackend::Dxmt,
-                            "PortCellar macOS override prefers D3DMetal, falling back to open-source DXMT because local Apple GPTK is not bound",
+                            "PortCellar macOS override prefers D3DMetal, falling back to open-source DXMT because no rendering-verified local Apple D3DMetal is linked",
                         ),
                         other => (
                             other,

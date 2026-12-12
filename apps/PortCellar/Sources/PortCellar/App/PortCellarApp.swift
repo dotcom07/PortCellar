@@ -11,8 +11,14 @@ struct PortCellarApp: App {
         .commands { CommandGroup(replacing: .newItem) {} }
 
         Settings {
-            LibraryView(developer: true)
-                .frame(width: 620, height: 480).padding(.vertical, 16)
+            TabView {
+                GraphicsBackendsView()
+                    .tabItem { Label("Runtime", systemImage: "cpu") }
+                LibraryView(developer: true)
+                    .padding(.vertical, 16)
+                    .tabItem { Label("Developer", systemImage: "hammer") }
+            }
+            .frame(width: 620, height: 520)
         }
     }
 }

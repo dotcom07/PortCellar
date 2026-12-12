@@ -149,7 +149,7 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             backend,
             dxmt_root: options.get("--dxmt-root").map(PathBuf::from),
             dxvk_root: options.get("--dxvk-root").map(PathBuf::from),
-            d3dmetal_root: options.get("--d3dmetal-root").map(PathBuf::from),
+            d3dmetal_root: d3dmetal_root(options.get("--d3dmetal-root"), backend),
             windows_version: options.get("--windows-version").cloned(),
             launch_arguments: launch_args,
         };
@@ -252,11 +252,12 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
         }
         "set-backend" => {
             let backend = parse_backend(required("--backend")?)?;
+            let d3dmetal = d3dmetal_root(options.get("--d3dmetal-root"), backend);
             let updated = installation.set_backend(
                 backend,
                 options.get("--dxmt-root").map(Path::new),
                 options.get("--dxvk-root").map(Path::new),
-                options.get("--d3dmetal-root").map(Path::new),
+                d3dmetal.as_deref(),
             )?;
             println!(
                 "backend updated to {:?} for {}",
@@ -416,4 +417,16 @@ impl Drop for LaunchSignals {
             unsafe { libc::sigaction(*signal, previous, std::ptr::null_mut()) };
         }
     }
+}
+
+/// An explicit `--d3dmetal-root` wins; a D3DMetal backend otherwise uses the linked directory.
+fn d3dmetal_root(explicit: Option<&String>, backend: GraphicsBackend) -> Option<PathBuf> {
+    explicit.map(PathBuf::from).or_else(|| {
+        (backend == GraphicsBackend::D3dMetal)
+            .then(|| {
+                portcellar_core::read_local_d3dmetal(&portcellar_core::CellarSpace::open_default())
+            })
+            .flatten()
+            .map(|b| b.path)
+    })
 }

@@ -157,7 +157,10 @@ fn run(args: Vec<OsString>) -> Result<()> {
                     "cellar_root": cellar.root(),
                     "bundles": bundles,
                     "graphics": graphics,
+                    "d3dmetal_release": d3dmetal.as_ref().and_then(|b| portcellar_core::d3dmetal_release(b.version.as_deref())),
                     "local_d3dmetal": d3dmetal,
+                    "previous_d3dmetal": portcellar_core::read_previous_d3dmetal(&cellar),
+                    "host_macos": portcellar_core::host_macos_major(),
                 });
                 println!(
                     "{}",
@@ -204,7 +207,18 @@ fn run(args: Vec<OsString>) -> Result<()> {
                         .unwrap_or_else(|| "missing".into()),
                 );
                 if let Some(dm) = d3dmetal {
-                    println!("local D3DMetal bound: {}", dm.path.display());
+                    let verified = portcellar_core::d3dmetal_release(dm.version.as_deref())
+                        .is_some_and(|r| r.rendering_verified);
+                    println!(
+                        "local D3DMetal linked: {} (version {}, {})",
+                        dm.path.display(),
+                        dm.version.as_deref().unwrap_or("unknown"),
+                        if verified {
+                            "rendering verified"
+                        } else {
+                            "not rendering-verified; Auto will not select it"
+                        }
+                    );
                 }
             }
             Ok(())
@@ -316,6 +330,7 @@ fn run(args: Vec<OsString>) -> Result<()> {
         [area, cmd, rest @ ..] if area == "runtime" && cmd == "bind-d3dmetal" => {
             let mut path: Option<PathBuf> = None;
             let mut confirm = false;
+            let mut accept_license = false;
             let mut i = 0;
             while i < rest.len() {
                 match rest[i].as_str() {
@@ -324,6 +339,7 @@ fn run(args: Vec<OsString>) -> Result<()> {
                         path = rest.get(i).map(PathBuf::from);
                     }
                     "--confirm" => confirm = true,
+                    "--accept-apple-license" => accept_license = true,
                     other => {
                         return Err(portcellar_core::PortCellarError::Message(format!(
                             "unknown runtime bind-d3dmetal option: {other}"
@@ -340,16 +356,76 @@ fn run(args: Vec<OsString>) -> Result<()> {
             if !confirm {
                 let validated = portcellar_core::validate_local_d3dmetal(&path)?;
                 println!(
-                    "read-only check passed for {}; pass --confirm to bind",
-                    validated.path.display()
+                    "read-only check passed for {} (D3DMetal version {}); pass --confirm --accept-apple-license to link",
+                    validated.path.display(),
+                    validated.version.as_deref().unwrap_or("unknown")
                 );
                 return Ok(());
+            }
+            if !accept_license {
+                return Err(portcellar_core::PortCellarError::Message(
+                    "linking Apple D3DMetal requires --accept-apple-license: read the License.pdf shipped with your Game Porting Toolkit download first (see docs/runtime/d3dmetal.md)".into(),
+                ));
             }
             let bound = portcellar_core::bind_local_d3dmetal(
                 &portcellar_core::CellarSpace::open_default(),
                 &path,
             )?;
-            println!("bound local D3DMetal: {}", bound.path.display());
+            println!(
+                "linked local D3DMetal: {} (version {})",
+                bound.path.display(),
+                bound.version.as_deref().unwrap_or("unknown")
+            );
+            Ok(())
+        }
+        [area, cmd, rest @ ..] if area == "runtime" && cmd == "detect-d3dmetal" => {
+            let found = portcellar_core::detect_local_d3dmetal(
+                &portcellar_core::CellarSpace::open_default(),
+            );
+            if rest.iter().any(|a| a == "--json") {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&found)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else if found.is_empty() {
+                println!("no Game Porting Toolkit D3DMetal directory found (see docs/runtime/d3dmetal.md)");
+            } else {
+                for b in found {
+                    println!(
+                        "{}\t{}",
+                        b.version.as_deref().unwrap_or("unknown"),
+                        b.path.display()
+                    );
+                }
+            }
+            Ok(())
+        }
+        [area, cmd, rest @ ..]
+            if area == "runtime" && (cmd == "unbind-d3dmetal" || cmd == "rollback-d3dmetal") =>
+        {
+            if !rest.iter().any(|a| a == "--confirm") {
+                return Err(portcellar_core::PortCellarError::Message(format!(
+                    "runtime {cmd} changes the D3DMetal link; pass --confirm"
+                )));
+            }
+            let cellar = portcellar_core::CellarSpace::open_default();
+            if cmd == "unbind-d3dmetal" {
+                match portcellar_core::unbind_local_d3dmetal(&cellar)? {
+                    Some(b) => println!(
+                        "unlinked local D3DMetal: {} (files left in place; games pinned to it keep their own copy of the path until you change their backend)",
+                        b.path.display()
+                    ),
+                    None => println!("no local D3DMetal was linked"),
+                }
+            } else {
+                let b = portcellar_core::rollback_local_d3dmetal(&cellar)?;
+                println!(
+                    "rolled back to local D3DMetal: {} (version {})",
+                    b.path.display(),
+                    b.version.as_deref().unwrap_or("unknown")
+                );
+            }
             Ok(())
         }
         [area, cmd, rest @ ..] if area == "runtime" && cmd == "patches" => {
@@ -811,7 +887,10 @@ fn print_help() {
     println!("  portcellar deps list [--json]");
     println!("  portcellar runtime list [--json]");
     println!("  portcellar runtime patches [--manifest PATH] [--tier core|opt-in|all] [--json]");
-    println!("  portcellar runtime bind-d3dmetal --path DIR [--confirm]");
+    println!("  portcellar runtime bind-d3dmetal --path DIR [--confirm --accept-apple-license]");
+    println!("  portcellar runtime detect-d3dmetal [--json]");
+    println!("  portcellar runtime unbind-d3dmetal --confirm");
+    println!("  portcellar runtime rollback-d3dmetal --confirm");
     println!("  portcellar gog inspect [--root DIR] [--json]");
     println!("  portcellar game discover [--root DIR | --modules DIR]");
     println!("  portcellar game profiles [--root PATH]");

@@ -77,6 +77,9 @@ struct RuntimeStatus: Decodable, Equatable {
     let bundles: [BundleInfo]
     let graphics: GraphicsLayers?
     let localD3dmetal: LocalD3dMetal?
+    var previousD3dmetal: LocalD3dMetal?
+    var d3dmetalRelease: D3dMetalRelease?
+    var hostMacos: Int?
 
     var hasRuntimeBundle: Bool {
         !bundles.isEmpty
@@ -96,6 +99,9 @@ struct RuntimeStatus: Decodable, Equatable {
         case bundles
         case graphics
         case localD3dmetal = "local_d3dmetal"
+        case previousD3dmetal = "previous_d3dmetal"
+        case d3dmetalRelease = "d3dmetal_release"
+        case hostMacos = "host_macos"
     }
 
     struct GraphicsLayers: Decodable, Equatable {
@@ -127,8 +133,22 @@ struct RuntimeStatus: Decodable, Equatable {
         }
     }
 
-    struct LocalD3dMetal: Decodable, Equatable {
+    struct LocalD3dMetal: Decodable, Equatable, Hashable {
         let path: String
+        var version: String?
+    }
+
+    struct D3dMetalRelease: Decodable, Equatable {
+        let gptk: String
+        let minMacos: Int
+        let renderingVerified: Bool
+        let note: String
+
+        enum CodingKeys: String, CodingKey {
+            case gptk, note
+            case minMacos = "min_macos"
+            case renderingVerified = "rendering_verified"
+        }
     }
 }
 

@@ -32,9 +32,15 @@ This build has no distribution signing, notarization or bundled runtime.
 - **Scan Folder** (⌘O) inspects a directory you choose. Search (⌘F) filters
   the current view. Refresh (⌘R) repeats the scan. Closing the app discards
   the folder selection. There is no background watcher or automatic import.
-- **Settings** (⌘,) opens **Developer Tools** showing the Cellar root, detected
-  runtime bundles, optional local D3DMetal binding status, individual
-  installation records, paths, catalog profiles, and raw folder results.
+- **Settings** (⌘,) has two tabs. **Runtime** lists the graphics backends:
+  the open-source DXMT, DXVK and WineD3D layers, and optional Apple D3DMetal
+  with links to Apple's Game Porting Toolkit pages, the license notice and
+  acknowledgement, **Detect**, **Choose Folder…**, **Unlink** and **Roll Back**.
+  See the [D3DMetal guide](../../docs/runtime/d3dmetal.md). **Developer** shows
+  the Cellar root, detected runtime bundles, individual installation records,
+  paths, catalog profiles, and raw folder results.
+- Once the runtime is installed, the library shows a dismissible one-line hint
+  pointing to the optional D3DMetal setup.
 - The app reads embedded Windows icons from local executables on demand.
   It displays an initial when artwork is unavailable. Game icons stay local.
 
