@@ -5,7 +5,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://dotcom07.github.io/PortCellar/#games"><strong>Game reports</strong></a>
+  <a href="https://dotcom07.github.io/PortCellar/#games"><strong>Games</strong></a>
   &nbsp; · &nbsp;
   <a href="modules/README.md">Game catalog</a>
   &nbsp; · &nbsp;
@@ -26,7 +26,7 @@ with Wine. Our goal is a free CrossOver alternative for Mac gamers.
 
 | I want to… | Where to start |
 | --- | --- |
-| Check if my game works | Read the [game reports](https://dotcom07.github.io/PortCellar/#games) to see how far players got with your edition. |
+| Explore games | Browse [games](https://dotcom07.github.io/PortCellar/#games) and [Mac gaming guides](https://dotcom07.github.io/PortCellar/#guides). |
 | Find settings and fixes | Look up your Windows edition in the [game catalog](modules/README.md). |
 | Browse games on my Mac | Build [Cellar](apps/PortCellar/README.md) to scan a folder or view managed installations. |
 | Run a standalone game | Follow the [setup guide](docs/runtime/managed-installations.md) to prepare, launch, stop or recover a new installation. |

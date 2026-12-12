@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to play Windows games on Mac for free | PortCellar</title>
+  <meta name="description" content="Check for a Mac edition first, then see what it takes to try a Windows game you own with Wine on macOS. Includes a read-only PortCellar catalog check.">
+  <link rel="canonical" href="https://dotcom07.github.io/PortCellar/windows-games-on-mac.html">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="./"><img src="mark.svg" width="32" height="38" alt="">PortCellar</a>
+    </nav>
+  </header>
+  <main>
+    <article class="wrap report">
+      <a href="./#guides">← Mac gaming guides</a>
+      <h1>How to play Windows games on Mac for free</h1>
+      <p>You may already own a Mac edition. Check the game’s store page and your library for macOS support
+        before installing anything. If you only have a Windows version, Wine is a free way to try running it on your Mac.
+        You’ll still need legal access to the game.</p>
+      <h2>1. Match the edition</h2>
+      <p>Write down the store, version number and region. A Windows Steam release might need a separate
+        sign-in while a standalone copy opens directly. Even two releases of the same game can need different fixes.
+        Check the <a href="./#games">game list</a> for your edition.</p>
+      <h2>2. Check the setup before downloading tools</h2>
+      <p>PortCellar is experimental. To try it, you need a Mac, Rust 1.89 or later, your game files and a compatible
+        Wine build. Some games also need a particular graphics library.</p>
+      <h2>3. Find your game’s instructions</h2>
+      <p>Open the <a href="https://github.com/dotcom07/PortCellar/blob/main/modules/README.md">game catalog</a>
+        and select your title. If you’ve already downloaded the PortCellar source, you can also list the available setups
+        from Terminal in the repository folder.</p>
+      <p><code>cargo run --locked -- game modules --root modules</code></p>
+      <p>This builds the command-line tool and checks the catalog without installing or launching a game.
+        Match the listed edition and profile to your files. If there’s no match, compatibility is unknown.</p>
+      <h2>4. Try a separate copy</h2>
+      <p>Back up your saves. Keep the original installation untouched and use game files from a trusted source.
+        Wine doesn’t isolate Windows programs from your Mac.</p>
+      <p>For a matching standalone profile, follow the
+        <a href="https://github.com/dotcom07/PortCellar/blob/main/docs/runtime/managed-installations.md">installation guide</a>
+        and review the plan before launch. For a Steam game, check the
+        <a href="https://github.com/dotcom07/PortCellar/blob/main/components/steam/README.md">Windows Steam guide</a> first.
+        If you already have a Whisky bottle, <a href="whisky-alternative.html">preserve that setup</a> before experimenting.</p>
+      <p>Try one short scene. Check input, sound and graphics, then save in a new slot, quit and reload
+        before investing hours in a playthrough.</p>
+    </article>
+  </main>
+</body>
+</html>

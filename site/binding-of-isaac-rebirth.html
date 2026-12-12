@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>The Binding of Isaac: Rebirth on Mac | PortCellar</title>
-  <meta name="description" content="Earlier Windows Steam tests on Apple Silicon reached gameplay and updated a local save. A later test stopped at Steam login.">
+  <meta name="description" content="Set up the Windows Steam edition of The Binding of Isaac: Rebirth on Mac with Wine. Find sign-in and save file guidance.">
   <link rel="canonical" href="https://dotcom07.github.io/PortCellar/binding-of-isaac-rebirth.html">
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
@@ -17,19 +17,19 @@
   </header>
   <main>
     <article class="wrap report">
-      <a href="./#games">← All game reports</a>
+      <a href="./#games">← All games</a>
       <h1>The Binding of Isaac: Rebirth on Mac</h1>
-      <p class="result">Gameplay and save reported</p>
-      <p>In an earlier test on Apple Silicon, the maintainer played the Windows Steam edition,
-        restarted several times after game over and saw a local save update.
-        A separate test also loaded and saved data with Steam Cloud.</p>
-      <h2>Why might it stop before launch?</h2>
-      <p>This setup needs an active sign-in to Windows Steam inside Wine. Signing in to Steam on macOS alone won’t work.
-        On July 11, 2026, a follow-up test stopped before the game opened because Windows Steam had no active session.</p>
-      <h2>Will my saves carry over?</h2>
-      <p>Back up your saves first. The earlier tests don’t tell us how the current Steam client handles
-        conflicting saves, or how today’s game builds, DLC and mods behave. The exact versions used in those tests are unknown.</p>
-      <p><a href="https://github.com/dotcom07/PortCellar/blob/main/modules/binding-of-isaac-rebirth/README.md">Read the test notes on GitHub ↗</a></p>
+      <p>This guide covers the Windows edition through Steam. Use your own copy of the game
+        and a separate Wine environment for Windows Steam.</p>
+      <h2>Sign in to Windows Steam</h2>
+      <p>Open Steam inside Wine and make sure you’re signed in there. The Steam app on your Mac
+        keeps its own session. See the <a href="https://github.com/dotcom07/PortCellar/blob/main/components/steam/README.md">Steam setup guide</a>
+        if the Windows client asks you to sign in again.</p>
+      <h2>Keep a local backup</h2>
+      <p>The PortCellar setup turns Steam Cloud off by default. Back up your saves before switching
+        between installations. Follow the
+        <a href="https://github.com/dotcom07/PortCellar/blob/main/modules/binding-of-isaac-rebirth/README.md#for-players">Isaac setup guide</a>
+        to preview the launch in Terminal.</p>
     </article>
   </main>
 </body>
