@@ -22,6 +22,7 @@ Usage:
   ./script/build_runtime.sh --verify-manifest
   ./script/build_runtime.sh --check-patches --wine-source <DIR> [--tier core|opt-in|all]
   ./script/build_runtime.sh --apply-patches --wine-source <DIR> [--tier core|opt-in|all]
+  ./script/build_runtime.sh --build-wine --wine-source <DIR> [--id <RUNTIME_ID>] [--tier core|all]
   ./script/build_runtime.sh --stage-from <DIR> [--id <RUNTIME_ID>]
 
 Options:
@@ -29,6 +30,9 @@ Options:
   --verify-manifest      Read-only SHA-256 verification of all patches in manifest.toml.
   --check-patches        Verify patch hashes and run `git apply --check` against --wine-source.
   --apply-patches        Verify patch hashes and apply matching patches to --wine-source.
+  --build-wine           Apply core patches and compile a self-contained LGPL cellar-wine
+                         bundle (x86_64+i386 WoW64, Vulkan/MoltenVK, vkd3d, GStreamer, SDL2)
+                         into <CELLAR_ROOT>/runtimes/<RUNTIME_ID>.
   --wine-source <DIR>    Disposable local Wine source checkout for patch checks/application.
   --tier <TIER>          Patch tier filter: core, opt-in, or all (default: all).
   --stage-from <DIR>     Validate and stage an open-source Wine/DXMT/DXVK tree into
@@ -53,6 +57,11 @@ while [[ $# -gt 0 ]]; do
       ;;
     --apply-patches)
       MODE="apply-patches"
+      shift
+      ;;
+    --build-wine)
+      MODE="build-wine"
+      PATCH_TIER="core"
       shift
       ;;
     --wine-source)
@@ -155,6 +164,43 @@ PY
 if [[ "$MODE" == "verify-manifest" || "$MODE" == "check-patches" || "$MODE" == "apply-patches" ]]; then
   run_patch_ops "$MODE"
   exit 0
+fi
+
+if [[ "$MODE" == "build-wine" ]]; then
+  if [[ -z "$WINE_SOURCE" || ! -d "$WINE_SOURCE" ]]; then
+    echo "error: --build-wine requires --wine-source <DIR>" >&2
+    exit 2
+  fi
+  run_patch_ops "apply-patches"
+  BUILD_DIR="$CELLAR_ROOT/runtimes/.build-$RUNTIME_ID-$$"
+  PREFIX_DIR="$BUILD_DIR/install"
+  mkdir -p "$BUILD_DIR/obj" "$PREFIX_DIR"
+  trap 'rm -rf "$BUILD_DIR"' EXIT
+  (
+    cd "$BUILD_DIR/obj"
+    arch -x86_64 "$WINE_SOURCE/configure" \
+      --prefix="$PREFIX_DIR" \
+      --enable-archs=i386,x86_64 \
+      --disable-tests \
+      --without-x \
+      --without-dbus \
+      --without-sane \
+      --without-v4l2 \
+      --without-alsa \
+      --without-oss \
+      --without-pulse
+    make -j"$(sysctl -n hw.ncpu)"
+    make install
+  )
+  # Embed staged open-source DXMT and DXVK graphics layers when available.
+  for layer in dxmt dxvk; do
+    if [[ -d "$CELLAR_ROOT/runtimes/$layer" ]]; then
+      mkdir -p "$PREFIX_DIR/lib"
+      cp -R "$CELLAR_ROOT/runtimes/$layer" "$PREFIX_DIR/lib/$layer"
+    fi
+  done
+  STAGE_SRC="$PREFIX_DIR"
+  MODE="stage"
 fi
 
 if [[ "$MODE" == "plan" ]]; then

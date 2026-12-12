@@ -174,6 +174,16 @@ fn runtime_setup_graphics_dry_run_and_app_bundled_discovery() {
     let tmp = TempDir::new("rt-gfx");
 
     // Dry-run outputs valid JSON plan without creating cellar/runtimes.
+    let full_plan = Command::new(cli_bin())
+        .args(["runtime", "setup", "--dry-run", "--json"])
+        .env("PORTCELLAR_CELLAR_ROOT", &tmp.0)
+        .output()
+        .unwrap();
+    assert!(full_plan.status.success());
+    let full_items: serde_json::Value = serde_json::from_slice(&full_plan.stdout).unwrap();
+    assert_eq!(full_items.as_array().unwrap().len(), 3);
+    assert!(!tmp.0.join("runtimes").exists());
+
     let plan = Command::new(cli_bin())
         .args(["runtime", "setup-graphics", "--dry-run", "--json"])
         .env("PORTCELLAR_CELLAR_ROOT", &tmp.0)

@@ -1,0 +1,74 @@
+name: Release Early Preview
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0-alpha.1)'
+        required: true
+        default: 'v0.1.0-alpha.1'
+
+permissions:
+  contents: write
+
+jobs:
+  package-macos:
+    name: Build macOS Early Preview App
+    runs-on: macos-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run foundation tests
+        run: |
+          cargo test --locked --all-targets
+          swift test --package-path apps/PortCellar
+          ./script/build_runtime.sh --verify-manifest
+
+      - name: Resolve tag
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build lightweight PortCellar.app (downloads runtime in-app)
+        run: |
+          ./script/build_and_run.sh --release --no-runtime --bundle-only
+          mkdir -p release-artifacts
+          ditto -c -k --sequesterRsrc --keepParent dist/PortCellar.app \
+            "release-artifacts/PortCellar-${{ steps.meta.outputs.tag }}-macos-lite.zip"
+
+      - name: Stage verified open-source Wine + MoltenVK + GStreamer + SDL2 + Mono + Gecko + DXVK + DXMT
+        run: |
+          cargo run --locked --release -- runtime setup --confirm
+          cargo run --locked --release -- runtime list
+
+      - name: Build all-in-one PortCellar.app
+        run: |
+          ./script/build_and_run.sh --release --bundle-only
+          ditto -c -k --sequesterRsrc --keepParent dist/PortCellar.app \
+            "release-artifacts/PortCellar-${{ steps.meta.outputs.tag }}-macos-all-in-one.zip"
+          (cd release-artifacts && shasum -a 256 *.zip > SHA256SUMS.txt)
+          cat release-artifacts/SHA256SUMS.txt
+
+      - name: Publish GitHub Pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          gh release create "$TAG" release-artifacts/* \
+            --prerelease \
+            --title "PortCellar $TAG (Early Preview)" \
+            --notes "Early preview build of PortCellar (Cellar macOS app + Rust CLI).
+
+          - **All-in-one zip**: Bundles verified open-source Wine Staging 11.23 (MoltenVK, GStreamer, SDL2, Wine Mono, Wine Gecko) plus DXVK-macOS (zlib) and DXMT (MIT) inside \`PortCellar.app/Contents/SharedSupport/Runtime/\`. No separate Wine install required.
+          - **Lite zip**: Small app bundle that lets you install the open-source runtime in one click inside Cellar.
+          - **Important**: Unsigned early preview for macOS 14+ (Apple Silicon requires Rosetta 2). Back up saves before testing. Apple D3DMetal is never redistributed."

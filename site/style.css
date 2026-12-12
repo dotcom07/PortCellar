@@ -91,6 +91,40 @@ nav a:hover, footer a:hover, summary:hover { color: var(--gold); }
 .button span { font-size: .9em; }
 .button:hover { background: #ffd49d; color: var(--cellar); }
 .button:active { transform: translateY(3px); box-shadow: 0 1px #af5539; }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 30px; }
+.hero-actions .button { margin-top: 0; }
+.button.secondary {
+  background: transparent;
+  color: var(--paper);
+  border: 1px solid #614254;
+  box-shadow: none;
+}
+.button.secondary:hover { background: #261829; color: var(--gold); }
+.badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 9px;
+  border: 1px solid #614254;
+  border-radius: 999px;
+  color: var(--gold);
+  font-size: .78rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.download-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+  margin-top: 24px;
+}
+.download-card {
+  padding: 20px 22px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: #1d1423;
+}
+.download-card p { font-size: .96rem; margin-top: 8px; }
+.download-card .button { margin-top: 16px; padding: 10px 18px; font-size: .95rem; }
 section { padding-block: 52px; }
 section + section, footer { border-top: 1px solid var(--rule); }
 ul { list-style: none; padding: 0; margin: 28px 0 0; }

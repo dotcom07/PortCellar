@@ -374,6 +374,10 @@ pub(crate) fn provision_launcher_graphics(
     let has_winemetal = wine_root.is_some_and(|root| {
         root.join("lib/dxmt/x86_64-unix/winemetal.so").is_file()
             || root.join("lib/wine/x86_64-unix/winemetal.so").is_file()
+            || super::super::bundle::binary_contains_ascii(
+                &root.join("lib/wine/x86_64-unix/winemac.so"),
+                b"macdrv_functions",
+            )
     });
 
     let cellar = CellarSpace::at(state);

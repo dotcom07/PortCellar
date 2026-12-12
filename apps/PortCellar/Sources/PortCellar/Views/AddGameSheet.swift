@@ -96,7 +96,7 @@ struct AddGameSheet: View {
     private func create() {
         guard let source = sourceURL else { return }
         guard let wine = resolvedWine else {
-            error = "No Wine runtime found. Install Wine Stable or stage a Cellar Runtime first."
+            error = "No Wine runtime found. Click Install Runtime in Cellar or install Wine Stable first."
             return
         }
         let cellarRoot = runtimeStatus?.cellarRoot ?? (FileManager.default.currentDirectoryPath + "/.portcellar")

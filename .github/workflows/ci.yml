@@ -46,6 +46,7 @@ jobs:
           cargo run --locked --quiet -- launcher status --json > /dev/null
           cargo run --locked --quiet -- deps list --json > /dev/null
           cargo run --locked --quiet -- runtime list --json > /dev/null
+          cargo run --locked --quiet -- runtime setup --dry-run --json > /dev/null
           cargo run --locked --quiet -- runtime patches --json > /dev/null
           ./script/build_runtime.sh --verify-manifest
           ./script/build_runtime.sh --plan

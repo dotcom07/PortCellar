@@ -63,6 +63,20 @@ struct InstalledComponentReceipt {
     sha256: String,
 }
 
+/// Official open-source self-contained Wine runtime spec (LGPL Wine Staging +
+/// Apache-2.0 MoltenVK + GStreamer + SDL2 + Wine Mono + Wine Gecko; zero Apple D3DMetal).
+pub fn open_source_wine_spec() -> GraphicsComponentSpec {
+    GraphicsComponentSpec {
+        id: "wine-staging-11.23".into(),
+        name: "Wine Staging 11.23 (MoltenVK + GStreamer + SDL2 + Mono + Gecko)".into(),
+        version: "11.23".into(),
+        license: "LGPL-2.1-or-later".into(),
+        url: "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.23/wine-staging-11.23-macos-x64.tar.xz".into(),
+        sha256: "a0ed1eb91bdb90e255c62c4ad60521ac4b7b88bbb8759775c61d8921ef5eed63".into(),
+        max_bytes: 350 * 1024 * 1024,
+    }
+}
+
 /// Official open-source graphics layer catalog (MIT DXMT + zlib DXVK-macOS builtin).
 pub fn graphics_component_catalog() -> Vec<GraphicsComponentSpec> {
     vec![
@@ -117,11 +131,19 @@ pub struct RuntimeBundle {
     pub wine: PathBuf,
     pub wineserver: PathBuf,
     pub supports_msync: bool,
+    #[serde(default)]
+    pub supports_dxmt_macdrv: bool,
     pub dxmt_root: Option<PathBuf>,
     pub dxvk_root: Option<PathBuf>,
     pub moltenvk: Option<PathBuf>,
     pub has_vkd3d: bool,
     pub gstreamer_plugins: Option<PathBuf>,
+    #[serde(default)]
+    pub has_sdl2: bool,
+    #[serde(default)]
+    pub has_mono: bool,
+    #[serde(default)]
+    pub has_gecko: bool,
     pub source_note: Option<String>,
 }
 
@@ -252,6 +274,171 @@ fn discover_layer(
     let standalone = cellar_runtimes.join(name);
     if standalone.is_dir() && valid(&standalone) {
         return standalone.canonicalize().ok();
+    }
+    None
+}
+
+/// Download (over HTTPS), SHA-256-verify, and install the self-contained open-source
+/// macOS Wine runtime (Wine + MoltenVK + GStreamer + SDL2 + Mono + Gecko) under
+/// `<CELLAR_ROOT>/runtimes/<id>/`. Read-only when `dry_run` is true.
+pub fn setup_open_source_wine(
+    cellar: &CellarSpace,
+    dry_run: bool,
+) -> Result<GraphicsInstallResult> {
+    let spec = open_source_wine_spec();
+    setup_open_source_wine_with(cellar, &spec, dry_run, download_https_archive)
+}
+
+/// Download, SHA-256-verify, and install both the open-source Wine runtime bundle
+/// and the open-source graphics layers (`dxvk` + `dxmt`) in one turnkey operation.
+pub fn setup_complete_runtime(
+    cellar: &CellarSpace,
+    dry_run: bool,
+) -> Result<Vec<GraphicsInstallResult>> {
+    let mut results = vec![setup_open_source_wine(cellar, dry_run)?];
+    results.extend(setup_open_source_graphics(cellar, "all", dry_run)?);
+    Ok(results)
+}
+
+fn setup_open_source_wine_with(
+    cellar: &CellarSpace,
+    spec: &GraphicsComponentSpec,
+    dry_run: bool,
+    fetch: impl Fn(&str, u64, &Path) -> Result<()>,
+) -> Result<GraphicsInstallResult> {
+    let dest = cellar.runtimes_dir().join(&spec.id);
+    let receipt_path = dest.join("component.toml");
+    let already_installed = read_record::<InstalledComponentReceipt>(&receipt_path)
+        .ok()
+        .is_some_and(|r| r.sha256 == spec.sha256 && inspect_runtime_bundle(&dest).is_some());
+
+    if already_installed {
+        return Ok(GraphicsInstallResult {
+            id: spec.id.clone(),
+            version: spec.version.clone(),
+            license: spec.license.clone(),
+            destination: dest,
+            sha256: spec.sha256.clone(),
+            status: "already-installed".into(),
+        });
+    }
+
+    if dry_run {
+        return Ok(GraphicsInstallResult {
+            id: spec.id.clone(),
+            version: spec.version.clone(),
+            license: spec.license.clone(),
+            destination: dest,
+            sha256: spec.sha256.clone(),
+            status: "planned".into(),
+        });
+    }
+
+    let runtimes_dir = cellar.runtimes_dir();
+    fs::create_dir_all(&runtimes_dir)?;
+    let stage_dir = runtimes_dir.join(format!(".{}-stage-{}", spec.id, std::process::id()));
+    if stage_dir.exists() {
+        fs::remove_dir_all(&stage_dir)?;
+    }
+    fs::create_dir_all(&stage_dir)?;
+
+    let archive = stage_dir.join(format!("{}.tar.xz", spec.id));
+    let install_result = (|| -> Result<PathBuf> {
+        fetch(&spec.url, spec.max_bytes, &archive)?;
+        let actual = sha256(&archive)?;
+        if actual != spec.sha256 {
+            return Err(invalid(format!(
+                "{} archive SHA-256 mismatch: expected {}, got {}",
+                spec.id, spec.sha256, actual
+            )));
+        }
+        let extract_dir = stage_dir.join("extracted");
+        fs::create_dir_all(&extract_dir)?;
+        let status = Command::new("/usr/bin/tar")
+            .args(["-xJf"])
+            .arg(&archive)
+            .arg("-C")
+            .arg(&extract_dir)
+            .status()?;
+        if !status.success() {
+            return Err(invalid(format!(
+                "failed to extract {} archive (tar exited {})",
+                spec.id, status
+            )));
+        }
+        let wine_root = locate_extracted_wine_root(&extract_dir).ok_or_else(|| {
+            invalid(format!(
+                "extracted {} archive did not contain bin/wine and bin/wineserver",
+                spec.id
+            ))
+        })?;
+        // Refuse any proprietary Apple D3DMetal or CrossOver compatdb payload.
+        if wine_root.join("lib64/apple_gptk").exists()
+            || wine_root
+                .join("lib/wine/x86_64-unix/cxcompatdb.so")
+                .exists()
+        {
+            return Err(invalid(
+                "refusing to install archive containing proprietary D3DMetal or cxcompatdb",
+            ));
+        }
+        let supports_msync = binary_contains_ascii(&wine_root.join("bin/wineserver"), b"WINEMSYNC");
+        let runtime_toml = format!(
+            "id = \"{}\"\nsupports_msync = {}\nsource_note = \"Verified open-source {} ({}) installed by PortCellar\"\n",
+            spec.id, supports_msync, spec.name, spec.license
+        );
+        fs::write(wine_root.join("runtime.toml"), runtime_toml)?;
+        write_record(
+            &wine_root.join("component.toml"),
+            &InstalledComponentReceipt {
+                id: spec.id.clone(),
+                version: spec.version.clone(),
+                license: spec.license.clone(),
+                url: spec.url.clone(),
+                sha256: spec.sha256.clone(),
+            },
+        )?;
+        if dest.exists() {
+            fs::remove_dir_all(&dest)?;
+        }
+        fs::rename(&wine_root, &dest)?;
+        Ok(dest.clone())
+    })();
+
+    let _ = fs::remove_dir_all(&stage_dir);
+    let destination = install_result?;
+    Ok(GraphicsInstallResult {
+        id: spec.id.clone(),
+        version: spec.version.clone(),
+        license: spec.license.clone(),
+        destination,
+        sha256: spec.sha256.clone(),
+        status: "installed".into(),
+    })
+}
+
+fn locate_extracted_wine_root(dir: &Path) -> Option<PathBuf> {
+    let has_bins = |p: &Path| {
+        (p.join("bin/wine").is_file() || p.join("bin/wine64").is_file())
+            && p.join("bin/wineserver").is_file()
+    };
+    if has_bins(dir) {
+        return Some(dir.to_path_buf());
+    }
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if !p.is_dir() {
+                continue;
+            }
+            if has_bins(&p) {
+                return Some(p);
+            }
+            let app_wine = p.join("Contents/Resources/wine");
+            if has_bins(&app_wine) {
+                return Some(app_wine);
+            }
+        }
     }
     None
 }
@@ -476,13 +663,38 @@ pub fn inspect_runtime_bundle(root: &Path) -> Option<RuntimeBundle> {
         .iter()
         .map(|rel| root.join(rel))
         .find(|p| p.is_file());
-    let has_vkd3d = root
-        .join("lib/wine/x86_64-windows/libvkd3d-1.dll")
-        .is_file();
-    let gstreamer_plugins = ["lib64/gstreamer-1.0", "lib/gstreamer-1.0"]
-        .iter()
-        .map(|rel| root.join(rel))
-        .find(|p| p.is_dir());
+    let has_vkd3d = [
+        "lib/wine/x86_64-windows/libvkd3d-1.dll",
+        "lib/libvkd3d.dylib",
+        "lib64/libvkd3d.dylib",
+    ]
+    .iter()
+    .map(|rel| root.join(rel))
+    .any(|p| p.is_file());
+    let gstreamer_plugins = [
+        "lib64/gstreamer-1.0",
+        "lib/gstreamer-1.0",
+        "lib/GStreamer.framework",
+    ]
+    .iter()
+    .map(|rel| root.join(rel))
+    .find(|p| p.is_dir());
+    let has_sdl2 = [
+        "lib/libSDL2-2.0.0.dylib",
+        "lib64/libSDL2-2.0.0.dylib",
+        "lib/libSDL2.dylib",
+    ]
+    .iter()
+    .map(|rel| root.join(rel))
+    .any(|p| p.is_file());
+    let has_mono = root.join("share/wine/mono").is_dir();
+    let has_gecko = root.join("share/wine/gecko").is_dir();
+    let supports_dxmt_macdrv = root.join("lib/dxmt/x86_64-unix/winemetal.so").is_file()
+        || root.join("lib/wine/x86_64-unix/winemetal.so").is_file()
+        || binary_contains_ascii(
+            &root.join("lib/wine/x86_64-unix/winemac.so"),
+            b"macdrv_functions",
+        );
     let id = root
         .file_name()
         .and_then(|n| n.to_str())
@@ -494,11 +706,15 @@ pub fn inspect_runtime_bundle(root: &Path) -> Option<RuntimeBundle> {
         wine,
         wineserver,
         supports_msync,
+        supports_dxmt_macdrv,
         dxmt_root,
         dxvk_root,
         moltenvk,
         has_vkd3d,
         gstreamer_plugins,
+        has_sdl2,
+        has_mono,
+        has_gecko,
         source_note: manifest.source_note,
     })
 }

@@ -90,6 +90,16 @@ bind_command = "portcellar runtime bind-d3dmetal --path /path/to/gptk/lib --conf
 # ---------------------------------------------------------------------------
 
 [[patches]]
+id = "dxmt-macdrv-export"
+path = "runtimes/wine/patches/graphics/dxmt-macdrv-export.patch"
+sha256 = "8e60f8cd592e927193d7b1c708a1e769b06cdd45fb2669d7830efe290bbacde6"
+subsystem = "graphics"
+tier = "core"
+target_base = "wine-11.13"
+retire_when = "upstream winemac.drv exports Metal view hooks for winemetal.so natively"
+reason = "Exports the macdrv_functions Metal view table from winemac.so so open-source DXMT (winemetal.so) can create CAMetalLayer views on macOS."
+
+[[patches]]
 id = "macos-loopback-bind"
 path = "runtimes/wine/patches/network/macos-loopback-bind.patch"
 sha256 = "33f3d5d6c77b8c9a18c44640b00bc619c145a24ab6b04340b907019b96f03642"

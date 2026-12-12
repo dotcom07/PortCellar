@@ -93,18 +93,25 @@ struct LibraryView: View {
                 }
                 .font(.caption).foregroundStyle(.secondary)
                 .padding(.horizontal, 24).padding(.top, 10)
-            } else if let runtimeStatus, !runtimeStatus.hasGraphicsLayers {
+            } else if let runtimeStatus, !runtimeStatus.isRuntimeReady {
+                let needsWine = !runtimeStatus.hasRuntimeBundle
                 HStack(spacing: 10) {
                     Image(systemName: "wand.and.stars").foregroundStyle(.blue)
-                    Text("Install open-source graphics layers (DXVK & DXMT) so Windows stores and games can render smoothly.")
+                    Text(needsWine
+                         ? "Install the open-source Cellar runtime (Wine, MoltenVK, GStreamer, Mono, Gecko, DXVK & DXMT) — no separate Wine install needed."
+                         : "Install open-source graphics layers (DXVK & DXMT) so Windows stores and games can render smoothly.")
                         .font(.callout)
                     Spacer()
-                    if busyId == "setup-graphics" {
+                    if busyId == "setup-runtime" {
                         ProgressView().controlSize(.small)
                     } else {
-                        Button("Install Graphics") {
-                            runTask(id: "setup-graphics") {
-                                try await DiscoveryClient.setupGraphics()
+                        Button(needsWine ? "Install Runtime" : "Install Graphics") {
+                            runTask(id: "setup-runtime") {
+                                if needsWine {
+                                    try await DiscoveryClient.setupRuntime()
+                                } else {
+                                    try await DiscoveryClient.setupGraphics()
+                                }
                             }
                         }
                         .buttonStyle(.borderedProminent)

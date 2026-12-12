@@ -5,7 +5,9 @@
 </p>
 
 <p align="center">
-  <a href="https://dotcom07.github.io/PortCellar/#games"><strong>Games</strong></a>
+  <a href="https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.1"><strong>Download Early Preview</strong></a>
+  &nbsp; · &nbsp;
+  <a href="https://dotcom07.github.io/PortCellar/#games">Games</a>
   &nbsp; · &nbsp;
   <a href="modules/README.md">Game catalog</a>
   &nbsp; · &nbsp;
@@ -21,12 +23,30 @@
 **PortCellar** is an open-source Wine toolkit and game compatibility project for
 running Windows games on macOS (Apple Silicon and Intel). Our goal is a free
 CrossOver alternative for Mac gamers, including guidance for users migrating
-from Whisky. Its built-in macOS SwiftUI library browser is named **Cellar**.
+from Whisky. Its built-in macOS SwiftUI app is named **Cellar**.
 
 > [!NOTE]
-> **PortCellar is experimental.** You can browse games in the Cellar app.
-> Launching one requires a source build, Terminal, your own copy of the game
-> and a compatible Wine installation.
+> **Early Preview (`v0.1.0-alpha.1`) — still experimental.** Pre-built macOS 14+
+> preview downloads are available on
+> [GitHub Releases](https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.1)
+> (unsigned; right-click `PortCellar.app` → **Open** on first launch).
+> Compatibility across individual games and PC stores is still being verified,
+> and custom patched `cellar-wine` builds (with `WINEMSYNC` and DXMT `macdrv_functions`
+> export) are under active development. Back up your saves before testing.
+
+## Download (Early Preview)
+
+| Download | What’s included | Best for |
+| --- | --- | --- |
+| [**PortCellar All-in-One (.zip)**](https://github.com/dotcom07/PortCellar/releases/download/v0.1.0-alpha.1/PortCellar-v0.1.0-alpha.1-macos-all-in-one.zip) | `PortCellar.app` + bundled open-source Wine Staging 11.23 (MoltenVK, GStreamer, SDL2, Wine Mono, Wine Gecko), DXVK-macOS (zlib), and DXMT (MIT) in `Contents/SharedSupport/Runtime/` | Drag to Applications and run without installing Wine separately |
+| [**PortCellar Lite (.zip)**](https://github.com/dotcom07/PortCellar/releases/download/v0.1.0-alpha.1/PortCellar-v0.1.0-alpha.1-macos-lite.zip) | Lightweight `PortCellar.app` (~15 MB); click **Install Runtime** inside Cellar to download and SHA-256-verify the open-source runtime automatically | Smaller initial download |
+
+Checksums and release notes live on the
+[v0.1.0-alpha.1 release page](https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.1).
+Apple Silicon Macs require Rosetta 2 (`softwareupdate --install-rosetta`).
+Apple D3DMetal and proprietary CrossOver binaries are never redistributed; if you
+have your own local Apple Game Porting Toolkit directory, you can bind it with
+`portcellar runtime bind-d3dmetal --path <dir> --confirm`.
 
 ## Start here
 
@@ -41,18 +61,20 @@ from Whisky. Its built-in macOS SwiftUI library browser is named **Cellar**.
 Back up your saves and keep the original game files separate before testing.
 A Wine prefix does not sandbox Windows programs.
 
-### Open Cellar
+### Build from source & open Cellar
 
 On macOS 14 or later, install Xcode and Rust 1.89 or newer. From the repository
-root, run
+root, install the verified open-source runtime (optional if you already have a
+Wine bundle) and build/open Cellar:
 
 ```sh
+cargo run --locked -- runtime setup --confirm
 ./script/build_and_run.sh --verify
 ```
 
-Choose **Scan Folder** (⌘O) to look for games. With Wine Stable installed,
-Cellar can [install and open Windows Steam](components/steam/README.md#install-with-cellar)
-in a dedicated environment. Game discovery is read-only. Wine is installed separately.
+Choose **Scan Folder** (⌘O) to look for games, **Add Game** to create an isolated
+container for a standalone/GOG folder, or install a managed PC game store directly
+from Cellar. Game discovery is read-only.
 
 ## Inspect from source
 

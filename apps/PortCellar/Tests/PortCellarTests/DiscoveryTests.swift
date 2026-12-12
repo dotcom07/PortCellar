@@ -96,7 +96,9 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(status.bundles[0].supportsMsync, true)
         XCTAssertEqual(status.graphics?.dxmtRoot, "/tmp/cellar/runtimes/dxmt")
         XCTAssertEqual(status.graphics?.dxvkRoot, "/tmp/cellar/runtimes/dxvk")
+        XCTAssertTrue(status.hasRuntimeBundle)
         XCTAssertTrue(status.hasGraphicsLayers)
+        XCTAssertTrue(status.isRuntimeReady)
         XCTAssertEqual(status.localD3dmetal?.path, "/opt/gptk/lib")
     }
 

@@ -9,7 +9,7 @@ enum DiscoveryClient {
         var arguments = ["game", "discover"]
         switch source {
         case .library: break
-        case .profiles: arguments += ["--modules", "modules"]
+        case .profiles: arguments += ["--modules", resolvedModulesPath()]
         case .folder(let url): arguments += ["--root", url.path]
         }
         let data = try await run(arguments)
@@ -23,6 +23,10 @@ enum DiscoveryClient {
     static func runtimes() async throws -> RuntimeStatus {
         let data = try await run(["runtime", "list", "--json"])
         return try JSONDecoder().decode(RuntimeStatus.self, from: data)
+    }
+
+    static func setupRuntime() async throws {
+        _ = try await run(["runtime", "setup", "--confirm"])
     }
 
     static func setupGraphics() async throws {
@@ -99,12 +103,29 @@ enum DiscoveryClient {
         ])
     }
 
+    private static func resolvedModulesPath() -> String {
+        let bundle = Bundle.main.bundleURL
+        let projectModules = bundle.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("modules")
+        if FileManager.default.fileExists(atPath: projectModules.path) {
+            return projectModules.path
+        }
+        let bundledModules = bundle.appendingPathComponent("Contents/Resources/modules")
+        if FileManager.default.fileExists(atPath: bundledModules.path) {
+            return bundledModules.path
+        }
+        return "modules"
+    }
+
     private static func run(_ arguments: [String]) async throws -> Data {
         let bundle = Bundle.main.bundleURL
         let project = bundle.deletingLastPathComponent().deletingLastPathComponent()
+        let isSourceCheckout = FileManager.default.fileExists(
+            atPath: project.appendingPathComponent("Cargo.toml").path
+        )
         let process = Process()
         process.executableURL = bundle.appendingPathComponent("Contents/Helpers/portcellar")
-        process.currentDirectoryURL = project
+        process.currentDirectoryURL = isSourceCheckout ? project : FileManager.default.homeDirectoryForCurrentUser
         process.arguments = arguments
         let pipe = Pipe()
         process.standardOutput = pipe

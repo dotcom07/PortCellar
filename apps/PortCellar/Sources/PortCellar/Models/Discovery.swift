@@ -72,9 +72,17 @@ struct RuntimeStatus: Decodable, Equatable {
     let graphics: GraphicsLayers?
     let localD3dmetal: LocalD3dMetal?
 
+    var hasRuntimeBundle: Bool {
+        !bundles.isEmpty
+    }
+
     var hasGraphicsLayers: Bool {
         graphics?.dxmtRoot != nil || graphics?.dxvkRoot != nil ||
             bundles.contains { $0.dxmtRoot != nil || $0.dxvkRoot != nil }
+    }
+
+    var isRuntimeReady: Bool {
+        hasRuntimeBundle && hasGraphicsLayers
     }
 
     enum CodingKeys: String, CodingKey {
