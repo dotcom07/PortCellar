@@ -22,6 +22,26 @@ pub(crate) struct Recipe {
     pub registry: Vec<RegistryValue>,
     #[serde(default)]
     pub dependencies: Vec<String>,
+    /// Optional preferred open-source graphics backend (`auto-64`, `dxmt`, `dxvk`, `wined3d`).
+    #[serde(default)]
+    pub graphics_backend: Option<String>,
+    /// Stale lock/cache file paths below `drive_c` (using `/`) removed before each start.
+    #[serde(default)]
+    pub cleanup_paths: Vec<String>,
+    /// Declarative files written below `drive_c` before each start (e.g. Vulkan ICD JSON).
+    #[serde(default)]
+    pub files: Vec<RecipeFile>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RecipeFile {
+    /// Path below `drive_c` using `/`.
+    pub path: String,
+    pub content: String,
+    /// Only write when the parent directory already exists (e.g., after launcher install).
+    #[serde(default)]
+    pub only_if_parent_exists: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -106,6 +126,32 @@ impl Recipe {
             )));
         }
         confined(Path::new("/"), &client.replace('*', "x"))?;
+        if let Some(backend) = self.graphics_backend.as_deref() {
+            if !matches!(backend, "auto-64" | "dxmt" | "dxvk" | "wined3d") {
+                return Err(invalid(format!(
+                    "{} has unsupported graphics_backend: {backend}",
+                    self.id
+                )));
+            }
+        }
+        for rel in &self.cleanup_paths {
+            if rel.contains('\\') || rel.starts_with('/') || rel.is_empty() {
+                return Err(invalid(format!(
+                    "{} has invalid cleanup path: {rel}",
+                    self.id
+                )));
+            }
+            confined(Path::new("/"), rel)?;
+        }
+        for file in &self.files {
+            if file.path.contains('\\') || file.path.starts_with('/') || file.path.is_empty() {
+                return Err(invalid(format!(
+                    "{} has invalid recipe file path: {}",
+                    self.id, file.path
+                )));
+            }
+            confined(Path::new("/"), &file.path)?;
+        }
         Ok(())
     }
 

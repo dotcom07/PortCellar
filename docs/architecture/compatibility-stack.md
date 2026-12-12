@@ -5,9 +5,9 @@ names are used in code, data files and documentation.
 
 | Layer | Name | Responsibility | Applied |
 | --- | --- | --- | --- |
-| Provisioning | **Cellar Recipe** | Installer, environment, registry, (later) dependencies and fonts | At setup, and once per recipe change before a start |
-| Adaptation | **Cellar Shim** | Per-application rules between the application and Wine: argument injection through wrappers | Before every start |
-| Runtime | **Cellar Runtime** | Wine and changes to it | While running |
+| Provisioning | **Cellar Recipe** | Installer, environment, registry, dependencies, pre-launch lock cleanup, companion files, graphics backend | At setup, and before each start |
+| Adaptation | **Cellar Shim** | Per-application rules between the application and Wine: argument injection, per-process env, DLL overrides, graphics backend | Before every start |
+| Runtime | **Cellar Runtime** | Wine, open-source DXMT/DXVK/MoltenVK/vkd3d bundles, and manifest-pinned Wine patches (`PORTCELLAR_WINE_FIX_*` gated) | While running |
 
 A Shim corrects behavior from outside Wine, the way Windows' own Application
 Compatibility shims do. Prefer a Recipe value, then a Shim Rule, and change the
@@ -53,6 +53,9 @@ repository extracts a crate only once a second consumer needs the boundary.
 ```toml
 id = "example"               # lowercase; also the store directory name
 name = "Example"
+graphics_backend = "auto-64" # optional: auto-64, dxmt, dxvk, or wined3d
+dependencies = []            # optional: e.g. ["game-launcher-base"]
+cleanup_paths = []           # optional: stale lock paths below drive_c removed before launch
 
 [installer]
 url = "https://…"            # HTTPS only, redirects included
@@ -76,9 +79,14 @@ WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml="
 key = 'HKCU\Software\Wine\Mac Driver'
 name = "AllowImmovableWindows"
 data = "N"
+
+[[files]]                    # optional declarative companion files below drive_c
+path = "Program Files/Example/config.json"
+only_if_parent_exists = true
+content = "{}\n"
 ```
 
-## Shim format
+## Shim format (v2)
 
 ```toml
 [[rule]]
@@ -86,6 +94,10 @@ id = "steam-webhelper-gpu"
 exe = "Steam/bin/cef/cef.win*/steamwebhelper.exe"   # below drive_c; one * per rule
 append = ["--no-sandbox", "--in-process-gpu", "--disable-gpu"]
 unless = "--type="           # leave Chromium child processes unchanged
+env = { }                    # optional per-process environment variables
+dll_overrides = { }          # optional per-process WINEDLLOVERRIDES additions
+graphics_backend = "dxmt"    # optional: dxmt, dxvk, d3dmetal, vkd3d, wined3d
+steam_app_id = "250900"      # optional numeric Steam App ID metadata
 reason = "…"                 # why, and the evidence
 ```
 
@@ -98,12 +110,7 @@ set because they are compiled into the wrapper.
 
 ## Not implemented
 
-- Recipe dependencies (fonts, Visual C++ runtimes, `d3dcompiler_47`). CrossOver
-  installs them for every launcher; add them only when a launcher is shown to
-  need them on the selected Runtime.
-- Shim actions besides appending arguments: environment variables, per-process
-  DLL overrides, executable replacement.
-- Runtime Patches for the process-specific code in CrossOver's Wine
-  ([findings](../debugging/crossover-launchers.md)).
+- Executable replacement (`replace_exe`) in Shim rules.
+- Automated binary release builds of the LGPL `cellar-wine` bundle in CI (manifest, patch SHA-256 verification, and local staging via `script/build_runtime.sh` are implemented).
 - Ownership of a running session: `open` holds the installation lock until all
   Wine processes end, including background services some launchers leave running.

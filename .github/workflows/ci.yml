@@ -46,6 +46,8 @@ jobs:
           cargo run --locked --quiet -- launcher status --json > /dev/null
           cargo run --locked --quiet -- deps list --json > /dev/null
           cargo run --locked --quiet -- runtime list --json > /dev/null
+          cargo run --locked --quiet -- runtime patches --json > /dev/null
+          ./script/build_runtime.sh --verify-manifest
           ./script/build_runtime.sh --plan
 
       - name: Check the Korean publisher downloader without network or game files

@@ -226,6 +226,73 @@ fn run(args: Vec<OsString>) -> Result<()> {
             println!("bound local D3DMetal: {}", bound.path.display());
             Ok(())
         }
+        [area, cmd, rest @ ..] if area == "runtime" && cmd == "patches" => {
+            let mut manifest = PathBuf::from("runtimes/cellar-runtime/manifest.toml");
+            let mut repo_root = PathBuf::from(".");
+            let mut tier = None;
+            let mut json = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--manifest" => {
+                        i += 1;
+                        manifest = PathBuf::from(rest.get(i).ok_or_else(|| {
+                            portcellar_core::PortCellarError::Message(
+                                "--manifest requires a path".into(),
+                            )
+                        })?);
+                    }
+                    "--repo-root" => {
+                        i += 1;
+                        repo_root = PathBuf::from(rest.get(i).ok_or_else(|| {
+                            portcellar_core::PortCellarError::Message(
+                                "--repo-root requires a path".into(),
+                            )
+                        })?);
+                    }
+                    "--tier" => {
+                        i += 1;
+                        tier = match rest.get(i).map(String::as_str) {
+                            Some("core") => Some(portcellar_core::PatchTier::Core),
+                            Some("opt-in") => Some(portcellar_core::PatchTier::OptIn),
+                            Some("all") => None,
+                            _ => {
+                                return Err(portcellar_core::PortCellarError::Message(
+                                    "--tier must be core, opt-in, or all".into(),
+                                ));
+                            }
+                        };
+                    }
+                    "--json" => json = true,
+                    other => {
+                        return Err(portcellar_core::PortCellarError::Message(format!(
+                            "unknown runtime patches option: {other}"
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let verified = portcellar_core::verify_wine_patches(&repo_root, &manifest, tier)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&verified)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else {
+                for p in verified {
+                    println!(
+                        "{}\t{:?}\t{}\t{}\tgate={}",
+                        p.id,
+                        p.tier,
+                        p.subsystem,
+                        p.target_base,
+                        p.env_gate.as_deref().unwrap_or("-")
+                    );
+                }
+            }
+            Ok(())
+        }
         [area, cmd, rest @ ..] if area == "gog" && cmd == "inspect" => {
             let mut root: Option<PathBuf> = None;
             let mut json = false;
@@ -385,6 +452,7 @@ fn print_help() {
     println!("  portcellar launcher delete ID [--backup-saves] --confirm");
     println!("  portcellar deps list [--json]");
     println!("  portcellar runtime list [--json]");
+    println!("  portcellar runtime patches [--manifest PATH] [--tier core|opt-in|all] [--json]");
     println!("  portcellar runtime bind-d3dmetal --path DIR [--confirm]");
     println!("  portcellar gog inspect [--root DIR] [--json]");
     println!("  portcellar game discover [--root DIR | --modules DIR]");

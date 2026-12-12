@@ -251,6 +251,9 @@ fn open_with_extra_args(
         .ok_or_else(|| invalid(format!("{} setup has not completed.", recipe.name)))?;
     provision_registry(&installation, wine, app)?;
     let drive_c = confined(&installation.root, "prefix/drive_c")?;
+    apply_recipe_prelaunch(&drive_c, recipe)?;
+    let graphics_overrides =
+        provision_launcher_graphics(state, wine, &client, recipe.graphics_backend.as_deref())?;
     // The bootstrapper can replace itself twice (Steam: bootstrap, then x64).
     // A bare restart code is insufficient evidence of an update.
     let mut previous = sha256(&client)?;
@@ -260,10 +263,22 @@ fn open_with_extra_args(
         let mut args = vec![windows_path(&installation.root, &client)?];
         args.extend(recipe.launch.args.iter().map(OsString::from));
         args.extend(extra_args.iter().cloned());
+        let mut envs = installation.environment(false)?;
+        if let Some(extra_overrides) = &graphics_overrides {
+            let existing = envs.get("WINEDLLOVERRIDES").cloned().unwrap_or_default();
+            envs.insert(
+                "WINEDLLOVERRIDES".into(),
+                if existing.is_empty() {
+                    extra_overrides.clone()
+                } else {
+                    format!("{extra_overrides};{existing}")
+                },
+            );
+        }
         let plan = CommandPlan {
             program: installation.binding.wine.clone(),
             args,
-            envs: installation.environment(false)?,
+            envs,
             current_dir: client.parent().map(Path::to_path_buf),
         };
         let code = installation.run_owned(&plan, None, &AtomicBool::new(false), false)?;
@@ -287,6 +302,112 @@ fn open_with_extra_args(
         previous = current;
         restarts += 1;
     }
+}
+
+/// Remove stale lock files and write declarative companion files below `drive_c`.
+pub(crate) fn apply_recipe_prelaunch(drive_c: &Path, recipe: &Recipe) -> Result<()> {
+    for rel in &recipe.cleanup_paths {
+        let target = confined(drive_c, rel)?;
+        if fs::symlink_metadata(&target).is_ok_and(|m| m.is_file()) {
+            fs::remove_file(&target)?;
+        }
+    }
+    for file in &recipe.files {
+        let target = confined(drive_c, &file.path)?;
+        let Some(parent) = target.parent() else {
+            continue;
+        };
+        if file.only_if_parent_exists && !parent.is_dir() {
+            continue;
+        }
+        fs::create_dir_all(parent)?;
+        if fs::read_to_string(&target).ok().as_deref() != Some(file.content.as_str()) {
+            fs::write(&target, file.content.as_bytes())?;
+        }
+    }
+    Ok(())
+}
+
+/// Wire open-source DXMT (MIT) or standalone DXVK (Zlib, requiring both `d3d11.dll`
+/// and `dxgi.dll`) alongside a 64-bit launcher executable when available in the
+/// active Cellar Runtime bundle or via `PORTCELLAR_DXMT_ROOT` / `PORTCELLAR_DXVK_ROOT`.
+pub(crate) fn provision_launcher_graphics(
+    state: &Path,
+    wine: &Path,
+    client_exe: &Path,
+    requested: Option<&str>,
+) -> Result<Option<String>> {
+    let Some(mode) = requested else {
+        return Ok(None);
+    };
+    if mode == "wined3d" {
+        return Ok(Some("d3d10core,d3d11,dxgi=b".into()));
+    }
+    let Some(client_dir) = client_exe.parent() else {
+        return Ok(None);
+    };
+    let wine_root = wine.parent().and_then(Path::parent);
+    let has_winemetal = wine_root.is_some_and(|root| {
+        root.join("lib/dxmt/x86_64-unix/winemetal.so").is_file()
+            || root.join("lib/wine/x86_64-unix/winemetal.so").is_file()
+    });
+
+    let cellar = CellarSpace::at(state);
+    let bundles = discover_runtime_bundles(&cellar);
+
+    let dxmt_candidate = std::env::var_os("PORTCELLAR_DXMT_ROOT")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| bundles.iter().find_map(|b| b.dxmt_root.clone()));
+    let dxvk_candidate = std::env::var_os("PORTCELLAR_DXVK_ROOT")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| bundles.iter().find_map(|b| b.dxvk_root.clone()));
+
+    // Prefer open-source DXMT when Wine ships winemetal; otherwise standalone DXVK (with dxgi.dll).
+    if matches!(mode, "auto-64" | "dxmt") && has_winemetal {
+        if let Some(dxmt_root) = dxmt_candidate {
+            if let Ok(subdir) = payload_arch_dir(&dxmt_root, "x64") {
+                if DXMT_LIBRARIES
+                    .iter()
+                    .all(|dll| dxmt_root.join(subdir).join(dll).is_file())
+                {
+                    for dll in DXMT_LIBRARIES {
+                        let src = dxmt_root.join(subdir).join(dll);
+                        let dst = client_dir.join(dll);
+                        if !dst.is_file() || sha256(&dst).ok() != sha256(&src).ok() {
+                            fs::copy(&src, &dst)?;
+                        }
+                    }
+                    return Ok(Some("d3d10core,d3d11,dxgi=n,b;winemetal=b".into()));
+                }
+            }
+        }
+    }
+
+    if matches!(mode, "auto-64" | "dxvk") {
+        if let Some(dxvk_root) = dxvk_candidate {
+            if let Ok(subdir) = payload_arch_dir(&dxvk_root, "x64") {
+                // Standalone DXVK on stock Wine requires BOTH d3d11.dll and dxgi.dll.
+                let required = ["d3d11.dll", "dxgi.dll", "d3d10core.dll"];
+                if required
+                    .iter()
+                    .all(|dll| dxvk_root.join(subdir).join(dll).is_file())
+                {
+                    for dll in required {
+                        let src = dxvk_root.join(subdir).join(dll);
+                        let dst = client_dir.join(dll);
+                        if !dst.is_file() || sha256(&dst).ok() != sha256(&src).ok() {
+                            fs::copy(&src, &dst)?;
+                        }
+                    }
+                    return Ok(Some("d3d10core,d3d11,dxgi=n,b".into()));
+                }
+            }
+        }
+    }
+
+    Ok(None)
 }
 
 /// Apply the recipe's registry values once per version of the recipe's list.
@@ -542,6 +663,94 @@ mod tests {
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), apps.len());
+    }
+
+    #[test]
+    fn prelaunch_cleans_gog_stale_lock_and_provisions_ubisoft_vulkan_json() {
+        let tmp = std::env::temp_dir().join(format!("pc-prelaunch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let drive_c = tmp.join("drive_c");
+        let lock_dir = drive_c.join("ProgramData/GOG.com/Galaxy/lock-files");
+        let lock_file = lock_dir.join("GalaxyClient.exe-galaxy-client.lock");
+        fs::create_dir_all(&lock_dir).unwrap();
+        fs::write(&lock_file, b"stale").unwrap();
+
+        let gog = application("gog-galaxy").unwrap();
+        apply_recipe_prelaunch(&drive_c, &gog.recipe).unwrap();
+        assert!(!lock_file.exists());
+
+        let ubisoft = application("ubisoft-connect").unwrap();
+        // Parent missing -> file not created when only_if_parent_exists = true.
+        apply_recipe_prelaunch(&drive_c, &ubisoft.recipe).unwrap();
+        let icd = drive_c
+            .join("Program Files (x86)/Ubisoft/Ubisoft Game Launcher/vk_swiftshader_icd.json");
+        assert!(!icd.exists());
+
+        // Parent present -> vk_swiftshader_icd.json written cleanly.
+        fs::create_dir_all(icd.parent().unwrap()).unwrap();
+        apply_recipe_prelaunch(&drive_c, &ubisoft.recipe).unwrap();
+        assert!(fs::read_to_string(&icd)
+            .unwrap()
+            .contains("vk_swiftshader.dll"));
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn launcher_graphics_prefers_dxmt_with_winemetal_and_requires_standalone_dxgi_for_dxvk() {
+        let tmp = std::env::temp_dir().join(format!("pc-lfx-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let state = tmp.join("state");
+        let rt = state.join("runtimes/cellar-wine-test");
+        fs::create_dir_all(rt.join("bin")).unwrap();
+        fs::create_dir_all(rt.join("lib/dxmt/x86_64-unix")).unwrap();
+        fs::create_dir_all(rt.join("lib/dxmt/x86_64-windows")).unwrap();
+        fs::create_dir_all(rt.join("lib/dxmt/i386-windows")).unwrap();
+        fs::create_dir_all(rt.join("lib/dxvk/x86_64-windows")).unwrap();
+        fs::create_dir_all(rt.join("lib/dxvk/i386-windows")).unwrap();
+        fs::write(rt.join("bin/wine"), b"wine").unwrap();
+        fs::write(rt.join("bin/wineserver"), b"WINEMSYNC").unwrap();
+        fs::write(rt.join("lib/dxmt/x86_64-unix/winemetal.so"), b"wm").unwrap();
+        for dir in ["x86_64-windows", "i386-windows"] {
+            for dll in DXMT_LIBRARIES {
+                fs::write(rt.join("lib/dxmt").join(dir).join(dll), b"dxmt").unwrap();
+            }
+            // Standalone DXVK with d3d11 + dxgi + d3d10core.
+            for dll in ["d3d11.dll", "dxgi.dll", "d3d10core.dll"] {
+                fs::write(rt.join("lib/dxvk").join(dir).join(dll), b"dxvk").unwrap();
+            }
+        }
+
+        let client_dir = tmp.join("client");
+        fs::create_dir_all(&client_dir).unwrap();
+        let client_exe = client_dir.join("Launcher.exe");
+        fs::write(&client_exe, b"exe").unwrap();
+
+        // With winemetal present, auto-64 selects DXMT.
+        let ov =
+            provision_launcher_graphics(&state, &rt.join("bin/wine"), &client_exe, Some("auto-64"))
+                .unwrap()
+                .expect("DXMT override");
+        assert!(ov.contains("winemetal=b"));
+        assert_eq!(fs::read(client_dir.join("d3d11.dll")).unwrap(), b"dxmt");
+
+        // Without winemetal (stock Wine), auto-64 falls back to standalone DXVK.
+        let stock = tmp.join("stock-wine/bin");
+        fs::create_dir_all(&stock).unwrap();
+        fs::write(stock.join("wine"), b"stock").unwrap();
+        let ov2 =
+            provision_launcher_graphics(&state, &stock.join("wine"), &client_exe, Some("auto-64"))
+                .unwrap()
+                .expect("DXVK override");
+        assert_eq!(ov2, "d3d10core,d3d11,dxgi=n,b");
+        assert_eq!(fs::read(client_dir.join("d3d11.dll")).unwrap(), b"dxvk");
+
+        // Without dxgi.dll (like CrossOver's non-standalone lib/dxvk), DXVK is cleanly skipped.
+        fs::remove_file(rt.join("lib/dxvk/x86_64-windows/dxgi.dll")).unwrap();
+        let ov3 =
+            provision_launcher_graphics(&state, &stock.join("wine"), &client_exe, Some("auto-64"))
+                .unwrap();
+        assert!(ov3.is_none());
+        fs::remove_dir_all(&tmp).unwrap();
     }
 
     #[test]

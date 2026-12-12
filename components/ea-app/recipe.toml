@@ -1,6 +1,8 @@
 # Cellar Recipe: EA app in its own prefix.
 id = "ea-app"
 name = "EA app"
+# Prefer open-source DXMT (MIT) or standalone DXVK (Zlib) when available.
+graphics_backend = "auto-64"
 
 [installer]
 url = "https://origin-a.akamaihd.net/EA-Desktop-Client-Download/installer-releases/EADesktopInstaller.exe"
@@ -12,8 +14,10 @@ timeout_seconds = 1800
 stop_on_exit = true
 
 [launch]
-# Installed in a versioned directory; updates add a new one.
-exe = 'C:\Program Files\Electronic Arts\EA Desktop\*\EA Desktop\EALauncher.exe'
+# Launch EADesktop.exe directly with Chromium GPU flags so its signed binary stays untouched
+# on disk (replacing EADesktop.exe with an unsigned wrapper broke EALaunchHelper handoff).
+exe = 'C:\Program Files\Electronic Arts\EA Desktop\*\EA Desktop\EADesktop.exe'
+args = ["--in-process-gpu", "--use-gl=angle"]
 
 [environment]
 WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml="

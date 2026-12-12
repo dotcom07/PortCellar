@@ -75,3 +75,71 @@ name = "Apple D3DMetal (Game Porting Toolkit)"
 role = "Optional user-supplied Direct3D 11/12 to Metal backend"
 redistributable = false
 bind_command = "portcellar runtime bind-d3dmetal --path /path/to/gptk/lib --confirm"
+
+# ---------------------------------------------------------------------------
+# Declarative Wine Patch Queue
+#
+# Rules:
+# - Prefer Recipe/Shim fixes first; add a Wine patch only for kernel/driver/ABI
+#   behavior that cannot be expressed outside Wine.
+# - `tier = "core"` patches are intended for the default `cellar-wine` bundle
+#   and must be safe globally or gated behind `PORTCELLAR_WINE_FIX_*`.
+# - `tier = "opt-in"` patches are built only for explicit variant runtimes or
+#   controlled experiments.
+# - `retire_when` records when a patch should be dropped on upstream upgrades.
+# ---------------------------------------------------------------------------
+
+[[patches]]
+id = "apple-opengl-wine-11-10"
+path = "runtimes/wine/patches/graphics/apple-opengl-wine-11.10.patch"
+sha256 = "05f23b48fbbac6947217cd4188e6e261faeea1bc79214798bb1b824626bb7dd5"
+subsystem = "graphics"
+tier = "opt-in"
+target_base = "wine-11.10"
+env_gate = "PORTCELLAR_WINE_FIX_APPLE_GL"
+retire_when = "upstream wine recognizes Apple GL_VENDOR and FBO probing natively"
+reason = "Fixes Apple Silicon GL_VENDOR fallback to NVIDIA GeForce 6800 and raw monitor DPI."
+
+[[patches]]
+id = "apple-opengl-wine-11-13"
+path = "runtimes/wine/patches/graphics/apple-opengl-wine-11.13.patch"
+sha256 = "7a940de9c500ca1bf762bddcfd5517d15cec2cc4377ad0363d791a995a638ffc"
+subsystem = "graphics"
+tier = "opt-in"
+target_base = "wine-11.13"
+env_gate = "PORTCELLAR_WINE_FIX_APPLE_GL"
+retire_when = "upstream wine recognizes Apple GL_VENDOR and FBO probing natively"
+reason = "Alternative Apple OpenGL vendor/FBO patch rebased for Wine 11.13."
+
+[[patches]]
+id = "steam-immovable-default"
+path = "runtimes/wine/patches/windowing/steam-immovable-default.patch"
+sha256 = "71f8488a31e6a1a5c34cd0597f4e587534eebe3f561dc731ac36901c6e6af260"
+subsystem = "windowing"
+tier = "opt-in"
+target_base = "wine-11.x"
+env_gate = "PORTCELLAR_WINE_FIX_STEAM_IMMOVABLE"
+retire_when = "Recipe AllowImmovableWindows=N registry setting remains sufficient or upstream fixes Steam dragging"
+reason = "Mac driver default allowing Steam and WebHelper windows to move when registry key is unset."
+
+[[patches]]
+id = "offscreen-placement"
+path = "runtimes/wine/patches/windowing/offscreen-placement.patch"
+sha256 = "51f59501197734e6c9b4f2558b4ccd4cc7065dbf36882d661dbcdcf12c271cc9"
+subsystem = "windowing"
+tier = "opt-in"
+target_base = "wine-11.x"
+env_gate = "PORTCELLAR_WINE_FIX_OFFSCREEN"
+retire_when = "upstream winemac.drv clamps fully offscreen top-level windows"
+reason = "Repositions fully offscreen windows that fit the desktop back near the display origin."
+
+[[patches]]
+id = "steam-cef-flags-idempotent"
+path = "runtimes/wine/patches/process/steam-cef-flags-idempotent.patch"
+sha256 = "b018a0fd64dc7c47e9baa8ecea65afa8f8571c3b5c4846e97246d3a9eadd6f32"
+subsystem = "process"
+tier = "opt-in"
+target_base = "winecx-downstream"
+env_gate = "PORTCELLAR_WINE_FIX_CEF_IDEMPOTENT"
+retire_when = "Cellar Shim v2 replaces downstream kernelbase argument injection"
+reason = "Avoids duplicating Steam CEF flags on downstream Wine trees that inject kernelbase args."

@@ -8,6 +8,7 @@ mod installation;
 mod launch;
 mod managed_files;
 mod observe;
+mod patches;
 mod preflight;
 mod profile;
 mod provision;
@@ -50,6 +51,10 @@ pub use launch::{
     wine_steam_login_plan_for,
 };
 pub use observe::{game_runtime_ready, observe_game_runtime, steam_session_ready};
+pub use patches::{
+    load_wine_patch_manifest, verify_wine_patches, PatchTier, PatchVerification, WinePatchEntry,
+    WinePatchManifest,
+};
 pub use preflight::{game_runtime_preflight, inspect_game_runtime_preflight};
 pub use profile::{apply_game_runtime_profile, game_runtime_profile_plan};
 pub use provision::{list_dependencies, provision_dependencies, DependencyInfo, ProvisionStep};

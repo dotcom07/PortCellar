@@ -1,6 +1,13 @@
 # Cellar Recipe: GOG Galaxy in its own prefix.
 id = "gog-galaxy"
 name = "GOG Galaxy"
+# Prefer open-source DXMT (MIT) or standalone DXVK (Zlib) when available so Qt/WebEngine
+# has a working D3D11 shader path on Apple Silicon.
+graphics_backend = "auto-64"
+# wineserver -k leaves a stale lock file that makes the next launch exit with "Second client instance detected".
+cleanup_paths = [
+  "ProgramData/GOG.com/Galaxy/lock-files/GalaxyClient.exe-galaxy-client.lock",
+]
 
 [installer]
 # The offline installer GOG's web installer downloads; Galaxy updates itself.
@@ -13,6 +20,7 @@ timeout_seconds = 1200
 
 [launch]
 exe = 'C:\Program Files\GOG Galaxy\GalaxyClient.exe'
+args = ["--in-process-gpu", "--use-gl=swiftshader"]
 
 [environment]
 # CrossOver disables the in-game overlay process.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# PortCellar open-source Cellar Runtime build planner and bundle stager.
+# PortCellar open-source Cellar Runtime build planner, patch verifier, and bundle stager.
 # Never downloads or copies proprietary CrossOver components or Apple D3DMetal.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,19 +11,29 @@ CELLAR_ROOT="${PORTCELLAR_CELLAR_ROOT:-${PORTCELLAR_STATE_ROOT:-$REPO_ROOT/.port
 
 MODE="plan"
 STAGE_SRC=""
+WINE_SOURCE=""
+PATCH_TIER="all"
 RUNTIME_ID="cellar-wine-11.0-cx26"
 
 usage() {
   cat <<'EOF'
 Usage:
   ./script/build_runtime.sh --plan
+  ./script/build_runtime.sh --verify-manifest
+  ./script/build_runtime.sh --check-patches --wine-source <DIR> [--tier core|opt-in|all]
+  ./script/build_runtime.sh --apply-patches --wine-source <DIR> [--tier core|opt-in|all]
   ./script/build_runtime.sh --stage-from <DIR> [--id <RUNTIME_ID>]
 
 Options:
-  --plan               Read-only check of manifest, target layout, and build toolchain.
-  --stage-from <DIR>   Validate and stage an open-source Wine/DXMT/DXVK tree into
-                       <CELLAR_ROOT>/runtimes/<RUNTIME_ID> with runtime.toml.
-  --id <RUNTIME_ID>    Target runtime bundle ID (lowercase alphanumeric and hyphens).
+  --plan                 Read-only check of manifest, target layout, and build toolchain.
+  --verify-manifest      Read-only SHA-256 verification of all patches in manifest.toml.
+  --check-patches        Verify patch hashes and run `git apply --check` against --wine-source.
+  --apply-patches        Verify patch hashes and apply matching patches to --wine-source.
+  --wine-source <DIR>    Disposable local Wine source checkout for patch checks/application.
+  --tier <TIER>          Patch tier filter: core, opt-in, or all (default: all).
+  --stage-from <DIR>     Validate and stage an open-source Wine/DXMT/DXVK tree into
+                         <CELLAR_ROOT>/runtimes/<RUNTIME_ID> with runtime.toml.
+  --id <RUNTIME_ID>      Target runtime bundle ID (lowercase alphanumeric, dots, hyphens).
 EOF
 }
 
@@ -32,6 +42,26 @@ while [[ $# -gt 0 ]]; do
     --plan)
       MODE="plan"
       shift
+      ;;
+    --verify-manifest)
+      MODE="verify-manifest"
+      shift
+      ;;
+    --check-patches)
+      MODE="check-patches"
+      shift
+      ;;
+    --apply-patches)
+      MODE="apply-patches"
+      shift
+      ;;
+    --wine-source)
+      WINE_SOURCE="${2:-}"
+      shift 2
+      ;;
+    --tier)
+      PATCH_TIER="${2:-}"
+      shift 2
       ;;
     --stage-from)
       MODE="stage"
@@ -64,6 +94,69 @@ if [[ ! "$RUNTIME_ID" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ || "$RUNTIME_ID" == *"
   exit 2
 fi
 
+if [[ "$PATCH_TIER" != "all" && "$PATCH_TIER" != "core" && "$PATCH_TIER" != "opt-in" ]]; then
+  echo "error: --tier must be core, opt-in, or all" >&2
+  exit 2
+fi
+
+run_patch_ops() {
+  local op="$1"
+  python3 - "$REPO_ROOT" "$MANIFEST" "$PATCH_TIER" "$op" "$WINE_SOURCE" <<'PY'
+import hashlib, pathlib, subprocess, sys, tomllib
+
+repo_root = pathlib.Path(sys.argv[1]).resolve()
+manifest_path = pathlib.Path(sys.argv[2])
+tier_filter = sys.argv[3]
+op = sys.argv[4]
+wine_source = sys.argv[5]
+
+with manifest_path.open("rb") as fh:
+    data = tomllib.load(fh)
+
+patches = data.get("patches", [])
+selected = [p for p in patches if tier_filter == "all" or p.get("tier") == tier_filter]
+
+if not selected:
+    print(f"No patches matched tier='{tier_filter}'")
+    sys.exit(0)
+
+for p in selected:
+    pid = p["id"]
+    rel = p["path"]
+    expected = p["sha256"]
+    full = (repo_root / rel).resolve()
+    if not str(full).startswith(str(repo_root) + "/") or not full.is_file():
+        print(f"error: patch {pid} missing or outside repo: {rel}", file=sys.stderr)
+        sys.exit(1)
+    actual = hashlib.sha256(full.read_bytes()).hexdigest()
+    if actual != expected:
+        print(f"error: patch {pid} SHA-256 mismatch: expected {expected}, got {actual}", file=sys.stderr)
+        sys.exit(1)
+    print(f"[sha256 ok] {pid} ({p.get('tier')}, {p.get('target_base')}, gate={p.get('env_gate', '-')})")
+
+if op in ("check-patches", "apply-patches"):
+    if not wine_source or not pathlib.Path(wine_source).is_dir():
+        print("error: --wine-source must point to an existing Wine checkout", file=sys.stderr)
+        sys.exit(2)
+    for p in selected:
+        full = (repo_root / p["path"]).resolve()
+        cmd = ["git", "-C", wine_source, "apply"]
+        if op == "check-patches":
+            cmd.append("--check")
+        cmd.append(str(full))
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            print(f"error: {op} failed for {p['id']} ({p['path']}):\n{res.stderr}", file=sys.stderr)
+            sys.exit(1)
+        print(f"[{op} ok] {p['id']}")
+PY
+}
+
+if [[ "$MODE" == "verify-manifest" || "$MODE" == "check-patches" || "$MODE" == "apply-patches" ]]; then
+  run_patch_ops "$MODE"
+  exit 0
+fi
+
 if [[ "$MODE" == "plan" ]]; then
   echo "Cellar Runtime build plan (read-only)"
   echo "  manifest:    $MANIFEST"
@@ -72,6 +165,8 @@ if [[ "$MODE" == "plan" ]]; then
   echo "  wine source: https://www.codeweavers.com/crossover/source (LGPL-2.1)"
   echo "  components:  DXMT (MIT), DXVK (Zlib), MoltenVK (Apache-2.0), vkd3d (LGPL-2.1)"
   echo "  d3dmetal:    not bundled (bind local GPTK path via 'portcellar runtime bind-d3dmetal')"
+  echo "Declared Wine patches:"
+  run_patch_ops "verify-manifest"
   echo "Toolchain check:"
   for tool in clang cmake meson ninja pkg-config bison flex x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc; do
     if command -v "$tool" >/dev/null 2>&1; then

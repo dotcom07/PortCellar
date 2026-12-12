@@ -40,4 +40,16 @@ Neither observation verifies any patched engine.
 
 Add one row per change or family of alternatives. Use a new area only when
 the affected subsystem differs. Directory order never defines application
-order. A future build recipe must select exact files and hashes explicitly.
+order. Register every reviewed patch with its exact SHA-256, `tier`
+(`core` or `opt-in`), `target_base`, optional `PORTCELLAR_WINE_FIX_*`
+environment gate, and `retire_when` condition in
+[../../cellar-runtime/manifest.toml](../../cellar-runtime/manifest.toml).
+
+Verify the patch manifest (read-only) and test patches against a disposable
+Wine checkout with:
+
+```sh
+cargo run --locked -- runtime patches
+./script/build_runtime.sh --verify-manifest
+./script/build_runtime.sh --check-patches --wine-source "${WINE_SOURCE:?}" --tier opt-in
+```

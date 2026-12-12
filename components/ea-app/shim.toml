@@ -1,11 +1,7 @@
-# Cellar Shim: compatibility rules applied before every EA app start.
-# Observed in CrossOver 26.3 on 2026-12-12; see docs/debugging/crossover-launchers.md.
-
-[[rule]]
-id = "ea-desktop-gpu"
-exe = "Program Files/Electronic Arts/EA Desktop/*/EA Desktop/EADesktop.exe"
-append = ["--in-process-gpu", "--use-gl=angle"]
-reason = """
-an observed rule appends these flags. It also adds
-one environment variable that its debug log does not name; that part is not
-reproduced."""
+# Cellar Shim: no disk-rename wrapper for EA app.
+#
+# Dynamic testing on 2026-12-12 (docs/debugging/crossover-launchers.md) showed
+# that replacing EADesktop.exe on disk with an unsigned wrapper broke handoff
+# from EALaunchHelper.exe, while passing "--in-process-gpu --use-gl=angle"
+# directly to EADesktop.exe (configured in recipe.toml) avoids the wrapper
+# completely and rendered a crisp sign-in screen under open-source DXMT and DXVK.

@@ -56,12 +56,13 @@ pub use runtime::{
     bind_local_d3dmetal, delete_application, detect_new_executables, discover_gog_games,
     discover_managed_gog_games, discover_managed_steam_games, discover_runtime_bundles,
     inspect_runtime_bundle, install_application, install_windows_steam, launch_steam_game,
-    list_dependencies, managed_applications, managed_launcher_statuses, open_application,
-    open_windows_steam, parse_gog_game_info, provision_dependencies, read_local_d3dmetal,
-    recommend_graphics_backend, snapshot_executables, validate_local_d3dmetal, CellarSpace,
-    DeleteReport, DependencyInfo, DetectedExecutable, GameRuntimeStage, GenericInstallationRequest,
-    GogGameInfo, InstallationRequest, LauncherStatus, LocalD3dMetalBinding, ManagedInstallation,
-    ProvisionStep, RuntimeBundle, SaveBackupManifest, SteamInstalledGame,
+    list_dependencies, load_wine_patch_manifest, managed_applications, managed_launcher_statuses,
+    open_application, open_windows_steam, parse_gog_game_info, provision_dependencies,
+    read_local_d3dmetal, recommend_graphics_backend, snapshot_executables, validate_local_d3dmetal,
+    verify_wine_patches, CellarSpace, DeleteReport, DependencyInfo, DetectedExecutable,
+    GameRuntimeStage, GenericInstallationRequest, GogGameInfo, InstallationRequest, LauncherStatus,
+    LocalD3dMetalBinding, ManagedInstallation, PatchTier, PatchVerification, ProvisionStep,
+    RuntimeBundle, SaveBackupManifest, SteamInstalledGame, WinePatchEntry, WinePatchManifest,
 };
 pub use state::state_root;
 pub use types::{
