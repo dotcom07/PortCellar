@@ -8,9 +8,11 @@ opt="$(brew --prefix)/opt"
 export PATH="$opt/bison/bin:$opt/flex/bin:$opt/llvm@21/bin:$opt/lld@21/bin:$opt/../bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export M4="$opt/m4/bin/m4"
 export CC="/usr/bin/clang -arch x86_64" CXX="/usr/bin/clang++ -arch x86_64" MACOSX_DEPLOYMENT_TARGET=14.0
-export CFLAGS="-O2 -g0" CXXFLAGS="-O2 -g0"
+# Keep the build directory out of published binaries.
+map="-ffile-prefix-map=$base=/winecx"
+export CFLAGS="-O2 -g0 $map" CXXFLAGS="-O2 -g0 $map"
 export LDFLAGS="-Wl,-headerpad_max_install_names -Wl,-rpath,@loader_path/../lib -Wl,-rpath,@loader_path/../.. -Wl,-rpath,@loader_path/../../gst -L$gst -L$lib"
-export i386_CC=i686-w64-mingw32-gcc x86_64_CC=x86_64-w64-mingw32-gcc CROSSCFLAGS="-O2 -g0"
+export i386_CC=i686-w64-mingw32-gcc x86_64_CC=x86_64-w64-mingw32-gcc CROSSCFLAGS="-O2 -g0 $map"
 export ac_cv_lib_soname_vulkan="" ac_cv_lib_soname_MoltenVK="@rpath/libMoltenVK.dylib"
 export ac_cv_lib_soname_gnutls="@rpath/libgnutls.30.dylib" ac_cv_lib_soname_freetype="@rpath/libfreetype.6.dylib" ac_cv_lib_soname_SDL2="@rpath/libSDL2-2.0.0.dylib"
 export PKG_CONFIG_LIBDIR=/dev/null
@@ -33,7 +35,8 @@ done
 for dylib in "$lib"/{libMoltenVK,libgnutls.30,libfreetype.6,libSDL2-2.0.0}.dylib "$gst/libgstreamer-1.0.0.dylib"; do
     lipo "$dylib" -verify_arch x86_64
 done
-/bin/bash "$base/sources/wine/configure" --build=x86_64-apple-darwin$(uname -r) --prefix="$base/install" --enable-archs=i386,x86_64 --disable-tests --without-x --without-dbus --without-sane --without-v4l2 --without-alsa --without-oss --without-pulse --without-cups --without-pcap --without-usb --without-gphoto --without-krb5 --without-inotify > ../configure.log 2>&1 || { tail -24 ../configure.log; exit 1; }
+/bin/bash "$base/sources/wine/configure" --build=x86_64-apple-darwin$(uname -r) --prefix=/opt/portcellar-wine --enable-archs=i386,x86_64 --disable-tests --without-x --without-dbus --without-sane --without-v4l2 --without-alsa --without-oss --without-pulse --without-cups --without-pcap --without-usb --without-gphoto --without-krb5 --without-inotify > ../configure.log 2>&1 || { tail -24 ../configure.log; exit 1; }
 tail -20 ../configure.log
 make -j"${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 8)}" > ../make.log 2>&1 || { grep -m12 -E 'error:|\*\*\*' ../make.log; exit 1; }
-make install > ../install.log 2>&1 || { tail -20 ../install.log; exit 1; }
+make install DESTDIR="$base/stage" > ../install.log 2>&1 || { tail -20 ../install.log; exit 1; }
+mv "$base/stage/opt/portcellar-wine" "$base/install"

@@ -42,11 +42,9 @@ python3 "$REPO_ROOT/script/wine_sources.py" fetch-winecx "$CELLAR_ROOT" "$STAGE"
 python3 "$REPO_ROOT/script/wine_sources.py" check-patches "$CELLAR_ROOT" "$STAGE/sources/wine" core
 
 # 4. Copy PortCellar build recipe, patch queues, scripts, notices, licenses, and tests.
+# Only tracked files: ignored local notes and build output must not ship.
 copy_rel() {
-  local rel="$1"
-  local dest="$STAGE/$rel"
-  mkdir -p "$(dirname "$dest")"
-  cp -R "$REPO_ROOT/$rel" "$dest"
+  git -C "$REPO_ROOT" ls-files -z -- "$1" | (cd "$REPO_ROOT" && tar --null -T - -cf -) | tar -xf - -C "$STAGE"
 }
 
 copy_rel "LICENSE"
