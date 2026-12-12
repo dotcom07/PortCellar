@@ -65,6 +65,9 @@ fn run(args: Vec<OsString>) -> Result<()> {
         [area, cmd, rest @ ..] if area == "isaac" && cmd == "play" => isaac_play(rest),
         [area, cmd, rest @ ..] if area == "isaac" && cmd == "launch" => launch(rest),
         [area, cmd, rest @ ..] if area == "game" && cmd == "profiles" => game_profiles(rest),
+        [area, cmd, rest @ ..] if area == "game" && cmd == "discover" => {
+            game_modules::discover(rest)
+        }
         [area, cmd, rest @ ..] if area == "game" && cmd == "installation" => {
             game_installation::installation(rest)
         }
@@ -145,6 +148,7 @@ fn print_help() {
     println!(
         "  portcellar isaac launch [--mode steam|native|direct|wine-steam|wine-direct] [--dry-run] [--detach] [--wait] [--wait-login] [--legacy-login] [--capture-wine-log] [--login-timeout-seconds N] [--launch-timeout-seconds N] [--stable-seconds N]"
     );
+    println!("  portcellar game discover [--root DIR | --modules DIR]");
     println!("  portcellar game profiles [--root PATH]");
     println!("  portcellar game installation create --root DIR --id ID --module MODULE --variant VARIANT --profile PROFILE --source-root DIR --wine FILE [--module-root DIR] [--dxmt-root DIR]");
     println!(

@@ -11,13 +11,13 @@ mod types;
 
 pub use analyze::{
     analyze_game, analyze_local_game, analyze_steam_client, collect_porting_analysis,
-    collect_steam_client_analysis, write_local_game_analysis_artifacts,
-    write_porting_analysis_artifacts, write_steam_client_analysis_artifacts, GamePortingAnalysis,
-    GameProfileCandidate, LocalGameAnalysis, LocalGameAnalysisArtifacts, PeSummary,
-    PortingAnalysisArtifacts, RuntimeSnapshot, SteamAppManifest, SteamCefTargetAnalysis,
-    SteamClientAnalysis, SteamClientAnalysisArtifacts, SteamClientAnalysisOptions,
-    SteamClientBinary, SteamClientProbe, SteamClientProbeTick, SteamLogAnalysis,
-    SteamPackageAnalysis, WindowsExeCandidate, LOCAL_GAME_ANALYSIS_VERSION,
+    collect_steam_client_analysis, discover_games, write_local_game_analysis_artifacts,
+    write_porting_analysis_artifacts, write_steam_client_analysis_artifacts, DiscoveryEntry,
+    GameDiscovery, GamePortingAnalysis, GameProfileCandidate, LocalGameAnalysis,
+    LocalGameAnalysisArtifacts, PeSummary, PortingAnalysisArtifacts, RuntimeSnapshot,
+    SteamAppManifest, SteamCefTargetAnalysis, SteamClientAnalysis, SteamClientAnalysisArtifacts,
+    SteamClientAnalysisOptions, SteamClientBinary, SteamClientProbe, SteamClientProbeTick,
+    SteamLogAnalysis, SteamPackageAnalysis, WindowsExeCandidate, LOCAL_GAME_ANALYSIS_VERSION,
     PORTING_ANALYSIS_VERSION,
 };
 pub use anchors::{

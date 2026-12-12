@@ -51,6 +51,13 @@ struct Binding {
     profile: toml::Table,
 }
 
+pub(crate) struct InstallationSummary {
+    pub id: String,
+    pub module_id: String,
+    pub profile_name: String,
+    pub staged_exe: Option<PathBuf>,
+}
+
 #[derive(Debug)]
 pub struct ManagedInstallation {
     root: PathBuf,
@@ -137,6 +144,24 @@ impl ManagedInstallation {
             root.parent()
                 .ok_or_else(|| invalid("installation has no parent"))?,
         )?;
+        let (binding, profile) = Self::read_binding(&root)?;
+        let source = regular_directory(&binding.source_root)?;
+        if source.starts_with(&root) || root.starts_with(&source) || binding.wine.starts_with(&root)
+        {
+            return Err(invalid("overlapping installation inputs"));
+        }
+        let binding_sha256 = sha256(&root.join(BINDING))?;
+        let installation = Self {
+            root,
+            binding,
+            binding_sha256,
+            profile,
+        };
+        installation.recheck()?;
+        Ok(installation)
+    }
+
+    fn read_binding(root: &Path) -> Result<(Binding, GenericGameProfile)> {
         let binding: Binding = read_record(&root.join(BINDING))?;
         for value in [
             &binding.id,
@@ -158,20 +183,27 @@ impl ManagedInstallation {
         if !binding.source_root.is_absolute() || !binding.wine.is_absolute() {
             return Err(invalid("installation inputs must be absolute"));
         }
-        let source = regular_directory(&binding.source_root)?;
-        if source.starts_with(&root) || root.starts_with(&source) || binding.wine.starts_with(&root)
-        {
-            return Err(invalid("overlapping installation inputs"));
+        Ok((binding, profile))
+    }
+
+    // Discovery must not follow paths supplied by an untrusted binding or probe Wine.
+    pub(crate) fn discover(root: &Path) -> Result<Option<InstallationSummary>> {
+        match fs::symlink_metadata(root.join(BINDING)) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(err.into()),
+            Ok(_) => {}
         }
-        let binding_sha256 = sha256(&root.join(BINDING))?;
-        let installation = Self {
-            root,
-            binding,
-            binding_sha256,
-            profile,
-        };
-        installation.recheck()?;
-        Ok(installation)
+        let (binding, profile) = Self::read_binding(root)?;
+        let relative = profile.windows_exe().replace('\\', "/");
+        let staged_exe = confined(root, &format!("stage/game/{relative}"))
+            .ok()
+            .filter(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_file()));
+        Ok(Some(InstallationSummary {
+            id: binding.id,
+            module_id: binding.module_id,
+            profile_name: profile.name().to_owned(),
+            staged_exe,
+        }))
     }
 
     pub fn root(&self) -> &Path {

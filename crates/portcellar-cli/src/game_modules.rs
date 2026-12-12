@@ -61,3 +61,18 @@ pub(crate) fn inspect(args: &[String], single: bool) -> Result<()> {
 fn error(message: &str) -> PortCellarError {
     PortCellarError::Message(message.to_string())
 }
+
+pub(crate) fn discover(args: &[String]) -> Result<()> {
+    let result = match args {
+        [] => portcellar_core::discover_games(None)?,
+        [flag, path] if flag == "--root" && !path.is_empty() => {
+            portcellar_core::discover_games(Some(std::path::Path::new(path)))?
+        }
+        [flag, path] if flag == "--modules" && !path.is_empty() => {
+            portcellar_core::GameDiscovery::profiles(std::path::Path::new(path))?
+        }
+        _ => return Err(error("expected game discover [--root DIR | --modules DIR]")),
+    };
+    serde_json::to_writer(std::io::stdout().lock(), &result)
+        .map_err(|err| error(&format!("cannot write discovery results: {err}")))
+}

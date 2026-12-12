@@ -555,3 +555,29 @@ fn a_pending_stop_blocks_launch_until_owned_recovery() {
         0
     );
 }
+
+#[test]
+fn discovery_uses_only_local_records_and_confined_staged_icons() {
+    let f = Fixture::new("discover");
+    let installation = f.create();
+    let root = installation.root();
+    let broken = f.root.join("broken");
+    fs::create_dir(&broken).unwrap();
+    fs::write(broken.join(".portcellar-installation.toml"), "bad").unwrap();
+    fs::rename(&f.request.source_root, f.root.join("offline")).unwrap();
+    fs::write(f.root.join("offline/Game.exe"), [0; 64]).unwrap();
+    let result = portcellar_core::discover_games(Some(&f.root)).unwrap();
+    assert_eq!(result.skipped, 1);
+    assert_eq!(result.entries.len(), 1);
+    let entry = &result.entries[0];
+    assert_eq!(entry.module_id.as_deref(), Some("example"));
+    assert_eq!(entry.detail, "install-a");
+    assert!(entry.icon_source.is_none());
+    assert!(!root.join("prefix").exists());
+    assert!(!root.join("stage").exists());
+    fs::create_dir(root.join("stage")).unwrap();
+    symlink(f.root.join("offline"), root.join("stage/game")).unwrap();
+    let result = portcellar_core::discover_games(Some(&root)).unwrap();
+    assert!(result.entries[0].icon_source.is_none());
+    assert!(portcellar_core::discover_games(Some(&f.request.wine)).is_err());
+}

@@ -1,0 +1,218 @@
+use super::pe;
+use crate::{
+    parse_key_values, state_root, GameModuleCatalog, GameProfile, ManagedInstallation, Result,
+};
+use serde::Serialize;
+use std::{
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+};
+
+const MAX_RESULTS: usize = 1_000;
+
+#[derive(Debug, Serialize)]
+pub struct DiscoveryEntry {
+    pub kind: &'static str,
+    pub name: String,
+    pub detail: String,
+    pub path: PathBuf,
+    pub module_id: Option<String>,
+    pub icon_source: Option<PathBuf>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GameDiscovery {
+    pub version: u8,
+    pub entries: Vec<DiscoveryEntry>,
+    pub skipped: usize,
+    pub truncated: bool,
+}
+
+impl GameDiscovery {
+    fn empty() -> Self {
+        Self {
+            version: 1,
+            entries: Vec::new(),
+            skipped: 0,
+            truncated: false,
+        }
+    }
+
+    pub fn profiles(root: &Path) -> Result<Self> {
+        let root = root.canonicalize()?;
+        let catalog = GameModuleCatalog::load(&root)?;
+        let mut result = Self::empty();
+        for module in &catalog.modules {
+            let game = &module.descriptor;
+            for variant in &game.variants {
+                for route in &variant.profiles {
+                    let profile = module
+                        .profile(&variant.id, &route.id)
+                        .expect("validated profile");
+                    result.entries.push(DiscoveryEntry {
+                        kind: "profile",
+                        name: game.name.clone(),
+                        detail: format!(
+                            "{} / {} · {}",
+                            variant.id,
+                            route.id,
+                            profile.windows_exe()
+                        ),
+                        path: root.join(&game.id).join(&route.path),
+                        module_id: Some(game.id.clone()),
+                        icon_source: None,
+                    });
+                }
+            }
+        }
+        Ok(result)
+    }
+}
+
+/// Without a user-selected folder, inspect only the immediate managed bindings.
+pub fn discover_games(folder: Option<&Path>) -> Result<GameDiscovery> {
+    let mut result = GameDiscovery::empty();
+    let root = folder
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| state_root().join("installations"));
+    if folder.is_none() && !root.try_exists()? {
+        return Ok(result);
+    }
+    let root = root.canonicalize()?;
+    if !root.is_dir() {
+        return Err(std::io::Error::from(std::io::ErrorKind::NotADirectory).into());
+    }
+    let mut pending = vec![(root.clone(), 0)];
+    let mut remaining = 25_000;
+    'scan: while let Some((dir, depth)) = pending.pop() {
+        if result.entries.len() >= MAX_RESULTS {
+            result.truncated = true;
+            break;
+        }
+        match ManagedInstallation::discover(&dir) {
+            Ok(Some(installation)) => {
+                result.entries.push(DiscoveryEntry {
+                    kind: "managed",
+                    name: installation.profile_name,
+                    detail: installation.id,
+                    path: dir,
+                    module_id: Some(installation.module_id),
+                    icon_source: installation.staged_exe,
+                });
+                continue;
+            }
+            Err(_) => {
+                result.skipped += 1;
+                continue;
+            }
+            Ok(None) => {}
+        }
+        if folder.is_none() && depth > 0 {
+            continue;
+        }
+        let children = match fs::read_dir(&dir) {
+            Ok(children) => children,
+            Err(err) if dir == root => return Err(err.into()),
+            Err(_) => {
+                result.skipped += 1;
+                continue;
+            }
+        };
+        for child in children {
+            if remaining == 0 || result.entries.len() >= MAX_RESULTS {
+                result.truncated = true;
+                break 'scan;
+            }
+            remaining -= 1;
+            let Ok((path, kind)) = child.and_then(|item| Ok((item.path(), item.file_type()?)))
+            else {
+                result.skipped += 1;
+                continue;
+            };
+            if kind.is_dir() {
+                if depth < 12 {
+                    pending.push((path, depth + 1));
+                } else {
+                    result.truncated = true;
+                }
+            } else if folder.is_some() && kind.is_file() {
+                match inspect_file(&path) {
+                    Ok(Some(entry)) => result.entries.push(entry),
+                    Ok(None) => {}
+                    Err(_) => result.skipped += 1,
+                }
+            }
+        }
+    }
+    result
+        .entries
+        .sort_by_cached_key(|entry| (entry.name.to_lowercase(), entry.path.clone()));
+    Ok(result)
+}
+
+fn inspect_file(path: &Path) -> std::io::Result<Option<DiscoveryEntry>> {
+    let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+        return Ok(None);
+    };
+    let extension = path.extension().unwrap_or_default().to_ascii_lowercase();
+    let (kind, name, detail) = match extension.to_str() {
+        Some("exe") => {
+            let Some(arch) = pe::executable_arch(&mut fs::File::open(path)?)? else {
+                return Ok(None);
+            };
+            ("executable", stem.to_owned(), format!("Windows · {arch}"))
+        }
+        Some("lnk") => {
+            // Shell Link header size and CLSID. Never resolve or invoke its target.
+            let mut header = [0; 76];
+            fs::File::open(path)?.read_exact(&mut header)?;
+            if header[..20]
+                != [
+                    76, 0, 0, 0, 1, 20, 2, 0, 0, 0, 0, 0, 192, 0, 0, 0, 0, 0, 0, 70,
+                ]
+            {
+                return Ok(None);
+            }
+            (
+                "shortcut",
+                stem.to_owned(),
+                "Windows shortcut · Target unverified".into(),
+            )
+        }
+        Some("acf") => {
+            let Some(id) = stem.strip_prefix("appmanifest_") else {
+                return Ok(None);
+            };
+            if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+                return Ok(None);
+            }
+            let mut text = String::new();
+            fs::File::open(path)?
+                .take(262145)
+                .read_to_string(&mut text)?;
+            if text.len() > 262144 {
+                return Ok(None);
+            }
+            let values = parse_key_values(&text);
+            if values.get("appid").map(String::as_str) != Some(id) {
+                return Ok(None);
+            }
+            let name = values
+                .get("name")
+                .filter(|s| !s.trim().is_empty() && s.len() <= 1024)
+                .cloned()
+                .unwrap_or_else(|| format!("Steam app {id}"));
+            ("steam", name, format!("Steam App ID {id}"))
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(DiscoveryEntry {
+        kind,
+        name,
+        detail,
+        path: path.to_path_buf(),
+        module_id: None,
+        icon_source: (kind == "executable").then(|| path.to_path_buf()),
+    }))
+}

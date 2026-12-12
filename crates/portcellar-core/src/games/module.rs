@@ -83,7 +83,13 @@ impl GameModuleCatalog {
         self.modules
             .iter()
             .find(|entry| entry.descriptor.id == module)?
-            .profiles
+            .profile(variant, profile)
+    }
+}
+
+impl GameModule {
+    pub(crate) fn profile(&self, variant: &str, profile: &str) -> Option<&GenericGameProfile> {
+        self.profiles
             .get(&(variant.to_string(), profile.to_string()))
     }
 }

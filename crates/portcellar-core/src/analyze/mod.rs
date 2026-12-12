@@ -1,3 +1,5 @@
+mod library;
+pub use library::{discover_games, DiscoveryEntry, GameDiscovery};
 mod discovery;
 mod local;
 mod pe;

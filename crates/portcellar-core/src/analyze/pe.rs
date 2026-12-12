@@ -218,3 +218,25 @@ fn subsystem_name(subsystem: u16) -> Option<&'static str> {
         _ => None,
     }
 }
+
+/// Read only the DOS and COFF headers when indexing a directory.
+pub(super) fn executable_arch(file: &mut fs::File) -> std::io::Result<Option<&'static str>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut dos = [0; 64];
+    file.read_exact(&mut dos)?;
+    if &dos[..2] != b"MZ" {
+        return Ok(None);
+    }
+    let offset = u32::from_le_bytes(dos[60..].try_into().unwrap());
+    file.seek(SeekFrom::Start(offset.into()))?;
+    let mut coff = [0; 26];
+    file.read_exact(&mut coff)?;
+    let flags = u16::from_le_bytes([coff[22], coff[23]]);
+    if &coff[..4] != b"PE\0\0"
+        || flags & 0x2002 != 2
+        || !matches!(read_u16(&coff, 24), Some(0x10b | 0x20b))
+    {
+        return Ok(None);
+    }
+    Ok(machine_name(u16::from_le_bytes([coff[4], coff[5]])))
+}

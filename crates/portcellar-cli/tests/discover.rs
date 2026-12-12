@@ -1,0 +1,78 @@
+use std::{fs, path::Path, process::Command};
+
+fn discover(state: &Path, args: &[&str]) -> serde_json::Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_portcellar"))
+        .args(["game", "discover"])
+        .args(args)
+        .env("PORTCELLAR_STATE_ROOT", state)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["version"], 1);
+    json
+}
+
+#[test]
+fn discovers_distinct_sources_without_executing_or_writing_state() {
+    let root = std::env::temp_dir().join(format!("pc-discovery-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let state = root.join("missing");
+    assert_eq!(
+        discover(&state, &[])["entries"].as_array().unwrap().len(),
+        0
+    );
+    let folder = root.join("Demo café");
+    fs::create_dir(&folder).unwrap();
+    fs::write(
+        folder.join("appmanifest_123.acf"),
+        "\"appid\" \"123\"\n\"name\" \"Test Game\"\n",
+    )
+    .unwrap();
+    fs::write(folder.join("appmanifest_456.acf"), "\"appid\" \"999\"\n").unwrap();
+    fs::write(folder.join("fake.exe"), "invalid").unwrap();
+    fs::write(folder.join("broken.lnk"), b"invalid").unwrap();
+    let mut link = [0u8; 76];
+    link[..20].copy_from_slice(&[
+        76, 0, 0, 0, 1, 20, 2, 0, 0, 0, 0, 0, 192, 0, 0, 0, 0, 0, 0, 70,
+    ]);
+    fs::write(folder.join("Demo.LNK"), link).unwrap();
+    let mut pe = [0u8; 512];
+    pe[..2].copy_from_slice(b"MZ");
+    pe[60] = 128;
+    pe[128..134].copy_from_slice(b"PE\0\0\x4c\x01");
+    pe[148] = 224;
+    pe[150] = 2;
+    pe[152..154].copy_from_slice(&[11, 1]);
+    fs::write(folder.join("Launch.EXE"), pe).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&root, folder.join("loop")).unwrap();
+        std::os::unix::fs::symlink(folder.join("Launch.EXE"), root.join("alias.exe")).unwrap();
+    }
+    let args = ["--root", root.to_str().unwrap()];
+    let result = discover(&state, &args);
+    assert_eq!(result, discover(&state, &args));
+    let rows = result["entries"].as_array().unwrap();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    for (kind, title) in [
+        ("steam", "Test Game"),
+        ("shortcut", "Demo"),
+        ("executable", "Launch"),
+    ] {
+        assert!(rows
+            .iter()
+            .any(|row| row["kind"] == kind && row["name"] == title));
+    }
+    let modules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../modules");
+    let profiles = discover(&state, &["--modules", modules.to_str().unwrap()]);
+    let profiles = profiles["entries"].as_array().unwrap();
+    assert!(!profiles.is_empty());
+    assert!(profiles.iter().all(|row| row["kind"] == "profile"));
+    assert!(!state.exists());
+    fs::remove_dir_all(root).unwrap();
+}
