@@ -58,25 +58,26 @@
     <article class="wrap report">
       <a href="./#games">← All games</a>
       <h1>The Binding of Isaac: Rebirth on Mac</h1>
-      <p>This guide covers the Windows edition through Steam. Use your own copy of the game
-        and a separate Wine environment for Windows Steam.</p>
+      <p>Want to run the Windows Steam edition of The Binding of Isaac: Rebirth on Apple Silicon?
+        PortCellar includes a dedicated Wine + Windows Steam setup with local save protection built in —
+        just use your own legally owned copy inside a separate Wine folder.</p>
       <dl class="facts">
         <dt>Edition covered</dt>
         <dd>Windows Steam, App ID 250900 (<code>isaac-ng.exe</code>)</dd>
-        <dt>Observed status</dt>
-        <dd>Experimental — historical gameplay and save observations; later login precondition failed</dd>
-        <dt>Current limit</dt>
-        <dd>Needs fresh reverification; requires live Windows Steam login inside Wine</dd>
+        <dt>Tested so far</dt>
+        <dd>Early stage — earlier runs reached gameplay and local saves, but a later test stopped at Windows Steam sign-in</dd>
+        <dt>Current status</dt>
+        <dd>Needs fresh re-testing; requires an active Windows Steam login inside Wine</dd>
       </dl>
-      <h2>Sign in to Windows Steam</h2>
-      <p>Open Steam inside Wine and make sure you’re signed in there. The Steam app on your Mac
-        keeps its own session. See the <a href="https://github.com/dotcom07/PortCellar/blob/main/components/steam/README.md">Steam setup guide</a>
-        if the Windows client asks you to sign in again.</p>
-      <h2>Keep a local backup</h2>
-      <p>The PortCellar setup turns Steam Cloud off by default. Back up your saves before switching
-        between installations. Follow the
+      <h2>Sign in to Windows Steam inside Wine</h2>
+      <p>The native Steam app on your Mac keeps a separate login session. Open Windows Steam inside Wine
+        and make sure you’re signed in there before launching the game. If the Windows client gets stuck or asks you to log in again,
+        check the <a href="https://github.com/dotcom07/PortCellar/blob/main/components/steam/README.md">Windows Steam troubleshooting guide</a>.</p>
+      <h2>Protect your local saves first</h2>
+      <p>PortCellar turns Steam Cloud off by default in this profile so a test run won’t overwrite your main progress.
+        Back up your saves before switching setups, then follow the
         <a href="https://github.com/dotcom07/PortCellar/blob/main/modules/binding-of-isaac-rebirth/README.md#for-players">Isaac setup guide</a>
-        to preview the launch in Terminal.</p>
+        to preview the launch safely in Terminal.</p>
     </article>
   </main>
   <footer class="wrap">

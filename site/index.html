@@ -6,12 +6,12 @@
   <meta name="google-site-verification" content="qYKlDZkNf62DJLe-LyZVZGPDOzISnVkGM5HgCTWa5uU">
   <meta name="msvalidate.01" content="37141A58E18EB7074BCC50E6D2DA8ACD">
   <title>PortCellar | Windows games on Mac with Wine</title>
-  <meta name="description" content="Explore Windows games on Mac with PortCellar, a free, open-source Wine project. Browse games and find setup guides for macOS.">
+  <meta name="description" content="Play Windows games on Mac without a subscription. PortCellar is a free, open-source Wine toolkit with clear game setups and guides for macOS.">
   <link rel="canonical" href="https://dotcom07.github.io/PortCellar/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PortCellar">
   <meta property="og:title" content="PortCellar | Windows games on Mac with Wine">
-  <meta property="og:description" content="Browse Windows games and Wine setup guides for macOS.">
+  <meta property="og:description" content="Free, open-source Wine setups and Mac gaming guides — built for players and developers.">
   <meta property="og:url" content="https://dotcom07.github.io/PortCellar/">
   <meta property="og:image" content="https://dotcom07.github.io/PortCellar/cellar.webp">
   <meta property="og:image:alt" content="A retro Mac and a gamepad in a pixel art wine cellar">
@@ -63,31 +63,31 @@
             "name": "Is PortCellar a free alternative to CrossOver?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "That’s the goal. PortCellar is an independent project. Learn about the free options at https://dotcom07.github.io/PortCellar/crossover-alternative.html."
+              "text": "That’s the goal. PortCellar is free, open source, and independent of CodeWeavers. It’s still early and not a one-click replacement yet — see the full comparison at https://dotcom07.github.io/PortCellar/crossover-alternative.html."
             }
           },
           {
             "@type": "Question",
-            "name": "Can I try it on Apple Silicon?",
+            "name": "Does it work on Apple Silicon Macs?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Start with the Mac gaming guide at https://dotcom07.github.io/PortCellar/windows-games-on-mac.html and check your game’s Windows edition before installing anything."
+              "text": "Yes — Apple Silicon (M-series) Macs are our main test target. Start with our Mac gaming guide at https://dotcom07.github.io/PortCellar/windows-games-on-mac.html and match your game’s exact Windows edition before changing any files."
             }
           },
           {
             "@type": "Question",
-            "name": "Do I need an AI subscription?",
+            "name": "Do I need an AI subscription or special account?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. Contributors can use AI to track down a crash or compare settings. You can read the guides and try the documented setups without an AI account."
+              "text": "No. Contributors sometimes use AI tools to track down crashes faster, but everything we publish is plain documentation and open-source code. You don’t need an AI account to read the guides or use PortCellar."
             }
           },
           {
             "@type": "Question",
-            "name": "What if my game isn’t listed?",
+            "name": "What if my game isn’t listed yet?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "We don’t have a guide for it yet. If you’ve tried it, you can share your experience on GitHub. Include the game edition, your Mac model, macOS version and how far you got. Keep accounts and raw logs private."
+              "text": "We add games one careful setup at a time. If you’ve tested a Windows game on your Mac — or want to help build a new game profile — share your results on GitHub with the game edition, Mac model, macOS version, and how far you got. Keep accounts and raw logs private."
             }
           }
         ]
@@ -110,12 +110,13 @@
     <div class="hero">
       <div class="wrap">
         <h1>Windows games<br><span>on your Mac.</span></h1>
-        <p>Rediscover your PC game library with PortCellar, a free and open-source Wine project for Mac.</p>
+        <p>Play your PC library on macOS without a subscription. PortCellar turns scattered Wine tweaks into clear, open-source game setups.</p>
         <a class="button" href="#games"><span aria-hidden="true">▶</span> Explore games</a>
       </div>
     </div>
     <section class="wrap" id="games">
       <h2>Games</h2>
+      <p>Every game page matches a specific Windows edition, shows what’s been tested honestly, and links straight to the setup steps.</p>
       <ul>
         <li><a href="simcity-4.html">SimCity 4</a></li>
         <li><a href="binding-of-isaac-rebirth.html">The Binding of Isaac: Rebirth</a></li>
@@ -126,46 +127,48 @@
       <h2>Mac gaming guides</h2>
       <ul>
         <li><a href="windows-games-on-mac.html">
-          <div><h3>Play Windows games on Mac for free</h3>Check your library, pick a setup and protect your saves.</div>
+          <div><h3>Play Windows games on Mac for free</h3>Check for a Mac edition first, match your Windows copy, and keep your saves safe.</div>
         </a></li>
         <li><a href="crossover-alternative.html">
-          <div><h3>Looking for a free CrossOver alternative?</h3>Find out what you need to get started with PortCellar.</div>
+          <div><h3>Looking for a free CrossOver alternative?</h3>Compare PortCellar with CrossOver — and see what’s ready to try today.</div>
         </a></li>
         <li><a href="whisky-alternative.html">
-          <div><h3>Moving on from Whisky</h3>Keep your working bottles while you test another setup on Apple Silicon.</div>
+          <div><h3>Moving on from Whisky</h3>Protect working bottles and saves while you test a replacement on Apple Silicon.</div>
         </a></li>
       </ul>
     </section>
     <section class="wrap" id="about">
-      <h2>How it works</h2>
-      <p><a href="https://www.winehq.org/">Wine</a> translates the calls a Windows game makes so your Mac can understand them.
-        PortCellar collects settings and fixes for each game in one place.</p>
-      <p>PortCellar is in early development (maintained at
-        <a href="https://github.com/dotcom07/PortCellar">dotcom07/PortCellar</a>). Browse your library in its built-in Cellar app.
-        To launch a game, you’ll need a source build, your own game files, a compatible Wine build and Terminal.</p>
+      <h2>Built for players and builders</h2>
+      <p><a href="https://www.winehq.org/">Wine</a> lets macOS run Windows games without booting into Windows.
+        Instead of hunting through years of forum threads for working flags and fixes, PortCellar collects tested settings,
+        graphics tweaks, and clear compatibility notes for each game edition in one place.</p>
+      <p>Developed in the open at <a href="https://github.com/dotcom07/PortCellar">dotcom07/PortCellar</a>
+        with a Rust command-line tool and the built-in <strong>Cellar</strong> Mac app (MIT / Apache 2.0), PortCellar keeps every setup readable,
+        inspectable, and easy to improve. It’s still in early development: Cellar lets you browse your library today,
+        while launching a game currently uses Terminal with your own game copy and a compatible Wine build.</p>
     </section>
     <section class="wrap" id="faq">
       <h2>Frequently asked questions</h2>
       <details>
         <summary>Is PortCellar a free alternative to CrossOver?</summary>
-        <p>That’s the goal. PortCellar is an independent project.
-          <a href="crossover-alternative.html">Learn about the free options</a>.</p>
+        <p>That’s the goal. PortCellar is free, open source, and independent of CodeWeavers. It’s still early and not a one-click replacement yet —
+          <a href="crossover-alternative.html">see the full comparison</a>.</p>
       </details>
       <details>
-        <summary>Can I try it on Apple Silicon?</summary>
-        <p>Yes. Start with the <a href="windows-games-on-mac.html">Mac gaming guide</a>
-          and check your game’s Windows edition before installing anything.</p>
+        <summary>Does it work on Apple Silicon Macs?</summary>
+        <p>Yes — Apple Silicon (M-series) Macs are our main test target. Start with our
+          <a href="windows-games-on-mac.html">Mac gaming guide</a> and match your game’s exact Windows edition before changing any files.</p>
       </details>
       <details>
-        <summary>Do I need an AI subscription?</summary>
-        <p>No. Contributors can use AI to track down a crash or compare settings. You can read the guides
-          and try the documented setups without an AI account.</p>
+        <summary>Do I need an AI subscription or special account?</summary>
+        <p>No. Contributors sometimes use AI tools to track down crashes faster, but everything we publish is plain documentation and open-source code.
+          You don’t need an AI account to read the guides or use PortCellar.</p>
       </details>
       <details>
-        <summary>What if my game isn’t listed?</summary>
-        <p>We don’t have a guide for it yet. If you’ve tried it, you can
-          <a href="https://github.com/dotcom07/PortCellar/issues">share your experience on GitHub</a>.
-          Include the game edition, your Mac model, macOS version and how far you got. Keep accounts and raw logs private.</p>
+        <summary>What if my game isn’t listed yet?</summary>
+        <p>We add games one careful setup at a time. If you’ve tested a Windows game on your Mac — or want to help build a new game profile —
+          <a href="https://github.com/dotcom07/PortCellar/issues">share your results on GitHub</a>.
+          Include the game edition, Mac model, macOS version, and how far you got. Keep accounts and raw logs private.</p>
       </details>
     </section>
   </main>

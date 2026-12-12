@@ -58,27 +58,30 @@
     <article class="wrap report">
       <a href="./#games">← All games</a>
       <h1>SimCity 4 on Apple Silicon</h1>
-      <p>Start with your copy of SimCity 4 Deluxe for Windows. Check the version of
-        <code>SimCity 4.exe</code> before choosing a graphics setup.</p>
+      <p>SimCity 4 Deluxe for Windows can run on Apple Silicon Macs with Wine — as long as you match your exact version of
+        <code>SimCity 4.exe</code>. Different releases handle graphics differently, so check your file version before changing any settings.</p>
       <dl class="facts">
         <dt>Editions covered</dt>
-        <dd>Windows Deluxe 1.1.610.0; GOG 1.1.641 investigation</dd>
-        <dt>Observed status</dt>
-        <dd>Experimental — historical manual observations on 1.1.610.0 (launch, region menu, and Getting Started Tutorial terrain)</dd>
-        <dt>Not yet verified</dt>
-        <dd>Long gameplay sessions, varied city save/load, large cities, mods, and Steam edition</dd>
+        <dd>Windows Deluxe 1.1.610.0; separate display notes for GOG 1.1.641</dd>
+        <dt>Tested so far</dt>
+        <dd>Early stage — past hands-on runs on 1.1.610.0 launched the game, rendered the region view, and loaded the Getting Started Tutorial terrain</dd>
+        <dt>Not tested yet</dt>
+        <dd>Long play sessions, varied city saves, large developed cities, plugins/mods, and the Steam edition</dd>
       </dl>
-      <h2>Deluxe 1.1.610.0</h2>
-      <p>This setup uses Wine Staging 11.10 and a patched build of SCGL, the game’s OpenGL renderer.
-        Keep your original installation and saves separate. Follow the
+      <h2>Deluxe 1.1.610.0 (Wine + patched SCGL)</h2>
+      <p>This setup pairs Wine Staging 11.10 with a patched build of SCGL — the open-source OpenGL graphics plugin for SimCity 4 —
+        to avoid blank white textures on Apple Silicon. Keep your original game folder and saves untouched, then follow the
         <a href="https://github.com/dotcom07/PortCellar/blob/main/modules/simcity-4/docs/reproduce.md">SCGL build and launch guide</a>
-        to compile the library and use it with a copy of the game.</p>
-      <p>The game uses <code>-d:opengl</code>. For the separate DirectDraw check at startup, the guide
-        sets <code>WINE_D3D_CONFIG=renderer=vulkan</code> for that launch only.</p>
+        to compile the plugin and test on a separate copy.</p>
+      <p>Launch the game with <code>-d:opengl</code>. For the quick DirectDraw check at startup, the guide
+        also sets <code>WINE_D3D_CONFIG=renderer=vulkan</code> for that run only.</p>
       <h2>GOG 1.1.641</h2>
-      <p>The GOG release handles display modes differently. Keep it in a separate folder and
-        check the <a href="https://github.com/dotcom07/PortCellar/blob/main/modules/simcity-4/docs/windows-1.1.641.md">GOG edition notes</a>
-        before applying any graphics changes.</p>
+      <p>The GOG release handles display modes differently from 1.1.610.0, so a plugin build for one won’t automatically fit the other.
+        Keep your GOG copy in a separate folder and read the
+        <a href="https://github.com/dotcom07/PortCellar/blob/main/modules/simcity-4/docs/windows-1.1.641.md">GOG 1.1.641 notes</a>
+        before tweaking graphics files.</p>
+      <p>Want to help test large cities, save/load, or the Steam release? Check the full
+        <a href="https://github.com/dotcom07/PortCellar/blob/main/modules/simcity-4/README.md">SimCity 4 module on GitHub</a>.</p>
     </article>
   </main>
   <footer class="wrap">

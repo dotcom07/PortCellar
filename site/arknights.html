@@ -58,23 +58,23 @@
     <article class="wrap report">
       <a href="./#games">← All games</a>
       <h1>Arknights PC on Mac</h1>
-      <p>For the Korean PC edition from Yostar, start with a separate copy of your game folder.
-        Other regions use different files and may need different settings.</p>
+      <p>Trying the Korean PC edition of Arknights (Yostar) on macOS? Start with a separate copy of your game folder.
+        Other server regions ship different files and may need different settings.</p>
       <dl class="facts">
         <dt>Edition covered</dt>
         <dd>Windows Korea, Yostar (<code>wine-dxmt</code> profile)</dd>
-        <dt>Observed status</dt>
-        <dd>Experimental — visible game window and 1280 × 720 windowed launch reported on 2026-10-11</dd>
-        <dt>Not yet verified</dt>
-        <dd>Launcher UI, login, and gameplay; resource download hit macOS memory pressure</dd>
+        <dt>Tested so far</dt>
+        <dd>Early stage — a visible game window and 1280 × 720 windowed launch were confirmed on 2026-10-11</dd>
+        <dt>Not tested yet</dt>
+        <dd>Official launcher UI, account sign-in, and gameplay; in-game resource downloads hit macOS memory limits in early tests</dd>
       </dl>
       <h2>Set up Wine and DXMT</h2>
-      <p>DXMT handles Direct3D graphics on your Mac. Follow the
-        <a href="https://github.com/dotcom07/PortCellar/blob/main/modules/arknights/README.md#local-execution">Korean setup guide</a>
-        to select the <code>wine-dxmt</code> profile and point it at your game files, Wine and DXMT.
-        Review the installation plan before launch.</p>
-      <h2>Use a smaller window</h2>
-      <p>To request a 1280 × 720 window, use these display options in the game’s launch arguments.</p>
+      <p>DXMT translates Windows Direct3D 11 graphics into Apple Metal on macOS. Follow the
+        <a href="https://github.com/dotcom07/PortCellar/blob/main/modules/arknights/README.md#local-execution">Korean Arknights setup guide</a>
+        to select the <code>wine-dxmt</code> profile and point it at your game folder, Wine build, and DXMT files.
+        Always preview the installation plan before launching.</p>
+      <h2>Start in a 1280 × 720 window</h2>
+      <p>Running in a fixed window keeps startup predictable while testing. Pass these display options in the game’s launch arguments:</p>
       <p><code>-screen-fullscreen 0 -screen-width 1280 -screen-height 720</code></p>
     </article>
   </main>

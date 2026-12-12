@@ -30,8 +30,8 @@
       },
       {
         "@type": "Article",
-        "headline": "After Whisky on Apple Silicon",
-        "description": "How to protect a working Whisky bottle and evaluate alternatives on Apple Silicon Macs.",
+        "headline": "Moving on from Whisky on Apple Silicon",
+        "description": "How to protect a working Whisky bottle and saves while choosing a replacement on Apple Silicon Macs.",
         "inLanguage": "en",
         "image": "https://dotcom07.github.io/PortCellar/cellar.webp",
         "author": { "@type": "Organization", "name": "PortCellar", "url": "https://github.com/dotcom07/PortCellar" },
@@ -57,14 +57,14 @@
   <main>
     <article class="wrap report">
       <a href="./#guides">← Mac gaming guides</a>
-      <h1>After Whisky on Apple Silicon</h1>
+      <h1>Moving on from Whisky on Apple Silicon</h1>
       <p>The <a href="https://github.com/Whisky-App/Whisky#maintenance-notice">Whisky maintainers</a>
-        say the app is no longer actively maintained and games may break. If your game still runs, keep that setup while
-        you test a replacement. Make sure you can reload a save before you switch.</p>
-      <h2>Can PortCellar open a Whisky bottle?</h2>
-      <p>No. A bottle is a folder that holds a Windows environment, including installed programs,
-        settings and sometimes your saves. Whisky lets you manage bottles in its app.
-        PortCellar’s standalone setup creates a fresh environment for each new installation.</p>
+        have announced that the app is no longer actively maintained, so future macOS or game updates may break existing setups.
+        If a game still runs in Whisky today, don’t rush to delete it — keep that bottle safe until a replacement proves it can load your save.</p>
+      <h2>Can PortCellar open my Whisky bottle?</h2>
+      <p>No. A bottle is a self-contained folder holding a Windows environment, your installed game, and often your save files.
+        Rather than modifying an existing Whisky bottle, PortCellar creates a fresh, isolated folder for each new game setup
+        so testing something new never risks what already works.</p>
       <div class="table-wrap">
         <table>
           <thead>
@@ -76,45 +76,45 @@
           </thead>
           <tbody>
             <tr>
-              <td>Maintenance</td>
+              <td>Status</td>
               <td>No longer actively maintained</td>
-              <td>Active experimental development</td>
+              <td>Active, early-stage open-source project</td>
             </tr>
             <tr>
-              <td>Bottle reuse</td>
-              <td>Manages its own Wine bottles</td>
-              <td>Does not open Whisky bottles; creates fresh installs</td>
+              <td>Existing bottles</td>
+              <td>Creates and manages its own Wine bottles</td>
+              <td>Leaves Whisky bottles untouched; starts fresh</td>
             </tr>
             <tr>
-              <td>Launch workflow</td>
-              <td>Graphical macOS bottle manager</td>
-              <td>Cellar scans folders; launching requires source build &amp; Terminal</td>
+              <td>How you launch</td>
+              <td>Point-and-click Mac app</td>
+              <td>Cellar browses folders; Terminal launches games today</td>
             </tr>
             <tr>
-              <td>Game profiles</td>
-              <td>General Wine/GPTK bottle settings</td>
-              <td>Edition-specific profiles and compatibility records</td>
+              <td>Game fixes</td>
+              <td>General bottle toggles</td>
+              <td>Dedicated, version-matched setup notes per game</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <h2>Before changing anything</h2>
-      <p><strong>Record the setup.</strong> Note your macOS version, game edition, store, launch options,
-        graphics settings and mods. If the problem starts with an update, write down whether the launcher
+      <h2>Before you change anything</h2>
+      <p><strong>Write down what works right now.</strong> Note your macOS version, exact game edition (Steam, GOG, or standalone),
+        launch options, graphics settings, and mods. If something broke after an update, note whether the launcher
         or the game itself stopped opening.</p>
-      <p><strong>Protect the save.</strong> Quit the game and its launcher. Back up the bottle and any
-        saves stored outside it. Check the game’s own save location, since a shortcut to a Mac folder
-        inside the bottle may point to files outside your backup.</p>
-      <h2>Choose a replacement by what broke</h2>
-      <p><strong>You need a graphical launcher.</strong> Keep your bottle while you evaluate other Mac apps.
-        PortCellar’s Cellar app can scan a folder, but it can’t launch games from a bottle.</p>
-      <p><strong>Windows Steam won’t sign in.</strong> Open Steam inside Wine before changing game settings.
-        Your Mac’s Steam login doesn’t carry over to the Windows client.</p>
+      <p><strong>Back up your saves first.</strong> Quit the game and its launcher, then copy both the Whisky bottle and any
+        saves stored outside it. Check the game’s actual save folder, since shortcuts inside a bottle can point
+        straight into your Mac’s Documents folder.</p>
+      <h2>Pick your next step by what you need</h2>
+      <p><strong>You want a point-and-click launcher today.</strong> Keep your working bottle while you compare other graphical Mac apps.
+        PortCellar’s Cellar app scans game folders cleanly, but it can’t launch games from a Whisky bottle.</p>
+      <p><strong>Windows Steam won’t sign in.</strong> Open Windows Steam inside Wine and sign in there before changing game settings.
+        Your Mac Steam login doesn’t carry over to the Windows client.</p>
       <p><strong>You have a standalone Windows copy.</strong> Check the <a href="./#games">game list</a>
-        for an edition match. Use a separate installation and a clean game copy. Never point a new setup at your only bottle.</p>
-      <h2>Test the move</h2>
-      <p>Start a new game in a spare slot, save, quit and reopen it. Check controls and audio in a real scene.
-        Keep the original backup until you’ve also loaded a copy of your old save and checked your progress.</p>
+        for an edition match, copy the game into a clean folder, and test separately. Never point a new tool at your only working bottle.</p>
+      <h2>Verify before you clean up</h2>
+      <p>Start a test game in a spare slot, save, quit, and reopen it. Check controls, sound, and graphics in real play.
+        Keep your original backup until you’ve also loaded a copy of your real save and confirmed your progress is intact.</p>
     </article>
   </main>
   <footer class="wrap">

@@ -7,7 +7,7 @@
 - Status: Experimental source repository. There is no turnkey player installer or bundled Wine/CrossOver runtime.
 - Requirements: macOS 14 or later (Xcode for the Cellar app), Rust 1.89 or newer, Terminal, a compatible Wine build, and the user's own legally obtained Windows game files.
 - Safety: Wine does not sandbox Windows programs. Keep original game installations and saves backed up separately.
-- Disambiguation: PortCellar focuses on reproducible game-specific modules, binary/ABI investigation records (such as SCGL for SimCity 4), DXMT/Wine profiles, and managed standalone installations.
+- Disambiguation: PortCellar focuses on reproducible game-specific setup profiles, open-source troubleshooting guides (such as SCGL graphics fixes for SimCity 4 and DXMT/Wine profiles for Arknights), and isolated standalone installations.
 
 ## Website pages
 
