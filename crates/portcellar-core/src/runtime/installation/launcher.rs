@@ -644,6 +644,17 @@ fn setup(
     let stores = regular_directory(&stores)?;
     let root = confined(&stores, &recipe.id)?;
     let source = confined(&stores, &format!("{}-setup", recipe.id))?;
+    if root.try_exists()? && find_client(&root, recipe)?.is_none() {
+        // A setup that never produced the application (for example one bound to a
+        // runtime removed by an app update) is kept aside instead of blocking a retry.
+        if let Err(err) = load_owned(&root, wine, &source, app) {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            let aside = confined(&stores, &format!("{}.incomplete-{stamp}", recipe.id))?;
+            fs::rename(&root, &aside).map_err(|_| err)?;
+        }
+    }
     let installation = if root.try_exists()? {
         load_owned(&root, wine, &source, app)?
     } else {
@@ -1055,6 +1066,37 @@ esac
             "unexpected error: {drift_err}"
         );
         assert_eq!(fs::read(&save_file).unwrap(), b"important-save");
+
+        // An unfinished setup bound to a removed runtime is set aside, not a dead end.
+        let fresh = state.join("fresh");
+        fs::create_dir_all(fresh.join("runtimes")).unwrap();
+        let old_wine = fresh.join("runtimes/old-wine");
+        fs::create_dir_all(&old_wine).unwrap();
+        fs::copy(&alpha1_wine, old_wine.join("wine")).unwrap();
+        fs::copy(
+            alpha1_wine.with_file_name("wineserver"),
+            old_wine.join("wineserver"),
+        )
+        .unwrap();
+        assert!(setup(&fresh, &old_wine.join("wine"), &app, |_, _, p| {
+            Ok(fs::write(p, b"wrong")?)
+        })
+        .is_err());
+        assert!(find_client(&fresh.join("stores/steam"), &app.recipe)
+            .unwrap()
+            .is_none());
+        fs::remove_dir_all(&old_wine).unwrap();
+        setup(&fresh, &alpha2_wine, &app, |_, _, p| {
+            Ok(fs::write(p, b"inst")?)
+        })
+        .unwrap();
+        assert!(managed_client(&fresh, &app).is_some());
+        let aside: Vec<_> = fs::read_dir(fresh.join("stores"))
+            .unwrap()
+            .filter_map(|e| e.unwrap().file_name().into_string().ok())
+            .filter(|n| n.starts_with("steam.incomplete-"))
+            .collect();
+        assert_eq!(aside.len(), 1);
 
         // Removing the originally bound runtime reports loss clearly and preserves the prefix.
         fs::remove_dir_all(state.join("runtimes/wine-staging-11.23")).unwrap();
