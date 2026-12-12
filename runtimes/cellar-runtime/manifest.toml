@@ -90,6 +90,50 @@ bind_command = "portcellar runtime bind-d3dmetal --path /path/to/gptk/lib --conf
 # ---------------------------------------------------------------------------
 
 [[patches]]
+id = "macos-loopback-bind"
+path = "runtimes/wine/patches/network/macos-loopback-bind.patch"
+sha256 = "33f3d5d6c77b8c9a18c44640b00bc619c145a24ab6b04340b907019b96f03642"
+subsystem = "network"
+tier = "core"
+target_base = "wine-11.13"
+env_gate = "PORTCELLAR_WINE_FIX_LOOPBACK_BIND"
+retire_when = "upstream wineserver maps non-127.0.0.1 loopback binds to 127.0.0.1 on macOS"
+reason = "Rewrites IPv4 127.x.y.z loopback bind() to 127.0.0.1 on macOS lo0 (fixes GOG Galaxy local IPC bind)."
+
+[[patches]]
+id = "default-winstation"
+path = "runtimes/wine/patches/windowing/default-winstation.patch"
+sha256 = "f8d034124c22ad9857ad89106994266b07e359910c5a9d344740fe57ee9bdb5b"
+subsystem = "windowing"
+tier = "core"
+target_base = "wine-11.13"
+env_gate = "PORTCELLAR_WINE_FIX_DEFAULT_WINSTATION"
+retire_when = "Epic Games Launcher and service children open interactively on default WinSta0\\Default without override"
+reason = "Routes non-default lpDesktop child processes to WinSta0\\Default when gated (fixes Epic Games Launcher window station)."
+
+[[patches]]
+id = "programdata-acl-fallback"
+path = "runtimes/wine/patches/process/programdata-acl-fallback.patch"
+sha256 = "7339a5e8286db63c80e0c929f9a18830b3db93efb627763fe00d0cfae6395397"
+subsystem = "process"
+tier = "core"
+target_base = "wine-11.13"
+env_gate = "PORTCELLAR_WINE_FIX_LAUNCHER_ACL"
+retire_when = "upstream advapi32 ACL handling supports Battle.net Agent and Epic ProgramData security descriptors natively"
+reason = "Prevents restrictive ProgramData SetNamedSecurityInfoW failures from locking out Battle.net Agent and Epic updaters."
+
+[[patches]]
+id = "macos-launcher-activation"
+path = "runtimes/wine/patches/windowing/macos-launcher-activation.patch"
+sha256 = "7eda48d413368f5d2cd4fa57e632cf65fdb63c471a430a4df3a2e4cefc8399ba"
+subsystem = "windowing"
+tier = "core"
+target_base = "wine-11.13"
+env_gate = "PORTCELLAR_WINE_FIX_MAC_ACTIVATION"
+retire_when = "upstream winemac.drv reliably activates initial launcher and auth popup windows on macOS"
+reason = "Ensures initial non-noForeground windows activate and accept focus on macOS for Steam, Epic, GOG, Battle.net, and Rockstar."
+
+[[patches]]
 id = "apple-opengl-wine-11-10"
 path = "runtimes/wine/patches/graphics/apple-opengl-wine-11.10.patch"
 sha256 = "05f23b48fbbac6947217cd4188e6e261faeea1bc79214798bb1b824626bb7dd5"

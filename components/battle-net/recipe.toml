@@ -18,3 +18,5 @@ exe = 'C:\Program Files (x86)\Battle.net\Battle.net Launcher.exe'
 [environment]
 # CrossOver disables Blizzard's system survey, which crashed Wine.
 WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml=;systemsurvey.exe=d"
+PORTCELLAR_WINE_FIX_LAUNCHER_ACL = "1"
+PORTCELLAR_WINE_FIX_MAC_ACTIVATION = "1"

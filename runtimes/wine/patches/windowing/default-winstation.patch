@@ -1,0 +1,23 @@
+diff --git a/dlls/kernelbase/process.c b/dlls/kernelbase/process.c
+index 25b3f4f..47373e4 100644
+--- a/dlls/kernelbase/process.c
++++ b/dlls/kernelbase/process.c
+@@ -174,7 +174,17 @@ static RTL_USER_PROCESS_PARAMETERS *create_process_params( const WCHAR *filename
+     RtlInitUnicodeString( &curdirW, cur_dir );
+     RtlInitUnicodeString( &cmdlineW, cmdline );
+     RtlInitUnicodeString( &titleW, startup->lpTitle ? startup->lpTitle : imagepath );
+-    RtlInitUnicodeString( &desktopW, startup->lpDesktop );
++    {
++        WCHAR fix_flag[4];
++        const WCHAR *desktop = startup->lpDesktop;
++        if (GetEnvironmentVariableW( L"PORTCELLAR_WINE_FIX_DEFAULT_WINSTATION", fix_flag, ARRAY_SIZE(fix_flag) ) == 1
++                && fix_flag[0] == '1'
++                && desktop && desktop[0] && wcsicmp( desktop, L"WinSta0\\Default" ))
++        {
++            desktop = L"WinSta0\\Default";
++        }
++        RtlInitUnicodeString( &desktopW, desktop );
++    }
+     runtimeW.Buffer = (WCHAR *)startup->lpReserved2;
+     runtimeW.Length = runtimeW.MaximumLength = startup->cbReserved2;
+     if (RtlCreateProcessParametersEx( &params, &imageW, NULL, cur_dir ? &curdirW : NULL,

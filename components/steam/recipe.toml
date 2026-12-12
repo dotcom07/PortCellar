@@ -21,6 +21,7 @@ restart_exit_code = 42
 
 [environment]
 WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml="
+PORTCELLAR_WINE_FIX_MAC_ACTIVATION = "1"
 
 [[registry]]
 key = 'HKCU\Software\Wine\Mac Driver'

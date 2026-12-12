@@ -18,3 +18,4 @@ exe = 'C:\Program Files\Rockstar Games\Launcher\Launcher.exe'
 
 [environment]
 WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml="
+PORTCELLAR_WINE_FIX_MAC_ACTIVATION = "1"

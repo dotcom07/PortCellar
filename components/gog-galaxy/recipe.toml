@@ -25,3 +25,5 @@ args = ["--in-process-gpu", "--use-gl=swiftshader"]
 [environment]
 # CrossOver disables the in-game overlay process.
 WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml=;GalaxyOverlay.exe=d"
+PORTCELLAR_WINE_FIX_LOOPBACK_BIND = "1"
+PORTCELLAR_WINE_FIX_MAC_ACTIVATION = "1"

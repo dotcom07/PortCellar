@@ -1,0 +1,22 @@
+diff --git a/dlls/winemac.drv/cocoa_window.m b/dlls/winemac.drv/cocoa_window.m
+index 6b0ab11..370bcb2 100644
+--- a/dlls/winemac.drv/cocoa_window.m
++++ b/dlls/winemac.drv/cocoa_window.m
+@@ -1790,12 +1790,15 @@ - (void) orderBelow:(WineWindow*)prev orAbove:(WineWindow*)next activate:(BOOL)a
+             WineWindow* parent;
+             WineWindow* child;
+ 
+-            [controller transformProcessToForeground:!self.preventsAppActivation];
++            const char *pc_activate = getenv("PORTCELLAR_WINE_FIX_MAC_ACTIVATION");
++            BOOL force_activate = pc_activate && strcmp(pc_activate, "1") == 0
++                && ![self isVisible] && !self.noForeground;
++            [controller transformProcessToForeground:(!self.preventsAppActivation || force_activate)];
+             if ([NSApp isHidden])
+                 [NSApp unhide:nil];
+             wasVisible = [self isVisible];
+ 
+-            if (activate)
++            if (activate || force_activate)
+                 [controller tryToActivateIgnoringOtherApps:YES];
+ 
+             NSDisableScreenUpdates();

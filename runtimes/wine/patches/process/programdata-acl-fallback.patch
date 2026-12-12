@@ -1,0 +1,23 @@
+diff --git a/dlls/advapi32/security.c b/dlls/advapi32/security.c
+index 8310a4a..742ec32 100644
+--- a/dlls/advapi32/security.c
++++ b/dlls/advapi32/security.c
+@@ -2444,6 +2444,18 @@ DWORD WINAPI SetNamedSecurityInfoW(LPWSTR pObjectName,
+             err = SetSecurityInfo( handle, ObjectType, SecurityInfo, psidOwner, psidGroup, pDacl, pSacl );
+             CloseHandle( handle );
+         }
++        if (err == ERROR_ACCESS_DENIED || err == ERROR_INVALID_OWNER || err == ERROR_PRIVILEGE_NOT_HELD)
++        {
++            WCHAR fix_flag[4];
++            if (GetEnvironmentVariableW( L"PORTCELLAR_WINE_FIX_LAUNCHER_ACL", fix_flag, ARRAY_SIZE(fix_flag) ) == 1
++                    && fix_flag[0] == '1'
++                    && (wcsstr( pObjectName, L"ProgramData" ) || wcsstr( pObjectName, L"programdata" )))
++            {
++                WARN( "PORTCELLAR_WINE_FIX_LAUNCHER_ACL: ignoring ACL failure %lu on %s\n",
++                      err, debugstr_w(pObjectName) );
++                err = ERROR_SUCCESS;
++            }
++        }
+         break;
+     default:
+         FIXME( "Object type %d is not currently supported.\n", ObjectType );

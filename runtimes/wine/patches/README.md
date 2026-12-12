@@ -6,10 +6,14 @@ source change. No catalog, installation or launch command applies these files.
 
 | Area | Candidate | Scope and limits |
 | --- | --- | --- |
-| Graphics | [Apple OpenGL, Wine 11.10](graphics/apple-opengl-wine-11.10.patch) or [Wine 11.13](graphics/apple-opengl-wine-11.13.patch) | Alternative source bases. Changes WineD3D vendor detection and FBO probing plus raw monitor DPI in the Mac driver. May affect other OpenGL programs. |
-| Windowing | [Steam immovable default](windowing/steam-immovable-default.patch) | Changes the Mac driver default for Steam and WebHelper. Explicit registry settings still take precedence. |
-| Windowing | [Offscreen placement](windowing/offscreen-placement.patch) | Moves fully offscreen windows that fit the desktop near its origin. The code has no Steam process filter. |
-| Process creation | [Steam CEF flags](process/steam-cef-flags-idempotent.patch) | Avoids repeated flags in a kernelbase tree with existing Steam argument injection. Requires a matching downstream source base. |
+| Network (`core`) | [macOS loopback bind](network/macos-loopback-bind.patch) | Gated by `PORTCELLAR_WINE_FIX_LOOPBACK_BIND=1`. Rewrites IPv4 `127.x.y.z` `bind()` calls to `127.0.0.1` on macOS (`lo0`). Targets Wine 11.13 (`6eb2e4c3`). |
+| Windowing (`core`) | [Default window station](windowing/default-winstation.patch) | Gated by `PORTCELLAR_WINE_FIX_DEFAULT_WINSTATION=1`. Routes non-default `lpDesktop` launches to `WinSta0\Default` (Epic Games Launcher). Targets Wine 11.13 (`6eb2e4c3`). |
+| Process (`core`) | [ProgramData ACL fallback](process/programdata-acl-fallback.patch) | Gated by `PORTCELLAR_WINE_FIX_LAUNCHER_ACL=1`. Prevents `SetNamedSecurityInfoW` `ProgramData` ACL errors from blocking Battle.net Agent / Epic updaters. Targets Wine 11.13 (`6eb2e4c3`). |
+| Windowing (`core`) | [macOS launcher activation](windowing/macos-launcher-activation.patch) | Gated by `PORTCELLAR_WINE_FIX_MAC_ACTIVATION=1`. Brings initial non-`noForeground` windows to the foreground on macOS. Targets Wine 11.13 (`6eb2e4c3`). |
+| Graphics (`opt-in`) | [Apple OpenGL, Wine 11.10](graphics/apple-opengl-wine-11.10.patch) or [Wine 11.13](graphics/apple-opengl-wine-11.13.patch) | Alternative source bases. Changes WineD3D vendor detection and FBO probing plus raw monitor DPI in the Mac driver. May affect other OpenGL programs. |
+| Windowing (`opt-in`) | [Steam immovable default](windowing/steam-immovable-default.patch) | Changes the Mac driver default for Steam and WebHelper. Explicit registry settings still take precedence. |
+| Windowing (`opt-in`) | [Offscreen placement](windowing/offscreen-placement.patch) | Moves fully offscreen windows that fit the desktop near its origin. The code has no Steam process filter. |
+| Process creation (`opt-in`) | [Steam CEF flags](process/steam-cef-flags-idempotent.patch) | Avoids repeated flags in a kernelbase tree with existing Steam argument injection. Requires a matching downstream source base. |
 
 The imported notes record a source check on Wine 11.13. The 11.10 candidate
 targets the pristine `wine-11.10` tag. These are alternative patches.
