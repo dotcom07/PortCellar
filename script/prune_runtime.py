@@ -128,6 +128,11 @@ def prune_gstreamer(wine_root: pathlib.Path) -> tuple[int, int]:
             if f.is_file() and not f.is_symlink()
         )
         shutil.rmtree(gst_bin)
+    # Drop the framework's `Commands` links into the removed bin/; dangling links
+    # make `codesign --verify --strict` fail for the whole app bundle.
+    for link in (gst_ver / "Commands", gst_ver.parent.parent / "Commands"):
+        if link.is_symlink() and not link.exists():
+            link.unlink()
 
     # 2. Compute exact Mach-O transitive dependency closure of ALL remaining plugins + roots.
     wine_gst = wine_root / "lib/wine/x86_64-unix/winegstreamer.so"

@@ -64,11 +64,27 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Re-running for an existing tag replaces its archives and checksums.
+            gh release upload "$TAG" release-artifacts/* --clobber
+            exit 0
+          fi
           gh release create "$TAG" release-artifacts/* \
             --prerelease \
             --title "PortCellar $TAG (Early Preview)" \
-            --notes "Early preview build of PortCellar (Cellar macOS app + Rust CLI).
+            --notes "Early preview build of PortCellar (Cellar macOS app + Rust CLI) for macOS 14+.
 
-          - **All-in-one zip**: Bundles verified open-source Wine Staging 11.23 (MoltenVK, GStreamer, SDL2, Wine Mono, Wine Gecko) plus DXVK-macOS (zlib) and DXMT (MIT) inside \`PortCellar.app/Contents/SharedSupport/Runtime/\`. No separate Wine install required.
-          - **Lite zip**: Small app bundle that lets you install the open-source runtime in one click inside Cellar.
-          - **Important**: Unsigned early preview for macOS 14+ (Apple Silicon requires Rosetta 2). Back up saves before testing. Apple D3DMetal is never redistributed."
+          ### Install
+          This preview is not notarized by Apple, so macOS blocks it when it is downloaded in a browser. Install it from Terminal:
+
+          \`\`\`sh
+          curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | PORTCELLAR_VERSION=$TAG bash
+          \`\`\`
+
+          The installer checks the archive against SHA256SUMS.txt and its code signature, then copies PortCellar.app to Applications. Add PORTCELLAR_VARIANT=lite for the small app that downloads the runtime inside Cellar. Developers can build from source: https://github.com/dotcom07/PortCellar#build-from-source--open-cellar
+
+          The archives below are the installer's payload.
+          - **all-in-one**: bundles verified open-source Wine Staging 11.23 (MoltenVK, GStreamer, SDL2, Wine Mono, Wine Gecko) plus DXVK-macOS (zlib) and DXMT (MIT) inside \`PortCellar.app/Contents/SharedSupport/Runtime/\`.
+          - **lite**: installs the open-source runtime from inside Cellar.
+
+          Apple Silicon requires Rosetta 2. Back up saves before testing. Apple D3DMetal is never redistributed."

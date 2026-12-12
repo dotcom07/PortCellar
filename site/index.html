@@ -115,7 +115,7 @@
         <h1>Windows games<br><span>on your Mac.</span></h1>
         <p>Play your PC library on macOS without a subscription. PortCellar turns scattered Wine tweaks into a free, open-source Mac app and game setup catalog.</p>
         <div class="hero-actions">
-          <a class="button" href="#download"><span aria-hidden="true">⬇</span> Download Early Preview</a>
+          <a class="button" href="#download"><span aria-hidden="true">⬇</span> Install Early Preview</a>
           <a class="button secondary" href="#games"><span aria-hidden="true">▶</span> Explore games</a>
         </div>
       </div>
@@ -126,16 +126,16 @@
       <div class="download-grid">
         <div class="download-card">
           <h3>All-in-One Mac App</h3>
-          <p>Includes the <strong>Cellar</strong> app plus verified open-source Wine Staging 11.23 (MoltenVK, GStreamer, SDL2, Mono, Gecko), DXVK-macOS, and DXMT inside the app bundle. No separate Wine install required.</p>
-          <a class="button" href="https://github.com/dotcom07/PortCellar/releases/download/v0.1.0-alpha.1/PortCellar-v0.1.0-alpha.1-macos-all-in-one.zip">Download All-in-One (.zip)</a>
+          <p>Includes the <strong>Cellar</strong> app plus verified open-source Wine Staging 11.23 (MoltenVK, GStreamer, SDL2, Mono, Gecko), DXVK-macOS, and DXMT inside the app bundle. No separate Wine install required. Paste this into Terminal:</p>
+          <pre class="install-command"><code>curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | bash</code></pre>
         </div>
         <div class="download-card">
           <h3>Lite Mac App</h3>
-          <p>Smaller download of the <strong>Cellar</strong> app without the bundled runtime. Open Cellar and click <strong>Install Runtime</strong> inside the app to fetch and verify the open-source runtime automatically.</p>
-          <a class="button secondary" href="https://github.com/dotcom07/PortCellar/releases/download/v0.1.0-alpha.1/PortCellar-v0.1.0-alpha.1-macos-lite.zip">Download Lite (.zip)</a>
+          <p>Smaller install of the <strong>Cellar</strong> app without the bundled runtime. Open Cellar and click <strong>Install Runtime</strong> inside the app to fetch and verify the open-source runtime automatically.</p>
+          <pre class="install-command"><code>curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | PORTCELLAR_VARIANT=lite bash</code></pre>
         </div>
       </div>
-      <p>Also available on <a href="https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.1">GitHub Releases</a> with SHA-256 checksums. Because this early preview is not notarized with an Apple Developer certificate yet, right-click <code>PortCellar.app</code> and choose <strong>Open</strong> on first launch. Apple D3DMetal is never redistributed.</p>
+      <p>This early preview is not notarized by Apple yet, so macOS blocks it when it is downloaded in a browser. The <a href="https://github.com/dotcom07/PortCellar/blob/main/script/install.sh">installer script</a> downloads it from <a href="https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.1">GitHub Releases</a>, checks its SHA-256 checksum and code signature, and copies <code>PortCellar.app</code> to Applications. Developers can also <a href="https://github.com/dotcom07/PortCellar#build-from-source--open-cellar">build it from source</a>. Apple D3DMetal is never redistributed.</p>
     </section>
     <section class="wrap" id="games">
       <h2>Games</h2>

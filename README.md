@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.1"><strong>Download Early Preview</strong></a>
+  <a href="#install-early-preview"><strong>Install Early Preview</strong></a>
   &nbsp; · &nbsp;
   <a href="https://dotcom07.github.io/PortCellar/#games">Games</a>
   &nbsp; · &nbsp;
@@ -26,23 +26,38 @@ CrossOver alternative for Mac gamers, including guidance for users migrating
 from Whisky. Its built-in macOS SwiftUI app is named **Cellar**.
 
 > [!NOTE]
-> **Early Preview (`v0.1.0-alpha.1`) — still experimental.** Pre-built macOS 14+
-> preview downloads are available on
-> [GitHub Releases](https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.1)
-> (unsigned; right-click `PortCellar.app` → **Open** on first launch).
+> **Early Preview (`v0.1.0-alpha.1`) — still experimental.** Install the
+> macOS 14+ preview with the [one-line installer](#install-early-preview) or
+> [build it from source](#build-from-source--open-cellar).
 > Compatibility across individual games and PC stores is still being verified,
 > and custom patched `cellar-wine` builds (with `WINEMSYNC` and DXMT `macdrv_functions`
 > export) are under active development. Back up your saves before testing.
 
-## Download (Early Preview)
+## Install (Early Preview)
 
-| Download | What’s included | Best for |
-| --- | --- | --- |
-| [**PortCellar All-in-One (.zip)**](https://github.com/dotcom07/PortCellar/releases/download/v0.1.0-alpha.1/PortCellar-v0.1.0-alpha.1-macos-all-in-one.zip) | `PortCellar.app` + bundled open-source Wine Staging 11.23 (MoltenVK, GStreamer, SDL2, Wine Mono, Wine Gecko), DXVK-macOS (zlib), and DXMT (MIT) in `Contents/SharedSupport/Runtime/` | Drag to Applications and run without installing Wine separately |
-| [**PortCellar Lite (.zip)**](https://github.com/dotcom07/PortCellar/releases/download/v0.1.0-alpha.1/PortCellar-v0.1.0-alpha.1-macos-lite.zip) | Lightweight `PortCellar.app` (~15 MB); click **Install Runtime** inside Cellar to download and SHA-256-verify the open-source runtime automatically | Smaller initial download |
+The preview app is not notarized by Apple, so macOS blocks it when it is
+downloaded in a browser. Install it from Terminal instead:
 
-Checksums and release notes live on the
-[v0.1.0-alpha.1 release page](https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.1).
+```sh
+curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | bash
+```
+
+The [installer](script/install.sh) downloads the app from the
+[v0.1.0-alpha.1 release](https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.1),
+checks it against the release's `SHA256SUMS.txt` and its code signature, and
+copies `PortCellar.app` to `/Applications` (or `~/Applications`). Read the
+script before running it if you prefer. By default it installs the all-in-one
+app with open-source Wine Staging 11.23 (MoltenVK, GStreamer, SDL2, Wine Mono,
+Wine Gecko), DXVK-macOS (zlib) and DXMT (MIT) in
+`Contents/SharedSupport/Runtime/`. For the small app that downloads the runtime
+when you click **Install Runtime** in Cellar, run the same command with
+`PORTCELLAR_VARIANT=lite` before `bash`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | PORTCELLAR_VARIANT=lite bash
+```
+
+Developers can also [build from source](#build-from-source--open-cellar).
 Apple Silicon Macs require Rosetta 2 (`softwareupdate --install-rosetta`).
 Apple D3DMetal and proprietary CrossOver binaries are never redistributed; if you
 have your own local Apple Game Porting Toolkit directory, you can bind it with
