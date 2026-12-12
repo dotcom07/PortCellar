@@ -1,6 +1,7 @@
 use super::pe;
 use crate::{
-    parse_key_values, state_root, GameModuleCatalog, GameProfile, ManagedInstallation, Result,
+    parse_key_values, state_root, windows_steam_exe_candidates, GameModuleCatalog, GameProfile,
+    ManagedInstallation, Result,
 };
 use serde::Serialize;
 use std::{
@@ -25,6 +26,8 @@ pub struct DiscoveryEntry {
 pub struct GameDiscovery {
     pub version: u8,
     pub entries: Vec<DiscoveryEntry>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub windows_steam: Vec<PathBuf>,
     pub skipped: usize,
     pub truncated: bool,
 }
@@ -34,6 +37,7 @@ impl GameDiscovery {
         Self {
             version: 1,
             entries: Vec::new(),
+            windows_steam: Vec::new(),
             skipped: 0,
             truncated: false,
         }
@@ -70,14 +74,74 @@ impl GameDiscovery {
     }
 }
 
-/// Without a user-selected folder, inspect only the immediate managed bindings.
+// Keep store clients separate from game manifests. Discovery must never start Wine
+// or read login state, even when there are multiple Steam prefixes.
+fn discover_steam(result: &mut GameDiscovery) {
+    fn client(path: &Path) -> Option<PathBuf> {
+        if !fs::symlink_metadata(path).ok()?.is_file() {
+            return None;
+        }
+        pe::executable_arch(&mut fs::File::open(path).ok()?).ok()??;
+        path.canonicalize().ok()
+    }
+    if let Some(path) = std::env::var_os("PORTCELLAR_STEAM_EXE") {
+        result.windows_steam.extend(client(Path::new(&path)));
+        return;
+    }
+    let mut inspect = |prefix: &Path| {
+        let found = windows_steam_exe_candidates(prefix)
+            .into_iter()
+            .find_map(|path| {
+                let mut dir = prefix.to_owned();
+                for part in path.parent()?.strip_prefix(prefix).ok()? {
+                    dir.push(part);
+                    if !fs::symlink_metadata(&dir).ok()?.is_dir() {
+                        return None;
+                    }
+                }
+                client(&path)
+            });
+        result.windows_steam.extend(found);
+    };
+    if let Some(prefix) = std::env::var_os("PORTCELLAR_WINEPREFIX") {
+        inspect(Path::new(&prefix));
+        return;
+    }
+    let prefixes = state_root().join("prefixes");
+    let children = match fs::read_dir(prefixes) {
+        Ok(children) => children,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                result.skipped += 1;
+            }
+            return;
+        }
+    };
+    for (index, child) in children.enumerate() {
+        if index == MAX_RESULTS {
+            result.truncated = true;
+            break;
+        }
+        match child {
+            Ok(item) if item.file_type().is_ok_and(|kind| kind.is_dir()) => inspect(&item.path()),
+            Ok(_) => {}
+            Err(_) => result.skipped += 1,
+        }
+    }
+    result.windows_steam.sort();
+}
+
+/// Without a selected folder, inspect managed bindings and Windows store clients.
 pub fn discover_games(folder: Option<&Path>) -> Result<GameDiscovery> {
     let mut result = GameDiscovery::empty();
     let root = folder
         .map(Path::to_path_buf)
         .unwrap_or_else(|| state_root().join("installations"));
-    if folder.is_none() && !root.try_exists()? {
-        return Ok(result);
+    if folder.is_none() {
+        discover_steam(&mut result);
+        if !root.try_exists()? {
+            return Ok(result);
+        }
     }
     let root = root.canonicalize()?;
     if !root.is_dir() {

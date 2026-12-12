@@ -21,6 +21,17 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(result.entries.map(\.path), ["/b", "/c", "/d"])
     }
 
+    func testSteamPathsAreOptionalAndSeparateFromGames() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let empty = #"{"version":1,"entries":[],"skipped":0,"truncated":false}"#
+        XCTAssertNil(try decoder.decode(Discovery.self, from: Data(empty.utf8)).windowsSteam)
+        let found = #"{"version":1,"entries":[],"skipped":0,"truncated":false,"windows_steam":["/A/Steam.exe"]}"#
+        let library = try decoder.decode(Discovery.self, from: Data(found.utf8))
+        XCTAssertEqual(library.windowsSteam, ["/A/Steam.exe"])
+        XCTAssertTrue(library.entries.isEmpty)
+    }
+
     func testTruncatedExecutableFallsBackToInitial() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }

@@ -5,6 +5,8 @@ fn discover(state: &Path, args: &[&str]) -> serde_json::Value {
         .args(["game", "discover"])
         .args(args)
         .env("PORTCELLAR_STATE_ROOT", state)
+        .env_remove("PORTCELLAR_WINEPREFIX")
+        .env_remove("PORTCELLAR_STEAM_EXE")
         .output()
         .unwrap();
     assert!(
@@ -41,13 +43,7 @@ fn discovers_distinct_sources_without_executing_or_writing_state() {
         76, 0, 0, 0, 1, 20, 2, 0, 0, 0, 0, 0, 192, 0, 0, 0, 0, 0, 0, 70,
     ]);
     fs::write(folder.join("Demo.LNK"), link).unwrap();
-    let mut pe = [0u8; 512];
-    pe[..2].copy_from_slice(b"MZ");
-    pe[60] = 128;
-    pe[128..134].copy_from_slice(b"PE\0\0\x4c\x01");
-    pe[148] = 224;
-    pe[150] = 2;
-    pe[152..154].copy_from_slice(&[11, 1]);
+    let pe = windows_executable();
     fs::write(folder.join("Launch.EXE"), pe).unwrap();
     #[cfg(unix)]
     {
@@ -74,5 +70,42 @@ fn discovers_distinct_sources_without_executing_or_writing_state() {
     assert!(!profiles.is_empty());
     assert!(profiles.iter().all(|row| row["kind"] == "profile"));
     assert!(!state.exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+fn windows_executable() -> [u8; 512] {
+    let mut pe = [0u8; 512];
+    pe[..2].copy_from_slice(b"MZ");
+    pe[60] = 128;
+    pe[128..134].copy_from_slice(b"PE\0\0\x4c\x01");
+    pe[148] = 224;
+    pe[150] = 2;
+    pe[152..154].copy_from_slice(&[11, 1]);
+    pe
+}
+
+#[test]
+fn windows_steam_is_separate_from_games_and_needs_no_managed_installation() {
+    let root = std::env::temp_dir()
+        .canonicalize()
+        .unwrap()
+        .join(format!("pc-stores-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    assert!(discover(&root, &[])["windows_steam"].is_null());
+    let client = root.join("prefixes/test/drive_c/Program Files (x86)/Steam/Steam.exe");
+    fs::create_dir_all(client.parent().unwrap()).unwrap();
+    fs::write(&client, "invalid").unwrap();
+    assert!(discover(&root, &[])["windows_steam"].is_null());
+    fs::write(&client, windows_executable()).unwrap();
+    let second = root.join("prefixes/other/drive_c/Steam/steam.exe");
+    fs::create_dir_all(second.parent().unwrap()).unwrap();
+    fs::write(&second, windows_executable()).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(root.join("prefixes/test"), root.join("prefixes/link")).unwrap();
+    let result = discover(&root, &[]);
+    assert_eq!(result["entries"], serde_json::json!([]));
+    assert_eq!(result["windows_steam"], serde_json::json!([second, client]));
+    assert!(discover(&root, &["--root", root.to_str().unwrap()])["windows_steam"].is_null());
+    assert!(!root.join("installations").exists());
     fs::remove_dir_all(root).unwrap();
 }

@@ -16,6 +16,10 @@ This build has no distribution signing, notarization or bundled runtime.
 
 ## Browse games
 
+- **Game Stores** shows Steam for Windows even before setup. **Get Steam**
+  asks before opening Valve's Windows installer download in your browser.
+  Installation is manual. Refresh after setup to reveal detected clients in
+  Finder. A local macOS Steam app can supply the icon only.
 - **My Games** groups managed records by module ID and uses the catalog title
   when available. The folder button reveals a representative record in Finder.
   Records with a staged executable take priority. A record may describe an
@@ -37,6 +41,11 @@ cargo run --locked -- game discover --modules modules
 ```
 
 The default reads managed records under the state root's `installations/`.
+It also reports an optional `windows_steam` array of client paths separately
+from games. It checks `PORTCELLAR_STEAM_EXE`, then `PORTCELLAR_WINEPREFIX`,
+otherwise up to 1,000 entries in the state root's `prefixes/`. An explicit
+override limits the scan to that location. See the [Windows Steam paths](../../components/steam/README.md#select-the-local-installation).
+An executable header and location cannot verify client identity or login.
 A folder scan looks for managed records, Steam manifests with matching IDs,
 Windows executable headers and Shell Link headers. It skips symlink children,
 stops at managed installations and limits traversal to 12 directory levels,

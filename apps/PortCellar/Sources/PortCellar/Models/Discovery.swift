@@ -5,6 +5,7 @@ struct Discovery: Decodable {
     var entries: [Entry]
     let skipped: Int
     let truncated: Bool
+    var windowsSteam: [String]? = nil
 
     struct Entry: Decodable, Identifiable {
         enum Kind: String, Decodable {

@@ -17,6 +17,11 @@ struct LibraryView: View {
         }
     }
 
+    private var showSteam: Bool {
+        !developer && source == .library &&
+            (query.isEmpty || "Steam for Windows".localizedStandardContains(query))
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -40,7 +45,7 @@ struct LibraryView: View {
 
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(developer ? "Search records" : "Search games", text: $query)
+                TextField(developer ? "Search records" : "Search games and stores", text: $query)
                     .textFieldStyle(.plain).focused($searching)
                 if !query.isEmpty {
                     Button("Clear search", systemImage: "xmark.circle.fill") { query = "" }
@@ -56,7 +61,7 @@ struct LibraryView: View {
             HStack {
                 if developer || folder != nil {
                     Picker("Source", selection: $source) {
-                        Text(developer ? "Installations" : "My Games").tag(Source.library)
+                        Text(developer ? "Installations" : "Library").tag(Source.library)
                         if developer { Text("Profiles").tag(Source.profiles) }
                         if let folder { Text("Folder").tag(Source.folder(folder)) }
                     }
@@ -65,7 +70,7 @@ struct LibraryView: View {
                         Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     }
                 } else {
-                    Text("My Games").font(.headline)
+                    Text(showSteam ? "Game Stores" : "My Games").font(.headline)
                 }
                 Spacer()
                 if let result, result.truncated || result.skipped > 0 {
@@ -91,6 +96,22 @@ struct LibraryView: View {
                                    description: Text(developer ? error : "Check that the folder is accessible and try again."))
         } else if result == nil {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if showSteam {
+            List {
+                if folder != nil { Text("Game Stores").font(.headline).foregroundStyle(.secondary) }
+                SteamRow(paths: result?.windowsSteam ?? [])
+                if !entries.isEmpty || query.isEmpty {
+                    Text("My Games").font(.headline).foregroundStyle(.secondary)
+                        .padding(.horizontal, 8).padding(.top, 12)
+                        .listRowSeparator(.hidden)
+                    if entries.isEmpty {
+                        Text("Scan a folder to find your games.").foregroundStyle(.secondary)
+                            .padding(8)
+                    }
+                    ForEach(entries) { EntryRow(entry: $0, developer: false) }
+                }
+            }
+            .listStyle(.inset)
         } else if entries.isEmpty {
             if !query.isEmpty {
                 ContentUnavailableView.search(text: query)
