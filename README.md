@@ -1,41 +1,57 @@
-# PortCellar — Windows games on Mac with Wine
+<h1 align="center">
+  <a href="https://dotcom07.github.io/PortCellar/">
+    <img src="docs/assets/portcellar.webp" alt="PortCellar — Windows games on Mac with Wine" width="100%">
+  </a>
+</h1>
 
-PortCellar is a free, open-source project for running Windows games on macOS
+<p align="center">
+  <a href="https://dotcom07.github.io/PortCellar/#games"><strong>Game reports</strong></a>
+  &nbsp; · &nbsp;
+  <a href="modules/README.md">Game catalog</a>
+  &nbsp; · &nbsp;
+  <a href="https://dotcom07.github.io/PortCellar/#faq">FAQ</a>
+  &nbsp; · &nbsp;
+  <a href="docs/roadmap.md">Roadmap</a>
+</p>
+
+**PortCellar** is an open-source project for running Windows games on macOS
 with Wine. Our goal is a free CrossOver alternative for Mac gamers.
-For now, trying a setup requires building from source and supplying your own
-game and Wine installation.
 
-[**Explore game reports**](https://dotcom07.github.io/PortCellar/#games) to
-see which editions players tried, what worked and where they got stuck.
-Each [game module](modules/README.md) collects settings, fixes and test
-results so others can build on them. AI agents can help investigate problems.
-You don’t need an AI account to use the results.
-
-**Current state** — an experimental Rust CLI, core library and a read-only
-[SwiftUI game library](apps/PortCellar/README.md) for development. The app
-does not bundle Wine, install games or launch them. A module describes a
-configuration. Its own evidence explains what actually ran.
+> [!NOTE]
+> **PortCellar is experimental.** You can browse games in the Cellar app.
+> Launching one requires a source build, Terminal, your own copy of the game
+> and a compatible Wine installation.
 
 ## Start here
 
-- **Browse local games** in Cellar. On macOS 14 or later with Xcode and Rust
-  installed, run `./script/build_and_run.sh --verify` from this checkout.
-- **Find a game** in the [catalog](modules/README.md). Check the exact
-  edition, runtime and tested scenarios before trying a profile.
-- **Investigate a new game** with the [authoring guide](modules/README.md#adding-a-game)
-  and [agent workflow](agents/README.md).
-- **Run a standalone game** with the [managed installation guide](docs/runtime/managed-installations.md).
-  It covers new installations, foreground launch, stop and recovery.
-- **Diagnose Windows Steam** with the [shared client guide](components/steam/README.md).
-  Existing Steam workflows still lack managed ownership and update detection.
-- **Contribute** using the [architecture and roadmap](docs/roadmap.md),
-  [current contracts](docs/architecture/foundation-decisions.md) and
-  [Wine patch index](runtimes/wine/patches/README.md).
+| I want to… | Where to start |
+| --- | --- |
+| Check if my game works | Read the [game reports](https://dotcom07.github.io/PortCellar/#games) to see how far players got with your edition. |
+| Find settings and fixes | Look up your Windows edition in the [game catalog](modules/README.md). |
+| Browse games on my Mac | Build [Cellar](apps/PortCellar/README.md) to scan a folder or view managed installations. |
+| Run a standalone game | Follow the [setup guide](docs/runtime/managed-installations.md) to prepare, launch, stop or recover a new installation. |
+| Fix a Windows Steam issue | Check the [Steam guide](components/steam/README.md) for sign-in and troubleshooting steps. |
+
+Back up your saves and keep the original game files separate before testing.
+A Wine prefix does not sandbox Windows programs.
+
+### Open Cellar
+
+On macOS 14 or later, install Xcode and Rust 1.89 or newer. From the repository
+root, run
+
+```sh
+./script/build_and_run.sh --verify
+```
+
+Choose **Scan Folder** (⌘O) to look for games. Cellar is a read-only SwiftUI
+app. It doesn’t install games, launch them or bundle Wine.
 
 ## Inspect from source
 
-Use Rust 1.89 or newer on macOS. Building the CLI does not require the Wine
-source submodule. From the repository root, run
+The Rust CLI and core library handle game discovery, diagnostics and launches.
+Building the CLI on macOS requires Rust 1.89 or newer. You can inspect the
+catalog without the Wine source submodule or any game files.
 
 ```sh
 cargo run --locked -- --help
@@ -45,16 +61,36 @@ cargo run --locked -- doctor
 cargo test --locked --all-targets
 ```
 
+<details>
+<summary><strong>Diagnostics and local data</strong></summary>
+
 The catalog validates descriptors and profiles without launching a game.
+A valid profile alone doesn’t establish compatibility. Check the observations
+in the game’s module.
+
 Host diagnostics inspect local engines and Steam. If several Windows Steam
-prefixes are detected, set `PORTCELLAR_WINEPREFIX` to select one.
+prefixes are detected, set `PORTCELLAR_WINEPREFIX` to select one. Existing
+Steam workflows still lack managed ownership and update detection.
 
 Development state defaults to the ignored `.portcellar/` directory.
 `PORTCELLAR_STATE_ROOT` overrides that default. Managed commands take an
 explicit installation root. Keep originals, saves and recovery data private.
-A Wine prefix does not sandbox Windows programs.
 
-PortCellar does not include games, accounts or proprietary CrossOver
-components. See [licensing](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
-The [original concept](PortCellar.md) and [migration proposal](docs/architecture/portcellar-plan.md)
-provide historical context.
+</details>
+
+## Help another player
+
+Each game module collects settings, fixes and test results for a specific
+edition. If you find a working setup, follow the [authoring guide](modules/README.md#adding-a-game)
+and record what you tried, including anything that still fails.
+The [agent workflow](agents/README.md) shows how AI can help investigate
+a problem. You don’t need an AI account to use the results.
+
+- **Development** · [Architecture and roadmap](docs/roadmap.md) · [Runtime contracts](docs/architecture/foundation-decisions.md) · [Wine patches](runtimes/wine/patches/README.md)
+- **Background** · [Original concept](PortCellar.md) · [Migration proposal](docs/architecture/portcellar-plan.md)
+
+---
+
+PortCellar is available under [MIT or Apache 2.0](LICENSE). It does not include
+games, accounts or proprietary CrossOver components. See the
+[third-party notices](THIRD_PARTY_NOTICES.md).
