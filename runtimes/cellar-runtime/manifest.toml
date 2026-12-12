@@ -290,3 +290,16 @@ target_base = "winecx-26.3.0"
 retire_when = "Wine's x86_64 macOS syscall dispatcher or compiler flags prevent Darwin zeroext assumptions on BOOLEAN syscall parameters."
 reason = "Force byte-width tests on BOOLEAN parameters in NtQueryDirectoryObject and NtQueryDirectoryFile so Win64 callers leaving dirty upper bytes do not infinite-loop GetLogicalDrives()."
 test_record = "2026-12-12 M4 Pro, WineCX 26.3.0. Fixes GetLogicalDrives() infinite loop on index=0 that blocked EA app hardware survey and Epic Games Frame 1."
+
+[[patches]]
+queue = "winecx"
+order = 40
+id = "winecx-loader-bundle-identity"
+path = "runtimes/wine/patches/winecx/loader-bundle-identity.patch"
+sha256 = "8cc4089f9282a85b8410545a81817320e1262ce3d51d8022a5ddbdfe4d40ff2a"
+subsystem = "process"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Never; PortCellar ships its own identity for the Wine loader."
+reason = "Give the embedded Wine loader Info.plist a PortCellar bundle identifier and name instead of another product's."
+test_record = "2026-12-12 M4 Pro, WineCX 26.3.0. Built loader embeds org.portcellar.wineloader; verify_winecx.sh probes pass."
