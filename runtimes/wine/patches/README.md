@@ -1,59 +1,43 @@
-# Wine Patch Candidates
+# Wine source patch candidates
 
-These patches are optional engine-side candidates for a custom PortCellar Wine build.
+Group changes by the Wine behavior they affect. Keep the originating game,
+reproduction steps and observations in its module. A patch file is an opt-in
+source change. No catalog, installation or launch command applies these files.
 
-The runtime should prefer prefix-level and launch-level fixes first. Apply these only when a
-stock Wine or CrossOver-derived engine cannot reproduce the required behavior.
+| Area | Candidate | Scope and limits |
+| --- | --- | --- |
+| Graphics | [Apple OpenGL, Wine 11.10](graphics/apple-opengl-wine-11.10.patch) or [Wine 11.13](graphics/apple-opengl-wine-11.13.patch) | Alternative source bases. Changes WineD3D vendor detection and FBO probing plus raw monitor DPI in the Mac driver. May affect other OpenGL programs. |
+| Windowing | [Steam immovable default](windowing/steam-immovable-default.patch) | Changes the Mac driver default for Steam and WebHelper. Explicit registry settings still take precedence. |
+| Windowing | [Offscreen placement](windowing/offscreen-placement.patch) | Moves fully offscreen windows that fit the desktop near its origin. The code has no Steam process filter. |
+| Process creation | [Steam CEF flags](process/steam-cef-flags-idempotent.patch) | Avoids repeated flags in a kernelbase tree with existing Steam argument injection. Requires a matching downstream source base. |
 
-## Patches
+The imported notes record a source check on Wine 11.13. The 11.10 candidate
+targets the pristine `wine-11.10` tag. These are alternative patches.
+The [original graphics investigation](../../../modules/simcity-4/docs/reproduce.md)
+also records a process-local WineD3D workaround with an unmodified engine.
+For [Steam](../../../components/steam/README.md), check the existing launch
+arguments and Mac driver registry settings before considering a rebuild.
+Neither observation verifies any patched engine.
 
-- `steam-macdrv-immovable-default.patch`: narrows Wine mac driver window remapping for
-  `steam.exe` and `steamwebhelper.exe`. This is intended for Steam CEF login windows that
-  report sentinel/offscreen coordinates on macOS Wine builds.
-- `steam-macdrv-offscreen-placement.patch`: recenters small windows that are fully outside
-  the desktop after Wine's Cocoa coordinate clamp. This targets Steam CEF login windows that
-  are internally ready but have no visible macOS window.
-- `steam-cef-flags-idempotent.patch`: keeps CrossOver/GPTK-style Steam CEF command-line
-  injection from appending duplicate flags when PortCellar already passes them at
-  runtime launch level.
-- `simcity4-apple-opengl-compat.patch`: recognizes the Apple Silicon OpenGL extension
-  combination used by the M4 renderer, skips the fragile Apple FBO format probe for the
-  legacy SC4 path, and uses raw monitor DPI for legacy OpenGL window coordinates. It is
-  validated against the Wine 11.13 source tree and is not applied to the prebuilt Wine
-  11.10 bundle automatically.
-- `simcity4-apple-opengl-compat-wine-11.10.patch`: the matching patch for a pristine Wine
-  11.10 worktree. Use it when rebuilding the exact engine version; do not mix its DLLs with
-  another Wine build.
+## Review a change
 
-The runtime already applies the equivalent registry workaround:
+1. Prefer a scoped profile or prefix setting when it solves the problem.
+2. Identify the exact source commit and downstream changes. The version in a
+   filename identifies an intended base. The windowing and process candidates
+   do not yet have pinned source revisions here.
+3. Check a single candidate against a clean, disposable source tree. From the
+   PortCellar root, for example, with a matching Wine 11.10 checkout:
 
-```sh
-wine reg add "HKCU\Software\Wine\Mac Driver" /v AllowImmovableWindows /d N /f
-```
+   ```sh
+   git -C "${WINE_SOURCE:?}" apply --check "$PWD/runtimes/wine/patches/graphics/apple-opengl-wine-11.10.patch"
+   ```
 
-The patch keeps explicit registry overrides intact and only changes the app-specific default.
+4. Apply the reviewed file in that disposable checkout by omitting `--check`.
+   Build and test the full matching engine separately. Keep baseline and
+   patched builds distinct. Record source, ordered patch hashes, toolchain,
+   artifact hashes, licenses, positive and negative scenarios, and a reason
+   to retire the patch. Never mix DLLs from different engine builds.
 
-The runtime also passes the Steam CEF compatibility flags directly:
-
-```sh
-steam.exe -allosarches -cef-force-32bit -no-cef-sandbox
-```
-
-That launch-level fix should be tried before building a custom Wine engine.
-
-Apply an engine patch from the repository root only to a dedicated Wine worktree:
-
-```sh
-git apply --directory=upstreams/wine runtimes/wine/patches/simcity4-apple-opengl-compat.patch
-```
-
-For the exact 11.10 source, create a worktree at the `wine-11.10` tag and apply the
-version-specific patch there:
-
-```sh
-git -C upstreams/wine worktree add /tmp/portcellar-wine-11.10 refs/tags/wine-11.10
-git apply --directory=/tmp/portcellar-wine-11.10 \
-  runtimes/wine/patches/simcity4-apple-opengl-compat-wine-11.10.patch
-```
-
-The resulting `wined3d`/`winemac` binaries must be installed as one version-matched set.
+Add one row per change or family of alternatives. Use a new area only when
+the affected subsystem differs. Directory order never defines application
+order. A future build recipe must select exact files and hashes explicitly.
