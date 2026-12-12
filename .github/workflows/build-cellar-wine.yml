@@ -32,7 +32,7 @@ jobs:
 
       - name: Install macOS WineCX cross-build prerequisites
         run: |
-          brew install bison flex mingw-w64 pkg-config xz
+          brew install bison flex m4 mingw-w64 pkg-config xz gnutls freetype sdl2 gstreamer glib
           if [ "$(uname -m)" = "arm64" ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
             softwareupdate --install-rosetta --agree-to-license
           fi
@@ -42,7 +42,8 @@ jobs:
         env:
           PATH: "/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         run: |
-          CANDIDATE="$(./script/build_runtime.sh --build-winecx --id "${{ github.event.inputs.runtime_id }}" | tail -n 1)"
+          set -o pipefail
+          CANDIDATE="$(./script/build_runtime.sh --build-winecx --id "${{ github.event.inputs.runtime_id }}" | tee /dev/stderr | tail -n 1)"
           test -d "$CANDIDATE"
           echo "candidate=$CANDIDATE" >> "$GITHUB_OUTPUT"
 
