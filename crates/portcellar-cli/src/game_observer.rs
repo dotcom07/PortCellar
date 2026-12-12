@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Instant;
 
 pub(crate) fn run_game_launch_plan_detached(
     profile: &dyn GameProfile,
@@ -121,16 +122,20 @@ pub(crate) fn wait_for_wine_login(profile: &dyn GameProfile, timeout: Duration) 
         runtime.cef_status.as_deref().unwrap_or("unknown"),
         steam_login_action_for_runtime(&runtime)
     );
-    let observation = portcellar_core::observe_game_runtime(profile);
-    record_smoke_evidence(
-        profile,
-        LaunchMode::WineSteam,
-        observation,
-        Duration::from_secs(0),
-        false,
-        Some(failure.clone()),
-    );
     Err(portcellar_core::PortCellarError::Message(failure))
+}
+
+pub(crate) fn wait_for_game_login(profile: &dyn GameProfile, timeout: Duration) -> Result<()> {
+    wait_for_wine_login(profile, timeout).inspect_err(|error| {
+        record_smoke_evidence(
+            profile,
+            LaunchMode::WineSteam,
+            portcellar_core::observe_game_runtime(profile),
+            Duration::from_secs(0),
+            false,
+            Some(error.to_string()),
+        );
+    })
 }
 
 fn safe_log_component(value: &str) -> String {

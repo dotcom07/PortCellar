@@ -4,10 +4,6 @@ use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-pub fn wine_steam_configure_plans() -> Result<Vec<CommandPlan>> {
-    wine_steam_configure_plans_for(&isaac_profile())
-}
-
 pub fn wine_steam_configure_plans_for(profile: &dyn GameProfile) -> Result<Vec<CommandPlan>> {
     let runtime = inspect_wine_steam_runtime_for(profile);
     let wine = runtime

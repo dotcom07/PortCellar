@@ -122,7 +122,11 @@ pub fn collect_steam_client_analysis(
         let root = steam_client_output_root();
         let raw_dir = root.join("raw");
         fs::create_dir_all(&raw_dir)?;
-        analysis.probe = Some(run_steam_client_probe(&options, &raw_dir)?);
+        analysis.probe = Some(run_steam_client_probe(
+            &options,
+            &raw_dir,
+            &analysis.runtime,
+        )?);
         refresh_steam_client_status(&mut analysis);
         analysis.findings = steam_client_findings(&analysis);
         analysis.recommendations = steam_client_recommendations(&analysis);
@@ -132,10 +136,8 @@ pub fn collect_steam_client_analysis(
 }
 
 pub fn analyze_steam_client(options: &SteamClientAnalysisOptions) -> Result<SteamClientAnalysis> {
-    let report = doctor_report();
-    let runtime = RuntimeSnapshot::from(&report.wine_steam);
-    let steam_dir = report
-        .wine_steam
+    let runtime = RuntimeSnapshot::from(&inspect_steam_client()?);
+    let steam_dir = runtime
         .steam_exe
         .as_ref()
         .and_then(|path| path.parent())
@@ -184,13 +186,13 @@ pub fn analyze_steam_client(options: &SteamClientAnalysisOptions) -> Result<Stea
 fn run_steam_client_probe(
     options: &SteamClientAnalysisOptions,
     raw_dir: &Path,
+    selected: &RuntimeSnapshot,
 ) -> Result<SteamClientProbe> {
     let before = raw_dir.join("process-before.txt");
     fs::write(&before, process_snapshot())?;
 
-    let report = doctor_report();
-    let runtime = &report.wine_steam;
-    let plan = steam_client_start_plan(runtime, options.legacy_login)?;
+    let runtime = refresh_client(selected);
+    let plan = steam_client_start_plan(&runtime, options.legacy_login)?;
     let log_path = raw_dir.join("steam-client-probe.log");
 
     let (started_pid, start_error) = match run_plan_detached_with_log(&plan, &log_path) {
@@ -202,15 +204,15 @@ fn run_steam_client_probe(
     if start_error.is_none() {
         let deadline = options.probe_seconds.max(1);
         for elapsed in 0..=deadline {
-            ticks.push(steam_client_probe_tick(elapsed));
+            ticks.push(steam_client_probe_tick(elapsed, selected));
             if elapsed < deadline {
                 thread::sleep(Duration::from_secs(1));
             }
         }
     }
 
-    let (stopped_after, stop_exit_code) = if options.stop_after {
-        match wine_steam_stop_plan().and_then(|plan| run_plan(&plan)) {
+    let (stopped_after, stop_exit_code) = if options.stop_after && started_pid.is_some() {
+        match wine_steam_stop_plan_for_runtime(&runtime).and_then(|plan| run_plan(&plan)) {
             Ok(code) => (true, Some(code)),
             Err(_) => (true, None),
         }
@@ -218,7 +220,7 @@ fn run_steam_client_probe(
         (false, None)
     };
 
-    if options.stop_after {
+    if stopped_after {
         thread::sleep(Duration::from_secs(1));
     }
     let after = raw_dir.join("process-after.txt");
@@ -271,24 +273,31 @@ fn steam_client_start_plan(runtime: &WineSteamRuntime, legacy_login: bool) -> Re
     })
 }
 
-fn steam_client_probe_tick(elapsed_seconds: u64) -> SteamClientProbeTick {
-    let report = doctor_report();
+// Moving discovery back into the polling loop could switch prefixes mid-probe.
+fn refresh_client(selected: &RuntimeSnapshot) -> WineSteamRuntime {
+    inspect_wine_runtime(selected.prefix.clone(), selected.wine.clone(), None)
+}
+
+fn steam_client_probe_tick(
+    elapsed_seconds: u64,
+    selected: &RuntimeSnapshot,
+) -> SteamClientProbeTick {
+    let runtime = refresh_client(selected);
     SteamClientProbeTick {
         elapsed_seconds,
-        running: report.wine_steam.running,
-        logged_in: report.wine_steam.logged_in,
-        connection_status: report.wine_steam.connection_status,
-        cef_status: report.wine_steam.cef_status,
-        active_session: report.wine_steam.active_session,
-        readiness_issues: report.wine_steam.readiness_issues,
+        running: runtime.running,
+        logged_in: runtime.logged_in,
+        connection_status: runtime.connection_status,
+        cef_status: runtime.cef_status,
+        active_session: runtime.active_session,
+        readiness_issues: runtime.readiness_issues,
     }
 }
 
 fn refresh_steam_client_status(analysis: &mut SteamClientAnalysis) {
-    let report = doctor_report();
-    analysis.runtime = RuntimeSnapshot::from(&report.wine_steam);
-    analysis.steam_dir = report
-        .wine_steam
+    let runtime = refresh_client(&analysis.runtime);
+    analysis.runtime = RuntimeSnapshot::from(&runtime);
+    analysis.steam_dir = runtime
         .steam_exe
         .as_ref()
         .and_then(|path| path.parent())

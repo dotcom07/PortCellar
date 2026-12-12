@@ -3,14 +3,14 @@ use crate::*;
 use std::fs;
 use std::path::PathBuf;
 
-pub(crate) fn latest_isaac_crash() -> Option<CrashSummary> {
+pub(crate) fn latest_crash_for(process_name: &str) -> Option<CrashSummary> {
     let reports = home_dir()?.join("Library/Logs/DiagnosticReports");
     let mut latest = None;
 
     for entry in fs::read_dir(reports).ok()?.flatten() {
         let path = entry.path();
         let name = path.file_name()?.to_string_lossy();
-        if !name.starts_with("The Binding of Isaac Rebirth") || !name.ends_with(".ips") {
+        if !name.starts_with(process_name) || !name.ends_with(".ips") {
             continue;
         }
 
@@ -73,10 +73,7 @@ pub(crate) fn crash_diagnosis(
         .iter()
         .any(|symbol| symbol == "__ARCLite__load()")
     {
-        return Some(
-            "native macOS Isaac is crashing in the legacy ARC-lite initializer under Rosetta"
-                .to_string(),
-        );
+        return Some("the crash report references the legacy ARC-lite initializer".to_string());
     }
 
     if suspect_symbols

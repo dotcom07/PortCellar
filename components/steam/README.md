@@ -1,10 +1,9 @@
 # Windows Steam on Wine
 
 Shared client behavior belongs in the runtime; game metadata belongs in modules.
-The imported implementation already includes login/session inspection, CEF helper
-preparation, client diagnostics, launch waiting, and stop/reset commands. Some
-shared commands still use the historical `isaac` namespace and its prefix
-discovery. A Steam client update can invalidate any earlier observation.
+Generic diagnostics inspect the client independently of any game. Login,
+patch, stop and reset commands remain legacy operations. A Steam client
+update can invalidate any earlier observation.
 
 ## Select the local installation
 
@@ -23,20 +22,37 @@ Without an explicit Steam path, discovery checks `C:\Steam`,
 prefix. The client and game must be installed by the user. PortCellar ships
 neither Valve account data nor proprietary CrossOver binaries.
 
-## Inspect, sign in, launch
+## Inspect the client
 
 ```sh
-cargo run -- isaac doctor
-cargo run -- isaac steam-login --dry-run
-cargo run -- isaac steam-login --wait --timeout-seconds 600
-cargo run -- isaac launch --mode wine-steam --wait --capture-wine-log
+cargo run -- doctor
+cargo run -- engines
+cargo run -- analyze steam-client
 ```
 
-Login is interactive. `wine-steam` requests `steam.exe -applaunch 250900` for
-Isaac. `wine-direct` targets `isaac-ng.exe` in the same prefix and still needs
-an active Windows Steam session. `--wait-login` waits for that session first;
-`--wait` checks process/runtime stability, not pixels or gameplay. `isaac play`
-combines the existing preparation, login, launch, and observation workflow.
+These commands use `PORTCELLAR_WINEPREFIX` when set. Otherwise they look for
+Windows Steam under the state root's `prefixes/` directory. A single detected
+prefix is selected. With none, diagnostics look under `prefixes/steam`. With
+more than one, select a prefix explicitly. Set any `PORTCELLAR_STEAM_EXE`
+override consistently with that prefix. The analyzer writes a private report.
+A probe keeps the selected prefix and Wine path through observation and stop.
+
+For a game-specific investigation use `cargo run -- analyze collect --app-id "$APP_ID"`
+with the intended prefix. This collects private artifacts. Review the selected
+executable, store metadata and profile before attempting a launch.
+
+## Sign in and launch
+
+For an existing Steam-required private profile, preview the legacy route with
+
+```sh
+cargo run -- game launch --from-profile "${PROFILE_FILE:?}" --mode wine-steam --wait-login --dry-run
+```
+
+The profile selects the game and bottle. An explicit prefix overrides that
+selection. Review the Wine settings and CEF changes before any execution.
+The [built-in workflow](../../modules/binding-of-isaac-rebirth/README.md#legacy-client-commands)
+documents the original game-specific commands and prefix selection.
 
 Inspect evidence as separate questions: client alive, WebUI available,
 transport connected, current login active, library visible, game launched,
@@ -48,22 +64,15 @@ session. A CoreGraphics window count is not proof of a visible login screen.
 
 Steam uses `steamwebhelper.exe` for its Chromium UI. Historical investigations
 found black login surfaces, restart loops, and orphan WebHelpers after Steam
-exited. The runtime distinguishes main-client and helper liveness. It also
-provides these existing commands:
-
-```sh
-cargo run -- isaac steam-patch-cef --dry-run
-cargo run -- analyze steam-client
-```
-
-`analyze steam-client` writes a private diagnostic report. `--probe` additionally
+exited. The runtime distinguishes main-client and helper liveness. For
+`analyze steam-client`, `--probe` additionally
 starts a client probe; `--stop-after` requests cleanup. Review and sanitize any
 report before sharing it: ignored state and summarized account fields do not
 make all paths or logs publication-safe.
 
 CEF preparation builds a MinGW wrapper and retains the original helper as
 `steamwebhelper_real.exe`. Login and Wine Steam launch may apply it automatically.
-The Isaac policy uses the existing CrossOver-compatible GPU/ANGLE flags. Steam
+A profile can request CrossOver-compatible GPU/ANGLE flags. Steam
 can overwrite that wrapper during updates. Marker-based detection currently
 does not establish exact original/wrapper identity across client versions.
 
@@ -74,12 +83,7 @@ whitespace-separated client arguments. None of these bypasses authentication.
 
 ## Stop and recovery limits
 
-```sh
-cargo run -- isaac steam-stop --dry-run
-cargo run -- isaac steam-reset-session --dry-run
-```
-
-The non-dry-run stop path calls the selected prefix's `wineserver -k` and may
+The legacy stop path calls the selected prefix's `wineserver -k` and may
 terminate residual processes. Reset moves selected session/cache/log targets
 to `portcellar-backups` under Steam; it retains `steamapps` and `config.vdf`.
 It can require another login. Inspect the proposed targets before using it.
@@ -102,10 +106,10 @@ Record client build/channel, game build, Wine/macOS/architecture, selected
 profile, and artifact identities when available. Missing values remain unknown.
 Check client startup, WebUI, interactive login, library, an owned installed game,
 and shutdown separately after updates. Preserve prior evidence as historical.
-For Isaac-specific observations, including a later failed login precondition,
-see the [Isaac module](../../modules/binding-of-isaac-rebirth/README.md).
+Keep game-specific observations and login preconditions in the [game catalog](../../modules/README.md).
 
 - [Steam inspection](../../crates/portcellar-core/src/analyze/steam_client.rs)
 - [CEF implementation](../../crates/portcellar-core/src/runtime/steam_cef.rs)
+- [Engine patch candidates](../../runtimes/wine/patches/README.md)
 - [Session reset implementation](../../crates/portcellar-core/src/runtime/session.rs)
 - [Valve command-line reference](https://developer.valvesoftware.com/wiki/Command_line_options_(Steam))

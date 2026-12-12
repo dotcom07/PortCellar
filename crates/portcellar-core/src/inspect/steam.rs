@@ -33,7 +33,7 @@ pub(crate) fn find_game_install(
         let values = parse_key_values(&manifest);
         let install_dir_name = values.get("installdir")?;
         let install_dir = steamapps.join("common").join(install_dir_name);
-        let app_bundle = find_app_bundle(&install_dir);
+        let app_bundle = find_app_bundle(&install_dir, profile.install_dir_hint());
         let executable = app_bundle
             .as_ref()
             .and_then(|bundle| app_executable(bundle));
@@ -87,17 +87,22 @@ pub(crate) fn steam_libraries(root: &Path) -> Vec<PathBuf> {
     libraries.into_iter().filter(|path| path.exists()).collect()
 }
 
-pub(crate) fn find_app_bundle(install_dir: &Path) -> Option<PathBuf> {
-    let expected = install_dir.join("The Binding of Isaac Rebirth.app");
-    if expected.exists() {
-        return Some(expected);
+pub(crate) fn find_app_bundle(install_dir: &Path, hint: &str) -> Option<PathBuf> {
+    let mut bundles = Vec::new();
+    for entry in fs::read_dir(install_dir).ok()? {
+        let path = entry.ok()?.path();
+        if path.extension().is_some_and(|ext| ext == "app") && path.is_dir() {
+            if path.file_stem() == Some(std::ffi::OsStr::new(hint)) {
+                return Some(path);
+            }
+            bundles.push(path);
+        }
     }
-
-    fs::read_dir(install_dir).ok()?.flatten().find_map(|entry| {
-        let path = entry.path();
-        let is_app = path.extension().map(|ext| ext == "app").unwrap_or(false);
-        is_app.then_some(path)
-    })
+    // Do not guess which helper to launch when the profile has no match.
+    match bundles.as_slice() {
+        [only] => Some(only.clone()),
+        _ => None,
+    }
 }
 
 pub(crate) fn app_executable(app_bundle: &Path) -> Option<PathBuf> {

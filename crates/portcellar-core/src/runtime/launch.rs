@@ -4,10 +4,6 @@ use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-pub fn isaac_launch_plan(mode: LaunchMode) -> Result<CommandPlan> {
-    game_launch_plan(&isaac_profile(), mode)
-}
-
 pub fn game_installer_plan(
     profile: &dyn GameProfile,
     installer: &Path,
@@ -142,10 +138,6 @@ pub fn game_launch_plan_with_stage(
     game_launch_plan(profile, mode)
 }
 
-pub fn wine_steam_login_plan(legacy_login: bool) -> Result<CommandPlan> {
-    wine_steam_login_plan_for(&isaac_profile(), legacy_login)
-}
-
 pub fn wine_steam_login_plan_for(
     profile: &dyn GameProfile,
     legacy_login: bool,
@@ -219,9 +211,7 @@ pub(crate) fn steam_install_uri(app_id: &str) -> Result<String> {
     Ok(format!("steam://install/{app_id}"))
 }
 
-pub fn wine_steam_stop_plan() -> Result<CommandPlan> {
-    let report = doctor_report();
-    let runtime = &report.wine_steam;
+pub(crate) fn wine_steam_stop_plan_for_runtime(runtime: &WineSteamRuntime) -> Result<CommandPlan> {
     let wine = runtime
         .wine
         .as_ref()

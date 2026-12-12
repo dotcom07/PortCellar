@@ -255,7 +255,7 @@ fn non_steam_profile_does_not_require_a_steam_process() {
             "/tmp/prefix/drive_c/Games/Standalone/Game.exe"
         )),
         None,
-        profile.name(),
+        Some(profile.name()),
         false,
     )
     .is_empty());

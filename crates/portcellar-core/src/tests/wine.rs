@@ -175,7 +175,7 @@ fn finds_project_state_wine_prefix() {
         let _current_dir_lock = CURRENT_DIR_LOCK.lock().unwrap();
         let _current_dir_guard = CurrentDirGuard::enter(&project);
         assert_eq!(
-            project_wine_prefix().and_then(|path| fs::canonicalize(path).ok()),
+            games::project_wine_prefix().and_then(|path| fs::canonicalize(path).ok()),
             fs::canonicalize(&prefix).ok()
         );
     }
@@ -424,7 +424,7 @@ fn selects_an_engine_compatible_with_the_profile_backend() {
         .with_graphics_backend(GraphicsBackend::D3dMetal);
 
     assert_eq!(
-        select_wine_engine_for(&profile, vec![wine, crossover.clone()]),
+        select_wine_engine_for(profile.graphics_backend(), vec![wine, crossover.clone()]),
         Some(crossover)
     );
 
@@ -461,5 +461,18 @@ fn finds_generic_windows_game_from_manifest() {
         Some(install_dir)
     );
 
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn native_bundle_selection_uses_the_profile_or_a_single_unambiguous_bundle() {
+    let root = env::temp_dir().join(format!("portcellar-bundles-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let game = root.join("Café.app");
+    fs::create_dir(&game).unwrap();
+    assert_eq!(find_app_bundle(&root, ""), Some(game.clone()));
+    fs::create_dir(root.join("Helper.app")).unwrap();
+    assert_eq!(find_app_bundle(&root, "Café"), Some(game));
+    assert_eq!(find_app_bundle(&root, "Other"), None);
     fs::remove_dir_all(root).unwrap();
 }

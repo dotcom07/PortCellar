@@ -21,9 +21,9 @@ pub use generic::{
     load_generic_game_profile, GenericGameProfile, GenericGameProfileDocument,
     GENERIC_GAME_PROFILE_FORMAT_VERSION,
 };
-#[cfg(test)]
-pub(crate) use isaac::isaac_steam_cloud_option_value_from;
 pub use isaac::{isaac_profile, IsaacProfile};
+#[cfg(test)]
+pub(crate) use isaac::{isaac_steam_cloud_option_value_from, project_wine_prefix};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameRuntimeArtifact {
@@ -195,6 +195,11 @@ pub struct GameRuntimePolicy {
 pub trait GameProfile {
     fn app_id(&self) -> &str;
     fn name(&self) -> &str;
+    /// Optional private prefix discovery for built-in profiles. An explicit
+    /// PORTCELLAR_WINEPREFIX still wins. Public TOML has no such field.
+    fn wine_prefix_hint(&self) -> Option<PathBuf> {
+        None
+    }
     fn bottle_name(&self) -> Option<&str> {
         None
     }

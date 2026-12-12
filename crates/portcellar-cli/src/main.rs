@@ -1,11 +1,10 @@
 use portcellar_core::{
-    analyze_game, analyze_local_game, apply_game_runtime_profile, apply_isaac_runtime_profile,
-    apply_steam_cef_patch, apply_steam_session_reset, collect_porting_analysis,
-    collect_steam_client_analysis, doctor_report, game_launch_plan, game_runtime_profile_plan,
-    inspect_game_runtime, inspect_game_runtime_preflight, isaac_launch_plan, isaac_profile,
-    isaac_runtime_profile_plan, kill_wine_steam_processes, prepare_game_runtime_stage, run_plan,
-    run_plan_detached, run_plan_detached_with_log, state_root, wine_steam_cef_patch_plan,
-    wine_steam_cef_patch_plan_for, wine_steam_configure_plans, wine_steam_configure_plans_for,
+    analyze_game, analyze_local_game, apply_game_runtime_profile, apply_steam_cef_patch,
+    apply_steam_session_reset, collect_porting_analysis, collect_steam_client_analysis,
+    doctor_report, game_launch_plan, game_runtime_profile_plan, inspect_game_runtime,
+    inspect_game_runtime_preflight, isaac_launch_plan, isaac_profile, kill_wine_steam_processes,
+    prepare_game_runtime_stage, run_plan, run_plan_detached, run_plan_detached_with_log,
+    state_root, system_report, wine_steam_cef_patch_plan_for, wine_steam_configure_plans_for,
     wine_steam_login_plan, wine_steam_login_plan_for, wine_steam_session_reset_plan,
     wine_steam_stop_plan, CompatibilityStatus, EngineKind, GameProfile, GenericGameProfile,
     GenericGameProfileCatalog, LaunchMode, Result, SteamClientAnalysisOptions, SteamIntegration,
@@ -13,7 +12,7 @@ use portcellar_core::{
 use std::env;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 mod game_bottle;
 mod game_evidence;
@@ -47,7 +46,7 @@ fn run(args: Vec<OsString>) -> Result<()> {
             Ok(())
         }
         [cmd] if cmd == "doctor" => {
-            print_doctor();
+            print_doctor(&system_report()?);
             Ok(())
         }
         [area, cmd, rest @ ..] if area == "analyze" && cmd == "collect" => analyze_collect(rest),
@@ -56,7 +55,7 @@ fn run(args: Vec<OsString>) -> Result<()> {
             analyze_steam_client(rest)
         }
         [area, cmd] if area == "isaac" && cmd == "doctor" => {
-            print_doctor();
+            print_isaac_doctor();
             Ok(())
         }
         [area, cmd, rest @ ..] if area == "isaac" && cmd == "configure-wine" => {
@@ -106,7 +105,7 @@ fn run(args: Vec<OsString>) -> Result<()> {
             steam_patch_cef(rest)
         }
         [cmd] if cmd == "engines" => {
-            print_engines();
+            print_engines_from_report(&system_report()?);
             Ok(())
         }
         _ => {
@@ -432,9 +431,7 @@ fn analyze_steam_client(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn print_doctor() {
-    let report = doctor_report();
-
+fn print_doctor(report: &portcellar_core::DoctorReport) {
     println!("Host");
     println!("  native arch: {}", report.host.native_arch);
     println!(
@@ -465,48 +462,6 @@ fn print_doctor() {
     println!("  libraries:");
     for library in &report.steam.libraries {
         println!("    - {}", library.display());
-    }
-    println!();
-
-    println!("Isaac");
-    if let Some(isaac) = &report.game {
-        println!("  app id: {}", isaac.app_id);
-        println!("  name: {}", isaac.name);
-        println!(
-            "  build id: {}",
-            isaac.build_id.as_deref().unwrap_or("<unknown>")
-        );
-        println!("  manifest: {}", isaac.manifest_path.display());
-        println!("  install dir: {}", isaac.install_dir.display());
-        println!(
-            "  app bundle: {}",
-            isaac
-                .app_bundle
-                .as_ref()
-                .map(|path| path.display().to_string())
-                .unwrap_or_else(|| "<not found>".to_string())
-        );
-        println!(
-            "  executable: {}",
-            isaac
-                .executable
-                .as_ref()
-                .map(|path| path.display().to_string())
-                .unwrap_or_else(|| "<not found>".to_string())
-        );
-        println!(
-            "  executable kind: {}",
-            isaac
-                .executable_kind
-                .as_deref()
-                .unwrap_or("<not inspected>")
-        );
-        println!(
-            "  steam_appid.txt: {}",
-            isaac.steam_appid_txt.as_deref().unwrap_or("<missing>")
-        );
-    } else {
-        println!("  not installed in detected Steam libraries");
     }
     println!();
 
@@ -556,14 +511,6 @@ fn print_doctor() {
             .unwrap_or_else(|| "<not found>".to_string())
     );
     println!("  running: {}", pass_fail(report.wine_steam.running));
-    println!(
-        "  Isaac process: {}",
-        pass_fail(report.wine_steam.game_running)
-    );
-    println!(
-        "  launch ready after login: {}",
-        pass_fail(report.wine_steam.launch_ready_after_login)
-    );
     for issue in &report.wine_steam.readiness_issues {
         println!("    - {issue}");
     }
@@ -645,6 +592,63 @@ fn print_doctor() {
             .as_deref()
             .unwrap_or("default")
     );
+    println!();
+    print_engines_from_report(report);
+}
+
+fn print_isaac_doctor() {
+    let report = doctor_report();
+    print_doctor(&report);
+    println!();
+    println!("Isaac");
+    if let Some(isaac) = &report.game {
+        println!("  app id: {}", isaac.app_id);
+        println!("  name: {}", isaac.name);
+        println!(
+            "  build id: {}",
+            isaac.build_id.as_deref().unwrap_or("<unknown>")
+        );
+        println!("  manifest: {}", isaac.manifest_path.display());
+        println!("  install dir: {}", isaac.install_dir.display());
+        println!(
+            "  app bundle: {}",
+            isaac
+                .app_bundle
+                .as_ref()
+                .map(|path| path.display().to_string())
+                .unwrap_or_else(|| "<not found>".to_string())
+        );
+        println!(
+            "  executable: {}",
+            isaac
+                .executable
+                .as_ref()
+                .map(|path| path.display().to_string())
+                .unwrap_or_else(|| "<not found>".to_string())
+        );
+        println!(
+            "  executable kind: {}",
+            isaac
+                .executable_kind
+                .as_deref()
+                .unwrap_or("<not inspected>")
+        );
+        println!(
+            "  steam_appid.txt: {}",
+            isaac.steam_appid_txt.as_deref().unwrap_or("<missing>")
+        );
+    } else {
+        println!("  not installed in detected Steam libraries");
+    }
+    println!();
+    println!(
+        "  Isaac process: {}",
+        pass_fail(report.wine_steam.game_running)
+    );
+    println!(
+        "  launch ready after login: {}",
+        pass_fail(report.wine_steam.launch_ready_after_login)
+    );
     println!(
         "  Isaac manifest: {}",
         report
@@ -674,9 +678,6 @@ fn print_doctor() {
     );
     println!();
 
-    print_engines_from_report(&report);
-
-    println!();
     println!("Latest Isaac crash");
     if let Some(crash) = &report.latest_crash {
         println!("  report: {}", crash.path.display());
@@ -714,11 +715,6 @@ fn print_doctor() {
         Ok(plan) => println!("\nRecommended launch: {}", plan.display()),
         Err(error) => println!("\nRecommended launch unavailable: {error}"),
     }
-}
-
-fn print_engines() {
-    let report = doctor_report();
-    print_engines_from_report(&report);
 }
 
 fn print_engines_from_report(report: &portcellar_core::DoctorReport) {
@@ -901,13 +897,13 @@ fn launch(args: &[String]) -> Result<()> {
     }
 
     if matches!(mode, LaunchMode::WineSteam | LaunchMode::WineDirect) {
-        run_and_print_wine_configure(dry_run)?;
+        run_and_print_wine_configure_for(dry_run, &isaac_profile())?;
     }
     if mode == LaunchMode::WineSteam {
-        run_and_print_steam_cef_patch(dry_run, true, None)?;
+        run_and_print_steam_cef_patch(dry_run, true, &isaac_profile())?;
     }
     if matches!(mode, LaunchMode::WineSteam | LaunchMode::WineDirect) {
-        run_and_print_isaac_profile(dry_run)?;
+        run_and_print_game_profile(dry_run, &isaac_profile())?;
     }
 
     if mode == LaunchMode::WineSteam && wait_login {
@@ -916,7 +912,7 @@ fn launch(args: &[String]) -> Result<()> {
         if !dry_run {
             let pid = run_plan_detached(&login_plan)?;
             println!("detached login pid: {pid}");
-            wait_for_wine_login(login_timeout)?;
+            game_observer::wait_for_wine_login(&isaac_profile(), login_timeout)?;
         }
     }
 
@@ -1284,7 +1280,7 @@ fn game_launch(args: &[String]) -> Result<()> {
         run_and_print_game_profile(dry_run, &profile)?;
     }
     if mode == LaunchMode::WineSteam {
-        run_and_print_steam_cef_patch(dry_run, true, Some(&profile))?;
+        run_and_print_steam_cef_patch(dry_run, true, &profile)?;
     }
 
     let login_plan = if wait_login {
@@ -1306,7 +1302,7 @@ fn game_launch(args: &[String]) -> Result<()> {
             } else {
                 let pid = run_plan_detached(login_plan)?;
                 println!("detached Steam login pid: {pid}");
-                game_observer::wait_for_wine_login(&profile, login_timeout)?;
+                game_observer::wait_for_game_login(&profile, login_timeout)?;
             }
         }
         if wait {
@@ -1393,9 +1389,9 @@ fn isaac_run(args: &[String]) -> Result<()> {
         index += 1;
     }
 
-    run_and_print_wine_configure(dry_run)?;
-    run_and_print_steam_cef_patch(dry_run, true, None)?;
-    run_and_print_isaac_profile(dry_run)?;
+    run_and_print_wine_configure_for(dry_run, &isaac_profile())?;
+    run_and_print_steam_cef_patch(dry_run, true, &isaac_profile())?;
+    run_and_print_game_profile(dry_run, &isaac_profile())?;
 
     let login_plan = wine_steam_login_plan(legacy_login)?;
     let launch_plan = isaac_launch_plan(LaunchMode::WineSteam)?;
@@ -1406,14 +1402,13 @@ fn isaac_run(args: &[String]) -> Result<()> {
         return Ok(());
     }
 
-    let report = doctor_report();
-    if portcellar_core::steam_session_ready(&report.wine_steam) {
+    if portcellar_core::steam_session_ready(&inspect_game_runtime(&isaac_profile())) {
         println!("Steam session: ready");
     } else {
         println!("{}", login_plan.display());
         let pid = run_plan_detached(&login_plan)?;
         println!("detached login pid: {pid}");
-        wait_for_wine_login(login_timeout)?;
+        game_observer::wait_for_wine_login(&isaac_profile(), login_timeout)?;
     }
 
     println!("{}", launch_plan.display());
@@ -1447,18 +1442,6 @@ fn run_launch_plan_detached(
     run_plan_detached_with_log(plan, &log_path)
 }
 
-fn run_and_print_isaac_profile(dry_run: bool) -> Result<()> {
-    let plan = isaac_runtime_profile_plan()?;
-    println!("Isaac runtime profile: {}", plan.options_path.display());
-    for (key, value) in &plan.values {
-        println!("  {key}={value}");
-    }
-    if !dry_run {
-        apply_isaac_runtime_profile()?;
-    }
-    Ok(())
-}
-
 fn run_and_print_game_profile(dry_run: bool, profile: &dyn GameProfile) -> Result<()> {
     if profile.runtime_policy().runtime_options.is_empty() {
         return Ok(());
@@ -1480,8 +1463,7 @@ fn run_and_print_game_profile(dry_run: bool, profile: &dyn GameProfile) -> Resul
 }
 
 fn isaac_wine_log_path() -> PathBuf {
-    doctor_report()
-        .wine_steam
+    inspect_game_runtime(&isaac_profile())
         .prefix
         .join("drive_c/Steam/logs/portcellar-isaac-launch.log")
 }
@@ -1509,7 +1491,7 @@ fn configure_wine(args: &[String]) -> Result<()> {
         }
     }
 
-    run_and_print_wine_configure(dry_run)
+    run_and_print_wine_configure_for(dry_run, &isaac_profile())
 }
 
 fn parse_mode(value: &str) -> Result<LaunchMode> {
@@ -1564,8 +1546,8 @@ fn steam_login(args: &[String]) -> Result<()> {
         detach = true;
     }
 
-    run_and_print_wine_configure(dry_run)?;
-    run_and_print_steam_cef_patch(dry_run, true, None)?;
+    run_and_print_wine_configure_for(dry_run, &isaac_profile())?;
+    run_and_print_steam_cef_patch(dry_run, true, &isaac_profile())?;
 
     let plan = wine_steam_login_plan(legacy_login)?;
     println!("{}", plan.display());
@@ -1575,7 +1557,7 @@ fn steam_login(args: &[String]) -> Result<()> {
             let pid = run_plan_detached(&plan)?;
             println!("detached pid: {pid}");
             if wait {
-                wait_for_wine_login(timeout)?;
+                game_observer::wait_for_wine_login(&isaac_profile(), timeout)?;
             }
         } else {
             let code = run_plan(&plan)?;
@@ -1588,46 +1570,6 @@ fn steam_login(args: &[String]) -> Result<()> {
     }
 
     Ok(())
-}
-
-fn wait_for_wine_login(timeout: Duration) -> Result<()> {
-    let started = Instant::now();
-    println!("waiting for Steam session...");
-
-    while started.elapsed() < timeout {
-        let report = doctor_report();
-        if portcellar_core::steam_session_ready(&report.wine_steam) {
-            println!("Steam session: ok");
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_secs(2));
-    }
-
-    let report = doctor_report();
-    Err(portcellar_core::PortCellarError::Message(format!(
-        "Steam session did not become active; active session: {}; login: {}; connection: {}; CEF: {}; action: {}",
-        report
-            .wine_steam
-            .active_session
-            .map(|value| if value { "yes" } else { "no" })
-            .unwrap_or("unknown"),
-        report
-            .wine_steam
-            .login_status
-            .as_deref()
-            .unwrap_or("unknown"),
-        report
-            .wine_steam
-            .connection_status
-            .as_deref()
-            .unwrap_or("unknown"),
-        report.wine_steam.cef_status.as_deref().unwrap_or("unknown"),
-        steam_login_action(&report)
-    )))
-}
-
-fn steam_login_action(report: &portcellar_core::DoctorReport) -> &'static str {
-    steam_login_action_for_runtime(&report.wine_steam)
 }
 
 fn steam_login_action_for_runtime(runtime: &portcellar_core::WineSteamRuntime) -> &'static str {
@@ -1646,7 +1588,7 @@ fn steam_login_action_for_runtime(runtime: &portcellar_core::WineSteamRuntime) -
     if login == "waiting-for-credentials" && transport_ready && login_window_ready {
         "enter Steam credentials or approve QR login in the Wine window"
     } else {
-        "run portcellar isaac doctor and inspect login, connection, and CEF status"
+        "inspect login, connection, and CEF status in the selected Wine prefix"
     }
 }
 
@@ -1748,15 +1690,15 @@ fn steam_patch_cef(args: &[String]) -> Result<()> {
         }
     }
 
-    run_and_print_steam_cef_patch(dry_run, false, None)
+    run_and_print_steam_cef_patch(dry_run, false, &isaac_profile())
 }
 
 fn run_and_print_steam_cef_patch(
     dry_run: bool,
     only_if_needed: bool,
-    profile: Option<&dyn GameProfile>,
+    profile: &dyn GameProfile,
 ) -> Result<()> {
-    let plan = steam_cef_plan(profile)?;
+    let plan = wine_steam_cef_patch_plan_for(profile)?;
     let needs_patch = plan
         .cef_targets
         .iter()
@@ -1794,18 +1736,6 @@ fn run_and_print_steam_cef_patch(
     }
 
     Ok(())
-}
-
-fn steam_cef_plan(profile: Option<&dyn GameProfile>) -> Result<portcellar_core::SteamCefPatchPlan> {
-    match profile {
-        Some(profile) => wine_steam_cef_patch_plan_for(profile),
-        None => wine_steam_cef_patch_plan(),
-    }
-}
-
-fn run_and_print_wine_configure(dry_run: bool) -> Result<()> {
-    let plans = wine_steam_configure_plans()?;
-    run_wine_configure_plans(dry_run, plans)
 }
 
 fn run_and_print_wine_configure_for(

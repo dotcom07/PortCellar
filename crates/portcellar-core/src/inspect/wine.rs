@@ -6,17 +6,40 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 pub(crate) fn inspect_wine_steam_runtime_for(profile: &dyn GameProfile) -> WineSteamRuntime {
-    let staged_game_root =
-        crate::runtime::game_runtime_stage_for(profile).map(|stage| stage.game_root);
-    inspect_wine_steam_runtime_for_root(profile, staged_game_root.as_deref())
+    inspect_wine_runtime(
+        wine_prefix_for(profile),
+        find_wine_engine_for(profile),
+        Some(profile),
+    )
 }
 
-pub(crate) fn inspect_wine_steam_runtime_for_root(
-    profile: &dyn GameProfile,
-    staged_game_root: Option<&Path>,
+pub(crate) fn inspect_steam_client() -> Result<WineSteamRuntime> {
+    let prefix = if let Some(path) = env::var_os("PORTCELLAR_WINEPREFIX") {
+        PathBuf::from(path)
+    } else {
+        let prefixes = state_root().join("prefixes");
+        let mut clients = steam_prefixes(&prefixes)?.into_iter();
+        let prefix = clients.next().unwrap_or_else(|| prefixes.join("steam"));
+        if clients.next().is_some() {
+            return Err(PortCellarError::Message(
+                "multiple Windows Steam prefixes found; select one with PORTCELLAR_WINEPREFIX"
+                    .into(),
+            ));
+        }
+        prefix
+    };
+    Ok(inspect_wine_runtime(
+        prefix,
+        find_wine_engine(GraphicsBackend::Auto),
+        None,
+    ))
+}
+
+pub(crate) fn inspect_wine_runtime(
+    prefix: PathBuf,
+    wine: Option<PathBuf>,
+    profile: Option<&dyn GameProfile>,
 ) -> WineSteamRuntime {
-    let prefix = wine_prefix_for(profile);
-    let wine = find_wine_engine_for(profile);
     let wine_version = wine
         .as_ref()
         .and_then(|path| command_stdout_path(path, &[OsString::from("--version")]));
@@ -25,32 +48,31 @@ pub(crate) fn inspect_wine_steam_runtime_for_root(
         .as_ref()
         .and_then(|path| path.parent())
         .map(Path::to_path_buf);
-    let game_manifest = steam_dir
-        .as_ref()
-        .map(|dir| {
+    let game_manifest = profile
+        .filter(|profile| profile.steam_integration() != SteamIntegration::None)
+        .zip(steam_dir.as_ref())
+        .map(|(profile, dir)| {
             dir.join("steamapps")
                 .join(format!("appmanifest_{}.acf", profile.app_id()))
         })
         .filter(|path| path.exists());
-    let game_install_dir = if profile.steam_integration() == SteamIntegration::None {
-        staged_game_root.map(Path::to_path_buf).or_else(|| {
+    let game_install_dir = profile.and_then(|profile| {
+        let installed = if profile.steam_integration() == SteamIntegration::None {
+            crate::runtime::game_runtime_stage_for(profile).map(|stage| stage.game_root)
+        } else {
+            steam_dir
+                .as_ref()
+                .and_then(|dir| find_windows_game_install_dir(dir, profile, game_manifest.as_ref()))
+        };
+        installed.or_else(|| {
             profile
                 .windows_install_path_hint()
                 .and_then(|path| prefix_path_from_windows_path(&prefix, path))
         })
-    } else {
-        steam_dir
-            .as_ref()
-            .and_then(|dir| find_windows_game_install_dir(dir, profile, game_manifest.as_ref()))
-            .or_else(|| {
-                profile
-                    .windows_install_path_hint()
-                    .and_then(|path| prefix_path_from_windows_path(&prefix, path))
-            })
-    };
-    let game_executable = game_install_dir
-        .as_ref()
-        .map(|dir| dir.join(profile.windows_exe()))
+    });
+    let game_executable = profile
+        .zip(game_install_dir.as_ref())
+        .map(|(profile, dir)| dir.join(profile.windows_exe()))
         .filter(|path| path.exists());
     let process_list =
         command_stdout("/bin/ps", &["-axo".into(), "pid=,command=".into()]).unwrap_or_default();
@@ -58,9 +80,10 @@ pub(crate) fn inspect_wine_steam_runtime_for_root(
         process_command_matches_in_prefix(&process_list, &prefix, &["steam.exe"]);
     let steam_webhelper_running =
         process_command_matches_in_prefix(&process_list, &prefix, &["steamwebhelper.exe"]);
-    let game_process_name = profile_process_exe_name(profile.windows_exe());
-    let game_running =
-        process_command_matches_in_prefix(&process_list, &prefix, &[game_process_name]);
+    let game_running = profile.is_some_and(|profile| {
+        let name = profile_process_exe_name(profile.windows_exe());
+        process_command_matches_in_prefix(&process_list, &prefix, &[name])
+    });
     let active_session =
         steam_webhelper_session_state_from_processes_in_prefix(&process_list, &prefix);
     let running = wine_steam_running_status(
@@ -97,16 +120,16 @@ pub(crate) fn inspect_wine_steam_runtime_for_root(
         steam_exe.as_ref(),
         game_executable.as_ref(),
         cef_status.as_deref(),
-        profile.name(),
-        profile.steam_integration() != SteamIntegration::None,
+        profile.map(GameProfile::name),
+        profile.is_none_or(|profile| profile.steam_integration() != SteamIntegration::None),
     );
     if steam_webhelper_running && !steam_process_running {
         readiness_issues.push(
-            "orphaned Steam WebHelper process tree detected; run `portcellar isaac steam-stop`"
+            "orphaned Steam WebHelper process tree detected; stop Steam in the selected prefix"
                 .to_string(),
         );
     }
-    let launch_ready_after_login = readiness_issues.is_empty();
+    let launch_ready_after_login = profile.is_some() && readiness_issues.is_empty();
 
     WineSteamRuntime {
         wine,
@@ -150,10 +173,17 @@ pub fn inspect_game_runtime(profile: &dyn GameProfile) -> WineSteamRuntime {
 pub(crate) fn wine_steam_readiness_issues(
     wine: Option<&PathBuf>,
     steam_exe: Option<&PathBuf>,
-    isaac_executable: Option<&PathBuf>,
+    game_executable: Option<&PathBuf>,
     cef_status: Option<&str>,
 ) -> Vec<String> {
-    wine_steam_readiness_issues_for(wine, steam_exe, isaac_executable, cef_status, "Isaac", true)
+    wine_steam_readiness_issues_for(
+        wine,
+        steam_exe,
+        game_executable,
+        cef_status,
+        Some("Game"),
+        true,
+    )
 }
 
 pub(crate) fn wine_steam_readiness_issues_for(
@@ -161,7 +191,7 @@ pub(crate) fn wine_steam_readiness_issues_for(
     steam_exe: Option<&PathBuf>,
     game_executable: Option<&PathBuf>,
     cef_status: Option<&str>,
-    game_name: &str,
+    game_name: Option<&str>,
     steam_required: bool,
 ) -> Vec<String> {
     let mut issues = Vec::new();
@@ -171,7 +201,7 @@ pub(crate) fn wine_steam_readiness_issues_for(
     if steam_required && steam_exe.is_none() {
         issues.push("Windows Steam missing".to_string());
     }
-    if game_executable.is_none() {
+    if let Some(game_name) = game_name.filter(|_| game_executable.is_none()) {
         issues.push(format!("Windows {game_name} executable missing"));
     }
     if let Some(
@@ -202,39 +232,27 @@ fn prefix_path_from_windows_path(prefix: &Path, windows_path: &str) -> Option<Pa
     Some(path)
 }
 
-pub(crate) fn wine_prefix() -> PathBuf {
-    if let Some(prefix) = env::var_os("PORTCELLAR_WINEPREFIX") {
-        return PathBuf::from(prefix);
-    }
-
-    if let Some(prefix) = project_wine_prefix() {
-        return prefix;
-    }
-
-    state_root().join("prefixes/isaac-steam")
-}
-
 pub(crate) fn wine_prefix_for(profile: &dyn GameProfile) -> PathBuf {
     if let Some(prefix) = env::var_os("PORTCELLAR_WINEPREFIX") {
         return PathBuf::from(prefix);
     }
 
-    if let Some(path) = profile_bottle_path(profile, &state_root().join("prefixes")) {
-        if path.exists() {
-            return path;
-        }
+    if let Some(path) = profile.wine_prefix_hint() {
+        return path;
     }
-
-    if let Some(home) = home_dir() {
-        if let Some(path) = profile_bottle_path(
-            profile,
-            &home.join("Library/Application Support/PortCellar/prefixes"),
-        ) {
-            return path;
-        }
+    let prefixes = state_root().join("prefixes");
+    let local = profile_bottle_path(profile, &prefixes).unwrap_or_else(|| prefixes.join("default"));
+    if local.exists() {
+        return local;
     }
-
-    wine_prefix()
+    home_dir()
+        .and_then(|home| {
+            profile_bottle_path(
+                profile,
+                &home.join("Library/Application Support/PortCellar/prefixes"),
+            )
+        })
+        .unwrap_or(local)
 }
 
 pub(crate) fn profile_bottle_path(profile: &dyn GameProfile, prefixes: &Path) -> Option<PathBuf> {
@@ -250,23 +268,20 @@ pub(crate) fn profile_process_exe_name(executable: &str) -> &str {
     executable.rsplit(['\\', '/']).next().unwrap_or(executable)
 }
 
-pub(crate) fn project_wine_prefix() -> Option<PathBuf> {
-    let prefixes = state_root().join("prefixes");
-    for name in ["isaac-steam-cx-clean", "isaac-steam", "isaac"] {
-        let prefix = prefixes.join(name);
-        if wine_prefix_has_windows_steam(&prefix) {
-            return Some(prefix);
+pub(crate) fn steam_prefixes(prefixes: &Path) -> Result<Vec<PathBuf>> {
+    let entries = match fs::read_dir(prefixes) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        let path = entry?.path();
+        if wine_prefix_has_windows_steam(&path) {
+            paths.push(path);
         }
     }
-
-    let mut candidates = fs::read_dir(prefixes)
-        .ok()?
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| wine_prefix_has_windows_steam(path))
-        .collect::<Vec<_>>();
-    candidates.sort();
-    candidates.into_iter().next()
+    Ok(paths)
 }
 
 pub(crate) fn find_wine_engine_for(profile: &dyn GameProfile) -> Option<PathBuf> {
@@ -274,6 +289,10 @@ pub(crate) fn find_wine_engine_for(profile: &dyn GameProfile) -> Option<PathBuf>
         return path.exists().then(|| path.to_path_buf());
     }
 
+    find_wine_engine(profile.graphics_backend())
+}
+
+fn find_wine_engine(backend: GraphicsBackend) -> Option<PathBuf> {
     if let Some(path) = env::var_os("PORTCELLAR_WINE").map(PathBuf::from) {
         if path.exists() {
             return Some(path);
@@ -293,11 +312,11 @@ pub(crate) fn find_wine_engine_for(profile: &dyn GameProfile) -> Option<PathBuf>
             .flatten(),
     );
 
-    select_wine_engine_for(profile, candidates)
+    select_wine_engine_for(backend, candidates)
 }
 
 pub(crate) fn select_wine_engine_for(
-    profile: &dyn GameProfile,
+    backend: GraphicsBackend,
     candidates: impl IntoIterator<Item = PathBuf>,
 ) -> Option<PathBuf> {
     candidates.into_iter().find(|path| {
@@ -305,7 +324,7 @@ pub(crate) fn select_wine_engine_for(
             return false;
         }
         let kind = crate::runtime::wine_engine_kind_for_path(path);
-        crate::runtime::engine_backend_compatibility(kind, profile.graphics_backend()).status
+        crate::runtime::engine_backend_compatibility(kind, backend).status
             != CompatibilityStatus::Unsupported
     })
 }

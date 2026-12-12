@@ -47,7 +47,7 @@ pub fn game_runtime_preflight(
         .any(|issue| issue.starts_with("orphaned Steam WebHelper process tree"))
     {
         blockers.push(
-            "Wine Steam has an orphaned WebHelper process tree; run `portcellar isaac steam-stop` before launching"
+            "Wine Steam has an orphaned WebHelper process tree; stop Steam in the selected prefix before launching"
                 .to_string(),
         );
     }

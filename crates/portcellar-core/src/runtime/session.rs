@@ -5,11 +5,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-pub fn kill_wine_steam_processes() -> Result<Vec<u32>> {
-    let prefix = doctor_report().wine_steam.prefix;
-    kill_wine_steam_processes_for_prefix(&prefix)
-}
-
 pub(crate) fn kill_wine_steam_processes_for_prefix(prefix: &Path) -> Result<Vec<u32>> {
     super::reject_managed_path(prefix)?;
     let ps_args = ["-axo".into(), "pid=,pgid=,command=".into()];
@@ -92,9 +87,9 @@ fn current_process_group_id() -> Option<u32> {
     command_stdout("/bin/ps", &args)?.trim().parse().ok()
 }
 
-pub fn wine_steam_session_reset_plan() -> Result<SteamSessionResetPlan> {
-    let report = doctor_report();
-    let runtime = &report.wine_steam;
+pub(crate) fn wine_steam_session_reset_plan_for_runtime(
+    runtime: &WineSteamRuntime,
+) -> Result<SteamSessionResetPlan> {
     let steam_exe = runtime.steam_exe.as_ref().ok_or_else(|| {
         PortCellarError::Message(
             "Windows Steam was not found in the configured Wine prefix".to_string(),

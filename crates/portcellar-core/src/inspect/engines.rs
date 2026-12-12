@@ -5,29 +5,30 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) fn inspect_engines(
-    profile: &dyn GameProfile,
+    profile: Option<&dyn GameProfile>,
     game: Option<&GameInstall>,
     steam: &SteamReport,
     wine_steam: &WineSteamRuntime,
 ) -> Vec<EngineCandidate> {
     let mut engines = Vec::new();
 
-    engines.push(EngineCandidate {
-        name: "Steam URI launcher".to_string(),
-        kind: EngineKind::NativeSteam,
-        path: PathBuf::from(format!("steam://rungameid/{}", profile.app_id())),
-        version: None,
-        available: steam.running && game.is_some(),
-        detail: Some(if steam.running {
-            "Steam is running".to_string()
-        } else {
-            "Steam is not running".to_string()
-        }),
-        components: Vec::new(),
-        backend_candidates: engine_backend_candidates(EngineKind::NativeSteam),
-        backend_matrix: engine_backend_matrix(EngineKind::NativeSteam),
-    });
-
+    if let Some(profile) = profile {
+        engines.push(EngineCandidate {
+            name: "Steam URI launcher".to_string(),
+            kind: EngineKind::NativeSteam,
+            path: PathBuf::from(format!("steam://rungameid/{}", profile.app_id())),
+            version: None,
+            available: steam.running && game.is_some(),
+            detail: Some(if steam.running {
+                "Steam is running".to_string()
+            } else {
+                "Steam is not running".to_string()
+            }),
+            components: Vec::new(),
+            backend_candidates: engine_backend_candidates(EngineKind::NativeSteam),
+            backend_matrix: engine_backend_matrix(EngineKind::NativeSteam),
+        });
+    }
     if let Some(game) = game {
         engines.push(EngineCandidate {
             name: "Native macOS app bundle".to_string(),
@@ -50,6 +51,18 @@ pub(crate) fn inspect_engines(
         wine_steam.wine.as_deref(),
         wine_steam.dxmt_root.as_deref(),
     );
+    let mut detail = format!(
+        "prefix: {}; Steam: {}",
+        wine_steam.prefix.display(),
+        present_missing(wine_steam.steam_exe.is_some())
+    );
+    if let Some(profile) = profile {
+        detail.push_str(&format!(
+            "; {}: {}",
+            profile.name(),
+            present_missing(wine_steam.game_executable.is_some())
+        ));
+    }
     engines.push(EngineCandidate {
         name: "Windows Steam in Wine prefix".to_string(),
         kind: EngineKind::Wine,
@@ -60,14 +73,8 @@ pub(crate) fn inspect_engines(
         version: wine_steam.wine_version.clone(),
         available: wine_steam.wine.is_some()
             && wine_steam.steam_exe.is_some()
-            && wine_steam.game_executable.is_some(),
-        detail: Some(format!(
-            "prefix: {}; Steam: {}; {}: {}",
-            wine_steam.prefix.display(),
-            present_missing(wine_steam.steam_exe.is_some()),
-            profile.name(),
-            present_missing(wine_steam.game_executable.is_some())
-        )),
+            && (profile.is_none() || wine_steam.game_executable.is_some()),
+        detail: Some(detail),
         components: wine_components,
         backend_candidates: wine_backend_candidates,
         backend_matrix: wine_backend_matrix,

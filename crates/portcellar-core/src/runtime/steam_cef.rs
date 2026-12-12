@@ -4,10 +4,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub fn wine_steam_cef_patch_plan() -> Result<SteamCefPatchPlan> {
-    wine_steam_cef_patch_plan_for(&isaac_profile())
-}
-
 pub fn wine_steam_cef_patch_plan_for(profile: &dyn GameProfile) -> Result<SteamCefPatchPlan> {
     let runtime = inspect_wine_steam_runtime_for(profile);
     let steam_exe = runtime.steam_exe.as_ref().ok_or_else(|| {

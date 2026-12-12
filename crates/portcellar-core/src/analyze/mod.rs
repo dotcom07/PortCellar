@@ -113,11 +113,8 @@ pub fn analyze_game(app_id: &str) -> Result<GamePortingAnalysis> {
         "__portcellar_analysis_placeholder__.exe",
     )
     .with_steam_cef_policy(SteamCefPolicy::CrossOverCompatible);
-    let report = if app_id == ISAAC_APP_ID {
-        doctor_report()
-    } else {
-        doctor_report_for(&analysis_profile, None)
-    };
+    let report = legacy::analysis_report(app_id)
+        .unwrap_or_else(|| doctor_report_for(&analysis_profile, None));
     let manifest = discovery::find_app_manifest(app_id, &report);
     let exe_candidates = manifest
         .as_ref()
@@ -130,8 +127,8 @@ pub fn analyze_game(app_id: &str) -> Result<GamePortingAnalysis> {
         .map(|manifest| discovery::bundled_dlls(&manifest.install_dir))
         .transpose()?
         .unwrap_or_default();
-    let latest_crash = report.latest_crash.clone();
-    let runtime_report = match (manifest.as_ref(), selected_exe.as_ref()) {
+    let latest_crash = report.latest_crash;
+    let runtime = match (manifest.as_ref(), selected_exe.as_ref()) {
         (Some(manifest), Some(selected)) => {
             let resolved_profile = GenericGameProfile::new(
                 app_id.to_string(),
@@ -141,11 +138,16 @@ pub fn analyze_game(app_id: &str) -> Result<GamePortingAnalysis> {
             .with_install_dir_hint(manifest.install_dir_name.clone())
             .with_bottle_name(format!("game-{app_id}"))
             .with_steam_cef_policy(SteamCefPolicy::CrossOverCompatible);
-            doctor_report_for(&resolved_profile, latest_crash.clone())
+            // Keep the initial Wine selection even if prefix discovery changes.
+            inspect_wine_runtime(
+                report.wine_steam.prefix,
+                report.wine_steam.wine,
+                Some(&resolved_profile),
+            )
         }
-        _ => report.clone(),
+        _ => report.wine_steam,
     };
-    let runtime = RuntimeSnapshot::from(&runtime_report.wine_steam);
+    let runtime = RuntimeSnapshot::from(&runtime);
     let slug = manifest
         .as_ref()
         .map(|manifest| discovery::slugify(&manifest.name))

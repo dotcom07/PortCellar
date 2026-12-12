@@ -48,10 +48,7 @@ pub(super) fn process_snapshot() -> String {
     .lines()
     .filter(|line| {
         let lower = line.to_ascii_lowercase();
-        lower.contains("steam")
-            || lower.contains("wine")
-            || lower.contains("cef")
-            || lower.contains("isaac")
+        lower.contains("steam") || lower.contains("wine") || lower.contains("cef")
     })
     .collect::<Vec<_>>()
     .join("\n")

@@ -9,8 +9,8 @@ mod steam_status;
 mod system;
 mod wine;
 
-pub use doctor::doctor_report;
 pub(crate) use doctor::doctor_report_for;
+pub use doctor::system_report;
 pub use wine::inspect_game_runtime;
 
 pub(crate) use crash::*;

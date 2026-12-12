@@ -4,6 +4,7 @@ mod command;
 mod error;
 mod games;
 mod inspect;
+mod legacy;
 mod runtime;
 mod state;
 mod types;
@@ -35,19 +36,21 @@ pub use games::{
     GraphicsBackend, IsaacProfile, RuntimeDependency, SteamCefPolicy, SteamIntegration,
     WineRegistryEntry, WineRegistryValue, GENERIC_GAME_PROFILE_FORMAT_VERSION,
 };
-pub use inspect::{doctor_report, inspect_game_runtime};
+pub use inspect::{inspect_game_runtime, system_report};
+pub use legacy::{
+    apply_isaac_runtime_profile, doctor_report, isaac_launch_plan, isaac_runtime_profile_plan,
+    kill_wine_steam_processes, wine_steam_cef_patch_plan, wine_steam_configure_plans,
+    wine_steam_login_plan, wine_steam_session_reset_plan, wine_steam_stop_plan,
+};
 pub use runtime::{
-    apply_game_runtime_profile, apply_isaac_runtime_profile, apply_steam_cef_patch,
-    apply_steam_session_reset, game_installer_plan, game_launch_plan, game_launch_plan_with_stage,
-    game_runtime_preflight, game_runtime_profile_plan, game_runtime_ready, game_smoke_evidence,
-    inspect_game_runtime_preflight, isaac_launch_plan, isaac_runtime_profile_plan,
-    kill_wine_steam_processes, load_game_compatibility_evidence, observe_game_runtime,
+    apply_game_runtime_profile, apply_steam_cef_patch, apply_steam_session_reset,
+    game_installer_plan, game_launch_plan, game_launch_plan_with_stage, game_runtime_preflight,
+    game_runtime_profile_plan, game_runtime_ready, game_smoke_evidence,
+    inspect_game_runtime_preflight, load_game_compatibility_evidence, observe_game_runtime,
     prepare_game_runtime_stage, steam_session_ready, wine_bottle_mutation_plan,
     wine_bottle_rollback_plan, wine_bottle_snapshot_plan, wine_dependency_plans_for,
-    wine_steam_cef_patch_plan, wine_steam_cef_patch_plan_for, wine_steam_configure_plans,
-    wine_steam_configure_plans_for, wine_steam_install_plan, wine_steam_login_plan,
-    wine_steam_login_plan_for, wine_steam_session_reset_plan, wine_steam_stop_plan,
-    write_game_compatibility_evidence, write_game_smoke_evidence,
+    wine_steam_cef_patch_plan_for, wine_steam_configure_plans_for, wine_steam_install_plan,
+    wine_steam_login_plan_for, write_game_compatibility_evidence, write_game_smoke_evidence,
 };
 pub use runtime::{GameRuntimeStage, InstallationRequest, ManagedInstallation};
 pub use state::state_root;

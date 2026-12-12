@@ -4,10 +4,6 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub fn isaac_runtime_profile_plan() -> Result<IsaacRuntimeProfilePlan> {
-    game_runtime_profile_plan(&isaac_profile())
-}
-
 pub fn game_runtime_profile_plan(profile: &dyn GameProfile) -> Result<GameRuntimeProfilePlan> {
     let runtime = inspect_wine_steam_runtime_for(profile);
     game_runtime_profile_plan_for(profile, &runtime)
@@ -38,12 +34,6 @@ pub(crate) fn game_runtime_profile_plan_for(
         options_path,
         values: profile.runtime_policy().runtime_options,
     })
-}
-
-pub fn apply_isaac_runtime_profile() -> Result<IsaacRuntimeProfilePlan> {
-    let plan = isaac_runtime_profile_plan()?;
-    apply_runtime_profile_plan(&plan)?;
-    Ok(plan)
 }
 
 pub fn apply_game_runtime_profile(profile: &dyn GameProfile) -> Result<GameRuntimeProfilePlan> {

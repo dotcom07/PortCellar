@@ -1,11 +1,24 @@
 use super::{GameCapability, GameProfile, SteamCefPolicy};
 use crate::{
-    env_flag_enabled, ISAAC_APP_ID, ISAAC_APP_NAME, ISAAC_DXMT_CONFIG,
-    ISAAC_RUNTIME_PROFILE_VERSION, ISAAC_STEAM_CLOUD_ENV, ISAAC_WINDOWS_DEPOT_ID,
-    ISAAC_WINDOWS_EXE, ISAAC_WINE_WINDOWS_VERSION,
+    env_flag_enabled, state_root, steam_prefixes, wine_prefix_has_windows_steam, ISAAC_APP_ID,
+    ISAAC_APP_NAME, ISAAC_DXMT_CONFIG, ISAAC_RUNTIME_PROFILE_VERSION, ISAAC_STEAM_CLOUD_ENV,
+    ISAAC_WINDOWS_DEPOT_ID, ISAAC_WINDOWS_EXE, ISAAC_WINE_WINDOWS_VERSION,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
+use std::path::PathBuf;
+
+pub(crate) fn project_wine_prefix() -> Option<PathBuf> {
+    let prefixes = state_root().join("prefixes");
+    for name in ["isaac-steam-cx-clean", "isaac-steam", "isaac"] {
+        let prefix = prefixes.join(name);
+        if wine_prefix_has_windows_steam(&prefix) {
+            return Some(prefix);
+        }
+    }
+
+    steam_prefixes(&prefixes).ok()?.into_iter().min()
+}
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct IsaacProfile;
@@ -15,6 +28,10 @@ pub fn isaac_profile() -> IsaacProfile {
 }
 
 impl GameProfile for IsaacProfile {
+    fn wine_prefix_hint(&self) -> Option<PathBuf> {
+        Some(project_wine_prefix().unwrap_or_else(|| state_root().join("prefixes/isaac-steam")))
+    }
+
     fn app_id(&self) -> &str {
         ISAAC_APP_ID
     }

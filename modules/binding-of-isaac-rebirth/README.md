@@ -35,6 +35,28 @@ safe concurrent mutation are not implemented. Use one operation per prefix.
 Engine/prefix selection, login troubleshooting, and recovery command behavior
 are described in the [shared Steam guide](../../components/steam/README.md).
 
+## Legacy client commands
+
+Set `PORTCELLAR_WINEPREFIX` explicitly before changing a prefix. Without
+it the built-in profile checks `isaac-steam-cx-clean`, `isaac-steam` and
+`isaac` under the state root's `prefixes/`, then the first Steam prefix in
+sorted order. If none exists it falls back to `isaac-steam`. This historical
+selection differs from general client diagnostics.
+
+```sh
+cargo run -- isaac steam-login --dry-run
+cargo run -- isaac steam-patch-cef --dry-run
+cargo run -- isaac launch --mode wine-steam --dry-run
+cargo run -- isaac steam-stop --dry-run
+cargo run -- isaac steam-reset-session --dry-run
+```
+
+After reviewing the plan, `isaac steam-login --wait --timeout-seconds 600`
+allows interactive login. `isaac launch --mode wine-steam --wait --capture-wine-log`
+requests `steam.exe -applaunch 250900`. Wine direct launch targets
+`isaac-ng.exe` and also requires a live session. Stop and reset affect
+the entire prefix. See the shared guide for their recovery limits.
+
 ## Preserved policy and catalog scope
 
 The built-in `isaac-wine-steam-v2` profile selects Windows 10, the
