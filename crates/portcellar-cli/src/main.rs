@@ -429,9 +429,11 @@ fn run(args: Vec<OsString>) -> Result<()> {
                 );
             } else {
                 println!(
-                    "compat db: {} unique entries (umu-protonfixes={}, macos-overrides={}, winetricks-map={})",
+                    "compat db: {} unique entries (umu-protonfixes={}, pcgamingwiki={}, protondb={}, macos-overrides={}, winetricks-map={})",
                     stats.total_entries,
                     stats.umu_protonfixes_entries,
+                    stats.pcgamingwiki_entries,
+                    stats.protondb_entries,
                     stats.macos_override_entries,
                     stats.winetricks_native_mappings
                 );
@@ -488,43 +490,116 @@ fn run(args: Vec<OsString>) -> Result<()> {
                 portcellar_core::PortCellarError::Message("compat lookup requires a game ID".into())
             })?;
             let found = portcellar_core::lookup_compat_fix(&store, &store_id)?;
+            let caps = portcellar_core::RuntimeGraphicsCapabilities::detect(
+                &portcellar_core::CellarSpace::open_default(),
+            );
+            let decision = found.as_ref().map(|fix| fix.recommend_backend(caps));
             if json {
+                let payload = match (&found, &decision) {
+                    (Some(fix), Some(dec)) => {
+                        let mut val = serde_json::to_value(fix).map_err(|e| {
+                            portcellar_core::PortCellarError::Message(e.to_string())
+                        })?;
+                        if let Some(obj) = val.as_object_mut() {
+                            obj.insert(
+                                "backend_decision".into(),
+                                serde_json::to_value(dec).map_err(|e| {
+                                    portcellar_core::PortCellarError::Message(e.to_string())
+                                })?,
+                            );
+                        }
+                        val
+                    }
+                    _ => serde_json::Value::Null,
+                };
                 println!(
                     "{}",
-                    serde_json::to_string_pretty(&found)
+                    serde_json::to_string_pretty(&payload)
                         .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
                 );
             } else if let Some(fix) = found {
                 println!("{} ({}/{})", fix.title, fix.store, fix.store_id);
                 println!("  sources: {}", fix.sources.join(", "));
-                if let Some(m) = &fix.module_id {
-                    println!("  first-party module: modules/{m}");
+                if let Some(dec) = &decision {
+                    println!(
+                        "  [Auto Backend Decision] {:?} ({}) — {}",
+                        dec.backend, dec.evidence_tier, dec.reason
+                    );
                 }
-                if let Some(b) = &fix.recommended_backend {
-                    println!("  recommended backend: {b}");
+                if let Some(mac) = &fix.portcellar_macos {
+                    println!("  [PortCellar macOS ({})]", mac.authority);
+                    if let Some(m) = &mac.module_id {
+                        println!("    first-party module: modules/{m}");
+                    }
+                    if let Some(b) = &mac.recommended_backend {
+                        println!("    preferred backend: {b}");
+                    }
+                    if let Some(n) = &mac.notes {
+                        println!("    note: {n}");
+                    }
+                }
+                println!("  [External Reference — not verified macOS playability]");
+                if let Some(pcgw) = &fix.external_reference.pcgamingwiki {
+                    if !pcgw.engines.is_empty() {
+                        println!("    PCGamingWiki engine: {}", pcgw.engines.join(", "));
+                    }
+                    if !pcgw.graphics_apis.is_empty() {
+                        println!(
+                            "    PCGamingWiki graphics APIs: {}",
+                            pcgw.graphics_apis.join(", ")
+                        );
+                    }
+                    if !pcgw.save_paths.is_empty() {
+                        println!(
+                            "    PCGamingWiki save paths: {}",
+                            pcgw.save_paths.join(" | ")
+                        );
+                    }
+                    if !pcgw.config_paths.is_empty() {
+                        println!(
+                            "    PCGamingWiki config paths: {}",
+                            pcgw.config_paths.join(" | ")
+                        );
+                    }
+                    if !pcgw.launch_args.is_empty() {
+                        println!(
+                            "    PCGamingWiki launch flags: {}",
+                            pcgw.launch_args.join(" ")
+                        );
+                    }
+                    println!(
+                        "    PCGamingWiki page: {} (rev {})",
+                        pcgw.page_url, pcgw.revision_id
+                    );
+                }
+                if let Some(pdb) = &fix.external_reference.protondb {
+                    println!(
+                        "    ProtonDB (Linux/Proton only): tier={} confidence={} score={:.2} reports={} ({})",
+                        pdb.tier, pdb.confidence, pdb.score, pdb.total_reports, pdb.url
+                    );
                 }
                 if !fix.dependencies.is_empty() {
-                    println!("  dependencies: {}", fix.dependencies.join(", "));
+                    println!("    native dependencies: {}", fix.dependencies.join(", "));
                 }
                 if !fix.unmapped_verbs.is_empty() {
-                    println!("  additional verbs: {}", fix.unmapped_verbs.join(", "));
+                    println!(
+                        "    winetricks verbs (opt-in): {}",
+                        fix.unmapped_verbs.join(", ")
+                    );
                 }
                 if let Some(ov) = fix.dll_overrides_string() {
-                    println!("  WINEDLLOVERRIDES: {ov}");
+                    println!("    WINEDLLOVERRIDES: {ov}");
                 }
                 if !fix.env.is_empty() {
                     let pairs: Vec<String> =
                         fix.env.iter().map(|(k, v)| format!("{k}={v}")).collect();
-                    println!("  env: {}", pairs.join(" "));
+                    println!("    env: {}", pairs.join(" "));
                 }
                 if !fix.args_append.is_empty() {
-                    println!("  launch args: {}", fix.args_append.join(" "));
+                    println!("    launch args: {}", fix.args_append.join(" "));
                 }
                 if let Some(url) = &fix.source_url {
-                    println!("  upstream source: {url}");
-                }
-                for note in &fix.advisory_notes {
-                    println!("  note: {note}");
+                    println!("    umu-protonfixes source: {url}");
                 }
             } else {
                 println!("no compatibility DB entry for {store}/{store_id}");

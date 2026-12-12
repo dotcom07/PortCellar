@@ -1,6 +1,7 @@
 use portcellar_core::{
-    provision_dependencies, GameModuleCatalog, GenericInstallationRequest, GraphicsBackend,
-    InstallationRequest, ManagedInstallation, PortCellarError, Result,
+    provision_compat_dependencies, provision_dependencies, GameModuleCatalog,
+    GenericInstallationRequest, GraphicsBackend, InstallationRequest, ManagedInstallation,
+    PortCellarError, Result,
 };
 use std::{
     collections::BTreeMap,
@@ -48,6 +49,16 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             "--d3dmetal-root",
         ],
         "provision" => &["--root", "--dep", "--dry-run", "--confirm"],
+        "provision-compat" => &[
+            "--root",
+            "--steam",
+            "--gog",
+            "--store",
+            "--id",
+            "--allow-winetricks",
+            "--dry-run",
+            "--confirm",
+        ],
         "delete" => &["--root", "--backup-saves", "--confirm", "--timeout-seconds"],
         "plan" => &["--root", "--installer", "--installer-arg"],
         "prepare" => &["--root"],
@@ -85,7 +96,10 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
                 "unknown installation {operation} option: {key}"
             )));
         }
-        if matches!(key, "--dry-run" | "--confirm" | "--backup-saves") {
+        if matches!(
+            key,
+            "--dry-run" | "--confirm" | "--backup-saves" | "--allow-winetricks"
+        ) {
             if inline.is_some() {
                 return Err(error(format!("{key} does not take a value")));
             }
@@ -263,6 +277,35 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             let steps = provision_dependencies(&installation, &deps, dry_run)?;
             for step in steps {
                 println!("{}\t{}\t{}", step.dependency_id, step.status, step.detail);
+            }
+        }
+        "provision-compat" => {
+            let (store, store_id) = if let Some(id) = options.get("--steam") {
+                ("steam", id.as_str())
+            } else if let Some(id) = options.get("--gog") {
+                ("gog", id.as_str())
+            } else {
+                (required("--store")?, required("--id")?)
+            };
+            let dry_run = flags.contains("--dry-run");
+            if !dry_run && !flags.contains("--confirm") {
+                return Err(error(
+                    "provision-compat requires --dry-run (plan) or --confirm (execute)",
+                ));
+            }
+            let steps = provision_compat_dependencies(
+                &installation,
+                store,
+                store_id,
+                flags.contains("--allow-winetricks"),
+                dry_run,
+            )?;
+            if steps.is_empty() {
+                println!("no compatibility dependencies recorded for {store}/{store_id}");
+            } else {
+                for step in steps {
+                    println!("{}\t{}\t{}", step.dependency_id, step.status, step.detail);
+                }
             }
         }
         "delete" => {

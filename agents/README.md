@@ -16,6 +16,11 @@ extending modules or mutation operations.
 Run `cargo run -- game modules --root modules` from the repository root.
 For a known game, read the [module](../modules/README.md) and match the edition
 and profile to the local files. A different build may need a new variant.
+Also check the layered open-source compatibility databases (`cargo run -- compat lookup`)
+and follow [compatibility-databases.md](compatibility-databases.md) to keep
+external reference signals (`umu-protonfixes`, PCGamingWiki, ProtonDB, Winetricks)
+strictly separated from PortCellar's first-party macOS verification — and to feed
+verified findings back responsibly.
 For an unknown title, start with the [module authoring guide](../modules/README.md#adding-a-game).
 Keep an experimental catalog separate from the reviewed one. Never infer
 permission to run a module tool, installer or downloaded binary from discovery.

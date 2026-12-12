@@ -136,12 +136,25 @@ impl ManagedInstallation {
         .with_steam_integration(SteamIntegration::None)
         .with_graphics_backend(request.backend)
         .with_wine_windows_version(request.windows_version.as_deref().unwrap_or("win10"));
-        // Automatically inherit Compatibility DB defaults when a GOG game metadata file is present.
+        // Automatically inherit Compatibility DB defaults and select graphics backend
+        // (PortCellar macOS overrides first, then PCGamingWiki graphics API) when GOG metadata is present.
         if let Some(gog) = super::cellar::discover_gog_games(&request.source_root)
             .ok()
             .and_then(|games| games.into_iter().next())
         {
             if let Ok(Some(fix)) = super::compat_db::lookup_compat_fix("gog", &gog.game_id) {
+                if request.backend == GraphicsBackend::Auto {
+                    let caps = super::compat_db::RuntimeGraphicsCapabilities::detect(
+                        &super::cellar::CellarSpace::open_default(),
+                    );
+                    let decision = fix.recommend_backend(caps);
+                    if !matches!(
+                        decision.backend,
+                        GraphicsBackend::Scgl | GraphicsBackend::Vkd3d
+                    ) {
+                        profile = profile.with_graphics_backend(decision.backend);
+                    }
+                }
                 for (k, v) in &fix.env {
                     profile = profile.with_runtime_environment(k, v);
                 }
@@ -787,6 +800,35 @@ impl ManagedInstallation {
         }
         for child in ["prefix", "stage/game", "home", "logs", "recovery", SESSION] {
             confined(&self.root, child)?;
+        }
+        Ok(())
+    }
+
+    /// Run an opt-in local `winetricks -q <verb>` cleanly scoped to this installation's
+    /// owned Wine prefix, wine binary, wineserver, and foreground lock.
+    pub(crate) fn run_winetricks_verb(&self, winetricks_bin: &Path, verb: &str) -> Result<()> {
+        self.ensure_prefix_ready(Duration::from_secs(300), &AtomicBool::new(false))?;
+        let _lock = self.acquire()?;
+        self.ensure_idle()?;
+        let mut envs = self.environment(false)?;
+        envs.insert(
+            "WINE".into(),
+            self.binding.wine.to_string_lossy().into_owned(),
+        );
+        if let Some(wineserver) = self.binding.wine.parent().map(|dir| dir.join("wineserver")) {
+            envs.insert(
+                "WINESERVER".into(),
+                wineserver.to_string_lossy().into_owned(),
+            );
+        }
+        let status = Command::new(winetricks_bin)
+            .args(["-q", verb])
+            .envs(&envs)
+            .status()?;
+        if !status.success() {
+            return Err(invalid(format!(
+                "winetricks verb '{verb}' exited with status {status}"
+            )));
         }
         Ok(())
     }

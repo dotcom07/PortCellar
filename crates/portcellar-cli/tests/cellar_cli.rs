@@ -124,6 +124,24 @@ fn cli_generic_create_provision_set_backend_and_clean_delete() {
     assert!(status.success());
     assert!(!inst_root.join(".portcellar-deps").exists());
 
+    // Compatibility-driven provisioning dry-run maps umu-protonfixes verbs without mutating state.
+    let compat_prov = Command::new(cli_bin())
+        .args([
+            "game",
+            "installation",
+            "provision-compat",
+            "--root",
+            inst_root.to_str().unwrap(),
+            "--steam",
+            "10220",
+            "--dry-run",
+        ])
+        .output()
+        .unwrap();
+    assert!(compat_prov.status.success());
+    assert!(String::from_utf8_lossy(&compat_prov.stdout).contains("base-fonts"));
+    assert!(!inst_root.join(".portcellar-deps").exists());
+
     // Switching backend to WineD3D succeeds.
     let status = Command::new(cli_bin())
         .args([

@@ -135,12 +135,16 @@ struct RuntimeStatus: Decodable, Equatable {
 struct CompatDbStats: Decodable, Equatable {
     let totalEntries: Int
     let umuProtonfixesEntries: Int
+    let pcgamingwikiEntries: Int?
+    let protondbEntries: Int?
     let macosOverrideEntries: Int
     let upstreamLicense: String
 
     enum CodingKeys: String, CodingKey {
         case totalEntries = "total_entries"
         case umuProtonfixesEntries = "umu_protonfixes_entries"
+        case pcgamingwikiEntries = "pcgamingwiki_entries"
+        case protondbEntries = "protondb_entries"
         case macosOverrideEntries = "macos_override_entries"
         case upstreamLicense = "upstream_license"
     }
@@ -151,6 +155,9 @@ struct CompatFix: Decodable, Identifiable, Equatable {
     let storeId: String
     let title: String
     let sources: [String]
+    let portcellarMacos: PortCellarMacosData?
+    let externalReference: ExternalReferenceData?
+    let backendDecision: BackendDecision?
     let sourceUrl: String?
     let moduleId: String?
     let recommendedBackend: String?
@@ -166,6 +173,9 @@ struct CompatFix: Decodable, Identifiable, Equatable {
     enum CodingKeys: String, CodingKey {
         case store, title, sources, dependencies, env
         case storeId = "store_id"
+        case portcellarMacos = "portcellar_macos"
+        case externalReference = "external_reference"
+        case backendDecision = "backend_decision"
         case sourceUrl = "source_url"
         case moduleId = "module_id"
         case recommendedBackend = "recommended_backend"
@@ -173,5 +183,64 @@ struct CompatFix: Decodable, Identifiable, Equatable {
         case dllOverrides = "dll_overrides"
         case argsAppend = "args_append"
         case advisoryNotes = "advisory_notes"
+    }
+
+    struct PortCellarMacosData: Decodable, Equatable {
+        let authority: String
+        let moduleId: String?
+        let recommendedBackend: String?
+        let notes: String?
+
+        enum CodingKeys: String, CodingKey {
+            case authority, notes
+            case moduleId = "module_id"
+            case recommendedBackend = "recommended_backend"
+        }
+    }
+
+    struct BackendDecision: Decodable, Equatable {
+        let backend: String
+        let evidenceTier: String
+        let reason: String
+
+        enum CodingKeys: String, CodingKey {
+            case backend, reason
+            case evidenceTier = "evidence_tier"
+        }
+    }
+
+    struct ExternalReferenceData: Decodable, Equatable {
+        let pcgamingwiki: PcGamingWikiRef?
+        let protondb: ProtonDbRef?
+    }
+
+    struct PcGamingWikiRef: Decodable, Equatable {
+        let pageUrl: String
+        let engines: [String]
+        let graphicsApis: [String]
+        let savePaths: [String]
+        let configPaths: [String]
+
+        enum CodingKeys: String, CodingKey {
+            case engines
+            case pageUrl = "page_url"
+            case graphicsApis = "graphics_apis"
+            case savePaths = "save_paths"
+            case configPaths = "config_paths"
+        }
+    }
+
+    struct ProtonDbRef: Decodable, Equatable {
+        let linuxProtonOnly: Bool
+        let tier: String
+        let confidence: String
+        let totalReports: Int
+        let url: String
+
+        enum CodingKeys: String, CodingKey {
+            case tier, confidence, url
+            case linuxProtonOnly = "linux_proton_only"
+            case totalReports = "total_reports"
+        }
     }
 }

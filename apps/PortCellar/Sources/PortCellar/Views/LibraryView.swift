@@ -160,41 +160,96 @@ struct LibraryView: View {
             AddGameSheet(runtimeStatus: runtimeStatus) { refresh += 1 }
         }
         .sheet(item: $inspectedCompat) { fix in
-            VStack(alignment: .leading, spacing: 12) {
-                Text(fix.title).font(.title2.bold())
-                Text("\(fix.store.uppercased()) #\(fix.storeId) · Sources: \(fix.sources.joined(separator: ", "))")
-                    .font(.caption).foregroundStyle(.secondary)
-                if let backend = fix.recommendedBackend {
-                    Label("Recommended graphics backend: \(backend)", systemImage: "display")
-                }
-                if let mod = fix.moduleId {
-                    Label("First-party PortCellar module: modules/\(mod)", systemImage: "checkmark.seal")
-                }
-                if !fix.dependencies.isEmpty {
-                    Label("Dependencies: \(fix.dependencies.joined(separator: ", "))", systemImage: "shippingbox")
-                }
-                if !fix.dllOverrides.isEmpty {
-                    let ov = fix.dllOverrides.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: ";")
-                    Label("DLL overrides: \(ov)", systemImage: "wrench.and.screwdriver")
-                }
-                if !fix.advisoryNotes.isEmpty {
-                    ForEach(fix.advisoryNotes, id: \.self) { note in
-                        Text(note).font(.callout).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(fix.title).font(.title2.bold())
+                    Text("\(fix.store.uppercased()) #\(fix.storeId) · Sources: \(fix.sources.joined(separator: ", "))")
+                        .font(.caption).foregroundStyle(.secondary)
+
+                    if let decision = fix.backendDecision {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("Auto Backend: \(decision.backend.uppercased()) (\(decision.evidenceTier))", systemImage: "cpu")
+                                .font(.headline)
+                            Text(decision.reason).font(.callout).foregroundStyle(.secondary)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.blue.opacity(0.08), in: .rect(cornerRadius: 8))
+                    }
+
+                    if let mac = fix.portcellarMacos {
+                        GroupBox("PortCellar macOS (Priority)") {
+                            VStack(alignment: .leading, spacing: 6) {
+                                if let mod = mac.moduleId {
+                                    Label("First-party module: modules/\(mod)", systemImage: "checkmark.seal")
+                                }
+                                if let b = mac.recommendedBackend {
+                                    Label("Preferred macOS backend: \(b)", systemImage: "display")
+                                }
+                                if let note = mac.notes {
+                                    Text(note).font(.callout).foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+
+                    GroupBox("External Reference (not verified macOS playability)") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let pcgw = fix.externalReference?.pcgamingwiki {
+                                if !pcgw.graphicsApis.isEmpty {
+                                    Label("Graphics APIs: \(pcgw.graphicsApis.joined(separator: ", "))", systemImage: "cube")
+                                }
+                                if !pcgw.engines.isEmpty {
+                                    Label("Engine: \(pcgw.engines.joined(separator: ", "))", systemImage: "gearshape.2")
+                                }
+                                if !pcgw.savePaths.isEmpty {
+                                    Text("Saves: \(pcgw.savePaths.joined(separator: " · "))")
+                                        .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                }
+                                if !pcgw.configPaths.isEmpty {
+                                    Text("Config: \(pcgw.configPaths.joined(separator: " · "))")
+                                        .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                }
+                                if let url = URL(string: pcgw.pageUrl) {
+                                    Link("PCGamingWiki page ↗", destination: url).font(.caption)
+                                }
+                            }
+                            if let pdb = fix.externalReference?.protondb {
+                                Label("ProtonDB (Linux/Proton only): \(pdb.tier.capitalized) · \(pdb.totalReports) reports (\(pdb.confidence))", systemImage: "gauge.medium")
+                                    .font(.callout)
+                                if let url = URL(string: pdb.url) {
+                                    Link("ProtonDB reports ↗", destination: url).font(.caption)
+                                }
+                            }
+                            if !fix.dependencies.isEmpty {
+                                Label("Native dependencies: \(fix.dependencies.joined(separator: ", "))", systemImage: "shippingbox")
+                            }
+                            if !fix.unmappedVerbs.isEmpty {
+                                Label("Winetricks verbs (opt-in): \(fix.unmappedVerbs.joined(separator: ", "))", systemImage: "wrench")
+                                    .font(.callout).foregroundStyle(.secondary)
+                            }
+                            if !fix.dllOverrides.isEmpty {
+                                let ov = fix.dllOverrides.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: ";")
+                                Label("DLL overrides: \(ov)", systemImage: "wrench.and.screwdriver")
+                            }
+                            if let urlStr = fix.sourceUrl, let url = URL(string: urlStr) {
+                                Link("Inspect umu-protonfixes source on GitHub ↗", destination: url)
+                                    .font(.caption)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    HStack {
+                        Spacer()
+                        Button("Done") { inspectedCompat = nil }
+                            .keyboardShortcut(.defaultAction)
                     }
                 }
-                if let urlStr = fix.sourceUrl, let url = URL(string: urlStr) {
-                    Link("Inspect upstream source fix on GitHub ↗", destination: url)
-                        .font(.callout)
-                }
-                Spacer()
-                HStack {
-                    Spacer()
-                    Button("Done") { inspectedCompat = nil }
-                        .keyboardShortcut(.defaultAction)
-                }
+                .padding(20)
             }
-            .padding(20)
-            .frame(minWidth: 460, maxWidth: 460, minHeight: 240)
+            .frame(minWidth: 500, maxWidth: 540, minHeight: 340, maxHeight: 540)
         }
         .alert("Cellar couldn’t complete the request", isPresented: Binding(
             get: { actionError != nil }, set: { if !$0 { actionError = nil } }

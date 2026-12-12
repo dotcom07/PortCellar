@@ -34,7 +34,9 @@ pub use cellar::{
     snapshot_executables, CellarSpace, DetectedExecutable, GogGameInfo, SaveBackupManifest,
 };
 pub use compat_db::{
-    compat_db_stats, lookup_compat_fix, search_compat_db, CompatDbStats, ResolvedCompatFix,
+    compat_db_stats, lookup_compat_fix, search_compat_db, BackendDecision, CompatDbStats,
+    ExternalReferenceData, PcGamingWikiReference, PortCellarMacosData, ProtonDbReference,
+    ResolvedCompatFix, RuntimeGraphicsCapabilities,
 };
 pub use compatibility::engine_backend_matrix;
 pub(crate) use compatibility::{
@@ -64,7 +66,10 @@ pub use patches::{
 };
 pub use preflight::{game_runtime_preflight, inspect_game_runtime_preflight};
 pub use profile::{apply_game_runtime_profile, game_runtime_profile_plan};
-pub use provision::{list_dependencies, provision_dependencies, DependencyInfo, ProvisionStep};
+pub use provision::{
+    list_dependencies, provision_compat_dependencies, provision_dependencies, DependencyInfo,
+    ProvisionStep,
+};
 pub use session::apply_steam_session_reset;
 pub use smoke::{
     game_smoke_evidence, load_game_compatibility_evidence, write_game_compatibility_evidence,

@@ -25,6 +25,14 @@ MIT/Apache-2.0 license does not replace upstream terms.
 - **Winetricks verb mappings** — `databases/winetricks-map.toml` references
   public verb identifiers from <https://github.com/Winetricks/winetricks>
   (LGPL-2.1-or-later) without bundling Winetricks scripts or Windows payloads.
+- **PCGamingWiki metadata** — Creative Commons Attribution-ShareAlike 4.0
+  International (CC BY-SA 4.0). Extracted technical reference fields (graphics
+  APIs, game engines, Windows save/config paths, launch flags) in
+  `databases/pcgamingwiki/index.toml` retain each page's exact URL and revision
+  ID; see [databases/pcgamingwiki/LICENSE.md](databases/pcgamingwiki/LICENSE.md).
+- **ProtonDB community summaries** — Read-only Linux/Proton summary snapshots
+  in `databases/protondb/index.toml` link back to <https://www.protondb.com/>;
+  see [databases/protondb/README.md](databases/protondb/README.md).
 
 ## Open-source runtime components (installed or bundled in All-in-One releases)
 

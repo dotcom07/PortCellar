@@ -208,6 +208,119 @@ pub(crate) fn expand_dependencies(ids: &[String]) -> Result<Vec<&'static Depende
     Ok(expanded)
 }
 
+/// Plan or execute runtime dependency provisioning for a managed installation
+/// directly from the layered Compatibility DB (`umu-protonfixes` + `winetricks-map`
+/// + `macos-overrides`).
+///
+/// Mapped dependencies (`base-fonts`, `vcredist-latest`, `d3dcompiler-47`,
+/// `dotnet-desktop-8`) are handled by PortCellar's native SHA-256-verified
+/// provisioner. Unmapped Winetricks verbs are reported as advisories unless
+/// `allow_winetricks` is true and a local `winetricks` binary is available.
+pub fn provision_compat_dependencies(
+    installation: &ManagedInstallation,
+    store: &str,
+    store_id: &str,
+    allow_winetricks: bool,
+    dry_run: bool,
+) -> Result<Vec<ProvisionStep>> {
+    let Some(fix) = super::compat_db::lookup_compat_fix(store, store_id)? else {
+        return Ok(Vec::new());
+    };
+    let mut steps = if fix.dependencies.is_empty() {
+        Vec::new()
+    } else {
+        provision_dependencies(installation, &fix.dependencies, dry_run)?
+    };
+    if fix.unmapped_verbs.is_empty() {
+        return Ok(steps);
+    }
+
+    let winetricks_bin = find_local_winetricks();
+    for verb in &fix.unmapped_verbs {
+        let safe_verb: String = verb
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '='))
+            .collect();
+        if safe_verb.is_empty() || safe_verb != *verb {
+            steps.push(ProvisionStep {
+                dependency_id: format!("winetricks:{verb}"),
+                status: "skipped-unsafe-verb".into(),
+                detail: "Verb contains unsupported characters and was not executed.".into(),
+            });
+            continue;
+        }
+        let receipt_rel = format!(".portcellar-deps/winetricks-{safe_verb}.toml");
+        let receipt_path = installation.root().join(&receipt_rel);
+        if receipt_path.is_file() {
+            steps.push(ProvisionStep {
+                dependency_id: format!("winetricks:{safe_verb}"),
+                status: "already-installed".into(),
+                detail: "winetricks receipt present; skipped".into(),
+            });
+            continue;
+        }
+        match (&winetricks_bin, allow_winetricks, dry_run) {
+            (Some(bin), true, true) => {
+                steps.push(ProvisionStep {
+                    dependency_id: format!("winetricks:{safe_verb}"),
+                    status: "planned-winetricks".into(),
+                    detail: format!(
+                        "Would run `{} -q {safe_verb}` inside owned prefix",
+                        bin.display()
+                    ),
+                });
+            }
+            (Some(bin), true, false) => {
+                installation.run_winetricks_verb(bin, &safe_verb)?;
+                let deps_dir = confined(installation.root(), ".portcellar-deps")?;
+                fs::create_dir_all(&deps_dir)?;
+                let confined_receipt = confined(installation.root(), &receipt_rel)?;
+                write_record(
+                    &confined_receipt,
+                    &BTreeMap::from([
+                        ("verb".to_owned(), safe_verb.clone()),
+                        ("runner".to_owned(), bin.display().to_string()),
+                    ]),
+                )?;
+                steps.push(ProvisionStep {
+                    dependency_id: format!("winetricks:{safe_verb}"),
+                    status: "installed-winetricks".into(),
+                    detail: format!("Installed via {}", bin.display()),
+                });
+            }
+            (Some(_), false, _) => {
+                steps.push(ProvisionStep {
+                    dependency_id: format!("winetricks:{safe_verb}"),
+                    status: "winetricks-available".into(),
+                    detail: "Local winetricks found; pass --allow-winetricks to install this unmapped verb.".into(),
+                });
+            }
+            (None, _, _) => {
+                steps.push(ProvisionStep {
+                    dependency_id: format!("winetricks:{safe_verb}"),
+                    status: "advisory-only".into(),
+                    detail: "No native PortCellar installer or local winetricks binary found for this verb.".into(),
+                });
+            }
+        }
+    }
+    Ok(steps)
+}
+
+fn find_local_winetricks() -> Option<PathBuf> {
+    for candidate in ["/opt/homebrew/bin/winetricks", "/usr/local/bin/winetricks"] {
+        let path = PathBuf::from(candidate);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|dir| dir.join("winetricks"))
+            .find(|p| p.is_file())
+    })
+}
+
 /// Plan or execute runtime dependency provisioning for a managed installation.
 /// When `dry_run` is true, no downloads, prefix mutations, or receipts are written.
 pub fn provision_dependencies(
