@@ -18,6 +18,13 @@ for variant in lite all-in-one; do
     args=(--release --bundle-only)
     if [[ "$variant" == lite ]]; then args+=(--no-runtime); fi
     ./script/build_and_run.sh "${args[@]}"
+    # The bundled Wine runtime keeps its own build paths; check only PortCellar's parts.
+    app=dist/alpha.2/PortCellar.app/Contents
+    if grep -r -a -l -F -e "$HOME/" -e "$PWD" "$app"/{MacOS,Helpers,Resources} ||
+        grep -r -a -l -E 'Hack [0-9]{4}|Bugs? [0-9]{5}' "$app"/{MacOS,Helpers,Resources}; then
+        echo "error: $variant app contains local paths or third-party rule citations" >&2
+        exit 1
+    fi
     ditto -c -k --sequesterRsrc --keepParent dist/alpha.2/PortCellar.app "$out/PortCellar-$tag-macos-$variant.zip"
 done
 (cd "$out" && shasum -a 256 PortCellar-"$tag"-macos-{lite,all-in-one}.zip "$id.tar.xz" > SHA256SUMS.txt)

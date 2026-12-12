@@ -34,9 +34,12 @@ checkout_pids() {
 }
 
 if [[ "$profile" == "release" ]]; then
+    # Keep the builder's home and checkout paths out of published binaries.
+    export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=/portcellar --remap-path-prefix=$HOME=/home"
+    swift_flags=(-c release -Xswiftc -file-prefix-map -Xswiftc "$PWD=/portcellar" -Xswiftc -file-prefix-map -Xswiftc "$HOME=/home" -Xlinker -S)
     cargo build --locked --release -p portcellar-cli
-    swift build -c release --package-path apps/PortCellar
-    swift_bin="$(swift build -c release --package-path apps/PortCellar --show-bin-path)"
+    swift build "${swift_flags[@]}" --package-path apps/PortCellar
+    swift_bin="$(swift build "${swift_flags[@]}" --package-path apps/PortCellar --show-bin-path)"
     rust_bin="${CARGO_TARGET_DIR:-target}/release/portcellar"
 else
     cargo build --locked -p portcellar-cli
@@ -53,8 +56,8 @@ swift apps/PortCellar/AppIcon.swift "$iconset"
 iconutil -c icns "$iconset" -o "$bundle/Contents/Resources/PortCellar.icns"
 
 # Embed public game catalog, compatibility DB notices, and licenses so installed PortCellar.app is self-contained.
-cp -R "$PWD/modules" "$bundle/Contents/Resources/modules"
-cp -R "$PWD/databases" "$bundle/Contents/Resources/databases"
+# Only tracked files: ignored local notes under these folders must not ship.
+git ls-files -z -- modules databases | tar --null -T - -cf - | tar -xf - -C "$bundle/Contents/Resources"
 cp "$PWD/LICENSE" "$bundle/Contents/Resources/LICENSE"
 cp "$PWD/THIRD_PARTY_NOTICES.md" "$bundle/Contents/Resources/THIRD_PARTY_NOTICES.md"
 
