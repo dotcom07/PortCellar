@@ -25,6 +25,10 @@ enum DiscoveryClient {
         return try JSONDecoder().decode(RuntimeStatus.self, from: data)
     }
 
+    static func setupGraphics() async throws {
+        _ = try await run(["runtime", "setup-graphics", "--component", "all", "--confirm"])
+    }
+
     enum SteamAction {
         case install, open
     }

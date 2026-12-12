@@ -69,12 +69,31 @@ struct Discovery: Decodable {
 struct RuntimeStatus: Decodable, Equatable {
     let cellarRoot: String
     let bundles: [BundleInfo]
+    let graphics: GraphicsLayers?
     let localD3dmetal: LocalD3dMetal?
+
+    var hasGraphicsLayers: Bool {
+        graphics?.dxmtRoot != nil || graphics?.dxvkRoot != nil ||
+            bundles.contains { $0.dxmtRoot != nil || $0.dxvkRoot != nil }
+    }
 
     enum CodingKeys: String, CodingKey {
         case cellarRoot = "cellar_root"
         case bundles
+        case graphics
         case localD3dmetal = "local_d3dmetal"
+    }
+
+    struct GraphicsLayers: Decodable, Equatable {
+        let dxmtRoot: String?
+        let dxvkRoot: String?
+        let appBundledRuntime: String?
+
+        enum CodingKeys: String, CodingKey {
+            case dxmtRoot = "dxmt_root"
+            case dxvkRoot = "dxvk_root"
+            case appBundledRuntime = "app_bundled_runtime"
+        }
     }
 
     struct BundleInfo: Decodable, Identifiable, Equatable {

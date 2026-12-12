@@ -22,8 +22,11 @@ mod store_library;
 mod wine;
 
 pub use bundle::{
-    bind_local_d3dmetal, discover_runtime_bundles, inspect_runtime_bundle, read_local_d3dmetal,
-    validate_local_d3dmetal, LocalD3dMetalBinding, RuntimeBundle,
+    app_bundled_runtime_root, bind_local_d3dmetal, discover_graphics_layers,
+    discover_runtime_bundles, graphics_component_catalog, inspect_runtime_bundle,
+    read_local_d3dmetal, setup_open_source_graphics, validate_local_d3dmetal,
+    GraphicsComponentSpec, GraphicsInstallResult, GraphicsLayers, LocalD3dMetalBinding,
+    RuntimeBundle,
 };
 pub use cellar::{
     detect_new_executables, discover_gog_games, parse_gog_game_info, recommend_graphics_backend,

@@ -168,3 +168,56 @@ fn cli_generic_create_provision_set_backend_and_clean_delete() {
     assert!(!inst_root.exists());
     assert!(source.join("App.exe").is_file());
 }
+
+#[test]
+fn runtime_setup_graphics_dry_run_and_app_bundled_discovery() {
+    let tmp = TempDir::new("rt-gfx");
+
+    // Dry-run outputs valid JSON plan without creating cellar/runtimes.
+    let plan = Command::new(cli_bin())
+        .args(["runtime", "setup-graphics", "--dry-run", "--json"])
+        .env("PORTCELLAR_CELLAR_ROOT", &tmp.0)
+        .output()
+        .unwrap();
+    assert!(plan.status.success());
+    let items: serde_json::Value = serde_json::from_slice(&plan.stdout).unwrap();
+    assert_eq!(items.as_array().unwrap().len(), 2);
+    assert!(!tmp.0.join("runtimes").exists());
+
+    // App-bundled Contents/SharedSupport/Runtime layout is discovered automatically.
+    let app_rt = tmp.0.join("PortCellar.app/Contents/SharedSupport/Runtime");
+    fs::create_dir_all(app_rt.join("dxvk/x86_64-windows")).unwrap();
+    fs::create_dir_all(app_rt.join("dxvk/i386-windows")).unwrap();
+    fs::write(app_rt.join("dxvk/x86_64-windows/d3d11.dll"), b"stub").unwrap();
+    fs::write(app_rt.join("dxvk/i386-windows/d3d11.dll"), b"stub").unwrap();
+
+    let list = Command::new(cli_bin())
+        .args(["runtime", "list", "--json"])
+        .env("PORTCELLAR_CELLAR_ROOT", &tmp.0)
+        .env("PORTCELLAR_APP_RUNTIME_ROOT", &app_rt)
+        .output()
+        .unwrap();
+    assert!(list.status.success());
+    let body: serde_json::Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert!(body["graphics"]["dxvk_root"].as_str().is_some());
+    assert!(body["graphics"]["app_bundled_runtime"].as_str().is_some());
+}
+
+#[test]
+fn ubisoft_recipe_embedded_json_file_parses_strictly() {
+    let recipe_path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../components/ubisoft-connect/recipe.toml");
+    let raw = fs::read_to_string(&recipe_path).unwrap();
+    let (_, after_open) = raw
+        .split_once("content = \"\"\"\n")
+        .expect("triple-quoted JSON content in ubisoft recipe");
+    let (body, _) = after_open
+        .split_once("\n\"\"\"")
+        .expect("closing triple quotes in ubisoft recipe");
+    // Unescape TOML basic-string backslash escapes (`\\` -> `\`) to verify emitted JSON.
+    let emitted = body.replace("\\\\", "\\");
+    let parsed: serde_json::Value = serde_json::from_str(&emitted)
+        .unwrap_or_else(|e| panic!("invalid JSON in ubisoft recipe: {e}\nemitted={emitted:?}"));
+    assert_eq!(parsed["file_format_version"], "1.0.0");
+    assert_eq!(parsed["ICD"]["library_path"], ".\\vk_swiftshader.dll");
+}

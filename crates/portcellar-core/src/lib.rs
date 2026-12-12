@@ -43,6 +43,21 @@ pub use legacy::{
     wine_steam_login_plan, wine_steam_session_reset_plan, wine_steam_stop_plan,
 };
 pub use runtime::{
+    app_bundled_runtime_root, bind_local_d3dmetal, delete_application, detect_new_executables,
+    discover_gog_games, discover_graphics_layers, discover_managed_gog_games,
+    discover_managed_steam_games, discover_runtime_bundles, graphics_component_catalog,
+    inspect_runtime_bundle, install_application, install_windows_steam, launch_steam_game,
+    list_dependencies, load_wine_patch_manifest, managed_applications, managed_launcher_statuses,
+    open_application, open_windows_steam, parse_gog_game_info, provision_dependencies,
+    read_local_d3dmetal, recommend_graphics_backend, setup_open_source_graphics,
+    snapshot_executables, validate_local_d3dmetal, verify_wine_patches, CellarSpace, DeleteReport,
+    DependencyInfo, DetectedExecutable, GameRuntimeStage, GenericInstallationRequest, GogGameInfo,
+    GraphicsComponentSpec, GraphicsInstallResult, GraphicsLayers, InstallationRequest,
+    LauncherStatus, LocalD3dMetalBinding, ManagedInstallation, PatchTier, PatchVerification,
+    ProvisionStep, RuntimeBundle, SaveBackupManifest, SteamInstalledGame, WinePatchEntry,
+    WinePatchManifest,
+};
+pub use runtime::{
     apply_game_runtime_profile, apply_steam_cef_patch, apply_steam_session_reset,
     game_installer_plan, game_launch_plan, game_launch_plan_with_stage, game_runtime_preflight,
     game_runtime_profile_plan, game_runtime_ready, game_smoke_evidence,
@@ -51,18 +66,6 @@ pub use runtime::{
     wine_bottle_rollback_plan, wine_bottle_snapshot_plan, wine_dependency_plans_for,
     wine_steam_cef_patch_plan_for, wine_steam_configure_plans_for, wine_steam_install_plan,
     wine_steam_login_plan_for, write_game_compatibility_evidence, write_game_smoke_evidence,
-};
-pub use runtime::{
-    bind_local_d3dmetal, delete_application, detect_new_executables, discover_gog_games,
-    discover_managed_gog_games, discover_managed_steam_games, discover_runtime_bundles,
-    inspect_runtime_bundle, install_application, install_windows_steam, launch_steam_game,
-    list_dependencies, load_wine_patch_manifest, managed_applications, managed_launcher_statuses,
-    open_application, open_windows_steam, parse_gog_game_info, provision_dependencies,
-    read_local_d3dmetal, recommend_graphics_backend, snapshot_executables, validate_local_d3dmetal,
-    verify_wine_patches, CellarSpace, DeleteReport, DependencyInfo, DetectedExecutable,
-    GameRuntimeStage, GenericInstallationRequest, GogGameInfo, InstallationRequest, LauncherStatus,
-    LocalD3dMetalBinding, ManagedInstallation, PatchTier, PatchVerification, ProvisionStep,
-    RuntimeBundle, SaveBackupManifest, SteamInstalledGame, WinePatchEntry, WinePatchManifest,
 };
 pub use state::state_root;
 pub use types::{

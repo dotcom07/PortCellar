@@ -18,7 +18,9 @@ exe = 'C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\UbisoftConnect.exe'
 [[files]]
 path = "Program Files (x86)/Ubisoft/Ubisoft Game Launcher/vk_swiftshader_icd.json"
 only_if_parent_exists = true
-content = '{"file_format_version": "1.0.0", "ICD": {"library_path": ".\\vk_swiftshader.dll", "api_version": "1.0.5"}}\n'
+content = """
+{"file_format_version": "1.0.0", "ICD": {"library_path": ".\\\\vk_swiftshader.dll", "api_version": "1.0.5"}}
+"""
 
 [environment]
 WINEDLLOVERRIDES = "winemenubuilder.exe=;mscoree,mshtml="

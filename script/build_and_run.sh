@@ -6,8 +6,8 @@ id=org.portcellar.PortCellar
 bundle="$PWD/dist/PortCellar.app"
 binary="$bundle/Contents/MacOS/PortCellar"
 case "$mode" in
-  run|--verify|--logs|--telemetry|--debug) ;;
-  *) echo "usage: $0 [--verify|--logs|--telemetry|--debug]" >&2; exit 2 ;;
+  run|--bundle-only|--verify|--logs|--telemetry|--debug) ;;
+  *) echo "usage: $0 [--bundle-only|--verify|--logs|--telemetry|--debug]" >&2; exit 2 ;;
 esac
 
 checkout_pids() {
@@ -30,6 +30,26 @@ iconutil -c icns "$iconset" -o "$bundle/Contents/Resources/PortCellar.icns"
 while read -r pid; do kill "$pid"; done < <(checkout_pids)
 install -m 755 "$swift_bin/PortCellar" "$binary"
 install -m 755 "${CARGO_TARGET_DIR:-target}/debug/portcellar" "$bundle/Contents/Helpers/portcellar"
+
+# Mirror CrossOver.app/Contents/SharedSupport/CrossOver: embed any staged open-source
+# runtime bundle or graphics layers (DXVK/DXMT) inside Contents/SharedSupport/Runtime/.
+runtime_dest="$bundle/Contents/SharedSupport/Runtime"
+if [[ -n "${PORTCELLAR_BUNDLE_RUNTIME:-}" && -d "${PORTCELLAR_BUNDLE_RUNTIME}" ]]; then
+    rm -rf "$runtime_dest"
+    mkdir -p "$(dirname "$runtime_dest")"
+    cp -R "${PORTCELLAR_BUNDLE_RUNTIME}" "$runtime_dest"
+else
+    cellar_rt="${PORTCELLAR_CELLAR_ROOT:-$PWD/.portcellar}/runtimes"
+    if [[ -d "$cellar_rt" ]]; then
+        for layer in dxvk dxmt; do
+            if [[ -d "$cellar_rt/$layer" ]]; then
+                mkdir -p "$runtime_dest"
+                rm -rf "$runtime_dest/$layer"
+                cp -R "$cellar_rt/$layer" "$runtime_dest/$layer"
+            fi
+        done
+    fi
+fi
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
@@ -44,6 +64,7 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+if [[ "$mode" == --bundle-only ]]; then exit 0; fi
 if [[ "$mode" == --debug ]]; then exec lldb -- "$binary"; fi
 /usr/bin/open -n "$bundle"
 case "$mode" in

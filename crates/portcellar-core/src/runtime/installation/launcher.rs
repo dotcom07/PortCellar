@@ -2,7 +2,7 @@
 //! Cellar Shim (launch-time compatibility rules) under `components/<id>/`.
 
 use super::super::{
-    bundle::discover_runtime_bundles,
+    bundle::{discover_graphics_layers, discover_runtime_bundles},
     cellar::CellarSpace,
     provision::provision_dependencies,
     recipe::{Recipe, RegistryValue},
@@ -252,7 +252,7 @@ fn open_with_extra_args(
     provision_registry(&installation, wine, app)?;
     let drive_c = confined(&installation.root, "prefix/drive_c")?;
     apply_recipe_prelaunch(&drive_c, recipe)?;
-    let graphics_overrides =
+    let graphics_plan =
         provision_launcher_graphics(state, wine, &client, recipe.graphics_backend.as_deref())?;
     // The bootstrapper can replace itself twice (Steam: bootstrap, then x64).
     // A bare restart code is insufficient evidence of an update.
@@ -264,7 +264,7 @@ fn open_with_extra_args(
         args.extend(recipe.launch.args.iter().map(OsString::from));
         args.extend(extra_args.iter().cloned());
         let mut envs = installation.environment(false)?;
-        if let Some(extra_overrides) = &graphics_overrides {
+        if let Some(extra_overrides) = &graphics_plan.dll_overrides {
             let existing = envs.get("WINEDLLOVERRIDES").cloned().unwrap_or_default();
             envs.insert(
                 "WINEDLLOVERRIDES".into(),
@@ -274,6 +274,20 @@ fn open_with_extra_args(
                     format!("{extra_overrides};{existing}")
                 },
             );
+        }
+        if let Some(prepend_dir) = &graphics_plan.dll_path_prepend {
+            let dir_str = prepend_dir.to_string_lossy();
+            for var in ["WINEDLLPATH", "WINEDLLPATH_PREPEND"] {
+                let existing = envs.get(var).cloned().unwrap_or_default();
+                envs.insert(
+                    var.into(),
+                    if existing.is_empty() {
+                        dir_str.clone().into_owned()
+                    } else {
+                        format!("{dir_str}:{existing}")
+                    },
+                );
+            }
         }
         let plan = CommandPlan {
             program: installation.binding.wine.clone(),
@@ -328,23 +342,33 @@ pub(crate) fn apply_recipe_prelaunch(drive_c: &Path, recipe: &Recipe) -> Result<
     Ok(())
 }
 
-/// Wire open-source DXMT (MIT) or standalone DXVK (Zlib, requiring both `d3d11.dll`
-/// and `dxgi.dll`) alongside a 64-bit launcher executable when available in the
-/// active Cellar Runtime bundle or via `PORTCELLAR_DXMT_ROOT` / `PORTCELLAR_DXVK_ROOT`.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct LauncherGraphicsPlan {
+    pub dll_overrides: Option<String>,
+    pub dll_path_prepend: Option<PathBuf>,
+}
+
+/// Wire open-source DXMT (MIT) or DXVK-macOS (Zlib: standalone with `dxgi.dll`,
+/// or verified `-builtin` layout via `WINEDLLPATH_PREPEND`) for a 64-bit launcher
+/// when available from `PortCellar.app/Contents/SharedSupport/Runtime/`,
+/// `<CELLAR_ROOT>/runtimes/`, a discovered Cellar runtime bundle, or env overrides.
 pub(crate) fn provision_launcher_graphics(
     state: &Path,
     wine: &Path,
     client_exe: &Path,
     requested: Option<&str>,
-) -> Result<Option<String>> {
+) -> Result<LauncherGraphicsPlan> {
     let Some(mode) = requested else {
-        return Ok(None);
+        return Ok(LauncherGraphicsPlan::default());
     };
     if mode == "wined3d" {
-        return Ok(Some("d3d10core,d3d11,dxgi=b".into()));
+        return Ok(LauncherGraphicsPlan {
+            dll_overrides: Some("d3d10core,d3d11,dxgi=b".into()),
+            dll_path_prepend: None,
+        });
     }
     let Some(client_dir) = client_exe.parent() else {
-        return Ok(None);
+        return Ok(LauncherGraphicsPlan::default());
     };
     let wine_root = wine.parent().and_then(Path::parent);
     let has_winemetal = wine_root.is_some_and(|root| {
@@ -353,20 +377,11 @@ pub(crate) fn provision_launcher_graphics(
     });
 
     let cellar = CellarSpace::at(state);
-    let bundles = discover_runtime_bundles(&cellar);
+    let layers = discover_graphics_layers(&cellar);
 
-    let dxmt_candidate = std::env::var_os("PORTCELLAR_DXMT_ROOT")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| bundles.iter().find_map(|b| b.dxmt_root.clone()));
-    let dxvk_candidate = std::env::var_os("PORTCELLAR_DXVK_ROOT")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| bundles.iter().find_map(|b| b.dxvk_root.clone()));
-
-    // Prefer open-source DXMT when Wine ships winemetal; otherwise standalone DXVK (with dxgi.dll).
+    // Prefer open-source DXMT when Wine ships winemetal; otherwise DXVK-macOS.
     if matches!(mode, "auto-64" | "dxmt") && has_winemetal {
-        if let Some(dxmt_root) = dxmt_candidate {
+        if let Some(dxmt_root) = layers.dxmt_root {
             if let Ok(subdir) = payload_arch_dir(&dxmt_root, "x64") {
                 if DXMT_LIBRARIES
                     .iter()
@@ -379,14 +394,21 @@ pub(crate) fn provision_launcher_graphics(
                             fs::copy(&src, &dst)?;
                         }
                     }
-                    return Ok(Some("d3d10core,d3d11,dxgi=n,b;winemetal=b".into()));
+                    let prepend = dxmt_root
+                        .join("x86_64-unix/winemetal.so")
+                        .is_file()
+                        .then_some(dxmt_root);
+                    return Ok(LauncherGraphicsPlan {
+                        dll_overrides: Some("d3d10core,d3d11,dxgi=n,b;winemetal=b".into()),
+                        dll_path_prepend: prepend,
+                    });
                 }
             }
         }
     }
 
     if matches!(mode, "auto-64" | "dxvk") {
-        if let Some(dxvk_root) = dxvk_candidate {
+        if let Some(dxvk_root) = layers.dxvk_root {
             if let Ok(subdir) = payload_arch_dir(&dxvk_root, "x64") {
                 // Standalone DXVK on stock Wine requires BOTH d3d11.dll and dxgi.dll.
                 let required = ["d3d11.dll", "dxgi.dll", "d3d10core.dll"];
@@ -401,13 +423,27 @@ pub(crate) fn provision_launcher_graphics(
                             fs::copy(&src, &dst)?;
                         }
                     }
-                    return Ok(Some("d3d10core,d3d11,dxgi=n,b".into()));
+                    return Ok(LauncherGraphicsPlan {
+                        dll_overrides: Some("d3d10core,d3d11,dxgi=n,b".into()),
+                        dll_path_prepend: None,
+                    });
+                }
+                // Verified DXVK-macOS builtin archive (installed with component.toml) uses
+                // WINEDLLPATH_PREPEND alongside Wine's built-in dxgi.dll without mutating drive_c.
+                if dxvk_root.join("component.toml").is_file()
+                    && dxvk_root.join("x86_64-windows/d3d11.dll").is_file()
+                    && dxvk_root.join("x86_64-windows/d3d10core.dll").is_file()
+                {
+                    return Ok(LauncherGraphicsPlan {
+                        dll_overrides: Some("d3d10core,d3d11=b".into()),
+                        dll_path_prepend: Some(dxvk_root),
+                    });
                 }
             }
         }
     }
 
-    Ok(None)
+    Ok(LauncherGraphicsPlan::default())
 }
 
 /// Apply the recipe's registry values once per version of the recipe's list.
@@ -686,12 +722,22 @@ mod tests {
             .join("Program Files (x86)/Ubisoft/Ubisoft Game Launcher/vk_swiftshader_icd.json");
         assert!(!icd.exists());
 
-        // Parent present -> vk_swiftshader_icd.json written cleanly.
+        // Parent present -> vk_swiftshader_icd.json written cleanly as valid JSON.
         fs::create_dir_all(icd.parent().unwrap()).unwrap();
         apply_recipe_prelaunch(&drive_c, &ubisoft.recipe).unwrap();
-        assert!(fs::read_to_string(&icd)
-            .unwrap()
-            .contains("vk_swiftshader.dll"));
+        let written = fs::read_to_string(&icd).unwrap();
+        assert!(
+            !written.contains("\\n"),
+            "unexpected literal \\n in {written:?}"
+        );
+        assert!(
+            written.ends_with("}\n"),
+            "expected JSON object followed by newline: {written:?}"
+        );
+        assert!(
+            written.contains(r#""library_path": ".\\vk_swiftshader.dll""#),
+            "expected valid escaped Windows path in {written:?}"
+        );
         fs::remove_dir_all(&tmp).unwrap();
     }
 
@@ -726,10 +772,10 @@ mod tests {
         fs::write(&client_exe, b"exe").unwrap();
 
         // With winemetal present, auto-64 selects DXMT.
-        let ov =
+        let plan =
             provision_launcher_graphics(&state, &rt.join("bin/wine"), &client_exe, Some("auto-64"))
-                .unwrap()
-                .expect("DXMT override");
+                .unwrap();
+        let ov = plan.dll_overrides.expect("DXMT override");
         assert!(ov.contains("winemetal=b"));
         assert_eq!(fs::read(client_dir.join("d3d11.dll")).unwrap(), b"dxmt");
 
@@ -737,19 +783,33 @@ mod tests {
         let stock = tmp.join("stock-wine/bin");
         fs::create_dir_all(&stock).unwrap();
         fs::write(stock.join("wine"), b"stock").unwrap();
-        let ov2 =
-            provision_launcher_graphics(&state, &stock.join("wine"), &client_exe, Some("auto-64"))
-                .unwrap()
-                .expect("DXVK override");
-        assert_eq!(ov2, "d3d10core,d3d11,dxgi=n,b");
-        assert_eq!(fs::read(client_dir.join("d3d11.dll")).unwrap(), b"dxvk");
-
-        // Without dxgi.dll (like CrossOver's non-standalone lib/dxvk), DXVK is cleanly skipped.
-        fs::remove_file(rt.join("lib/dxvk/x86_64-windows/dxgi.dll")).unwrap();
-        let ov3 =
+        let plan2 =
             provision_launcher_graphics(&state, &stock.join("wine"), &client_exe, Some("auto-64"))
                 .unwrap();
-        assert!(ov3.is_none());
+        assert_eq!(
+            plan2.dll_overrides.as_deref(),
+            Some("d3d10core,d3d11,dxgi=n,b")
+        );
+        assert_eq!(fs::read(client_dir.join("d3d11.dll")).unwrap(), b"dxvk");
+
+        // Without dxgi.dll and without a verified component.toml receipt, DXVK is cleanly skipped.
+        fs::remove_file(rt.join("lib/dxvk/x86_64-windows/dxgi.dll")).unwrap();
+        let plan3 =
+            provision_launcher_graphics(&state, &stock.join("wine"), &client_exe, Some("auto-64"))
+                .unwrap();
+        assert!(plan3.dll_overrides.is_none());
+
+        // With a verified DXVK-macOS builtin receipt, auto-64 uses WINEDLLPATH_PREPEND cleanly.
+        fs::write(
+            rt.join("lib/dxvk/component.toml"),
+            "id = \"dxvk\"\nversion = \"test\"\nlicense = \"zlib\"\nurl = \"https://example.invalid\"\nsha256 = \"0\"\n",
+        )
+        .unwrap();
+        let plan4 =
+            provision_launcher_graphics(&state, &stock.join("wine"), &client_exe, Some("auto-64"))
+                .unwrap();
+        assert_eq!(plan4.dll_overrides.as_deref(), Some("d3d10core,d3d11=b"));
+        assert!(plan4.dll_path_prepend.is_some());
         fs::remove_dir_all(&tmp).unwrap();
     }
 

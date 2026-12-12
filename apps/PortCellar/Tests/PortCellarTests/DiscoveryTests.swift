@@ -82,6 +82,11 @@ final class DiscoveryTests: XCTestCase {
           "bundles": [
             {"id":"cellar-wine-11.0","root":"/tmp/cellar/runtimes/cellar-wine-11.0","wine":"/tmp/cellar/runtimes/cellar-wine-11.0/bin/wine","supports_msync":true,"dxmt_root":null,"dxvk_root":null,"moltenvk":null}
           ],
+          "graphics": {
+            "dxmt_root": "/tmp/cellar/runtimes/dxmt",
+            "dxvk_root": "/tmp/cellar/runtimes/dxvk",
+            "app_bundled_runtime": "/Applications/PortCellar.app/Contents/SharedSupport/Runtime"
+          },
           "local_d3dmetal": {"path":"/opt/gptk/lib"}
         }
         """
@@ -89,6 +94,9 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(status.cellarRoot, "/tmp/cellar")
         XCTAssertEqual(status.bundles.count, 1)
         XCTAssertEqual(status.bundles[0].supportsMsync, true)
+        XCTAssertEqual(status.graphics?.dxmtRoot, "/tmp/cellar/runtimes/dxmt")
+        XCTAssertEqual(status.graphics?.dxvkRoot, "/tmp/cellar/runtimes/dxvk")
+        XCTAssertTrue(status.hasGraphicsLayers)
         XCTAssertEqual(status.localD3dmetal?.path, "/opt/gptk/lib")
     }
 

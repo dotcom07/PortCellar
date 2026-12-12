@@ -76,6 +76,14 @@ struct LibraryView: View {
             if developer, let runtimeStatus {
                 HStack(spacing: 12) {
                     Label("\(runtimeStatus.bundles.count) runtime bundle(s)", systemImage: "cpu")
+                    if runtimeStatus.graphics?.dxvkRoot != nil {
+                        Label("DXVK", systemImage: "checkmark.circle")
+                            .foregroundStyle(.green)
+                    }
+                    if runtimeStatus.graphics?.dxmtRoot != nil {
+                        Label("DXMT", systemImage: "checkmark.circle")
+                            .foregroundStyle(.green)
+                    }
                     if runtimeStatus.localD3dmetal != nil {
                         Label("D3DMetal bound", systemImage: "checkmark.seal")
                             .foregroundStyle(.green)
@@ -85,6 +93,27 @@ struct LibraryView: View {
                 }
                 .font(.caption).foregroundStyle(.secondary)
                 .padding(.horizontal, 24).padding(.top, 10)
+            } else if let runtimeStatus, !runtimeStatus.hasGraphicsLayers {
+                HStack(spacing: 10) {
+                    Image(systemName: "wand.and.stars").foregroundStyle(.blue)
+                    Text("Install open-source graphics layers (DXVK & DXMT) so Windows stores and games can render smoothly.")
+                        .font(.callout)
+                    Spacer()
+                    if busyId == "setup-graphics" {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Install Graphics") {
+                            runTask(id: "setup-graphics") {
+                                try await DiscoveryClient.setupGraphics()
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
+                .padding(10)
+                .background(.blue.opacity(0.08), in: .rect(cornerRadius: 10))
+                .padding(.horizontal, 20).padding(.top, 10)
             }
 
             HStack {

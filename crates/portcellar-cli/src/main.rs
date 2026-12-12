@@ -150,11 +150,13 @@ fn run(args: Vec<OsString>) -> Result<()> {
         [area, cmd, rest @ ..] if area == "runtime" && cmd == "list" => {
             let cellar = portcellar_core::CellarSpace::open_default();
             let bundles = portcellar_core::discover_runtime_bundles(&cellar);
+            let graphics = portcellar_core::discover_graphics_layers(&cellar);
             let d3dmetal = portcellar_core::read_local_d3dmetal(&cellar);
             if rest.iter().any(|a| a == "--json") {
                 let payload = serde_json::json!({
                     "cellar_root": cellar.root(),
                     "bundles": bundles,
+                    "graphics": graphics,
                     "local_d3dmetal": d3dmetal,
                 });
                 println!(
@@ -164,6 +166,9 @@ fn run(args: Vec<OsString>) -> Result<()> {
                 );
             } else {
                 println!("cellar root: {}", cellar.root().display());
+                if let Some(app_rt) = &graphics.app_bundled_runtime {
+                    println!("app-bundled runtime: {}", app_rt.display());
+                }
                 if bundles.is_empty() {
                     println!(
                         "runtime bundles: none installed (see ./script/build_runtime.sh --plan)"
@@ -181,8 +186,81 @@ fn run(args: Vec<OsString>) -> Result<()> {
                         );
                     }
                 }
+                println!(
+                    "graphics layers: dxvk={} dxmt={}",
+                    graphics
+                        .dxvk_root
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| "missing".into()),
+                    graphics
+                        .dxmt_root
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| "missing".into()),
+                );
                 if let Some(dm) = d3dmetal {
                     println!("local D3DMetal bound: {}", dm.path.display());
+                }
+            }
+            Ok(())
+        }
+        [area, cmd, rest @ ..] if area == "runtime" && cmd == "setup-graphics" => {
+            let mut component = String::from("all");
+            let mut confirm = false;
+            let mut dry_run = false;
+            let mut json = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--component" => {
+                        i += 1;
+                        component = rest
+                            .get(i)
+                            .ok_or_else(|| {
+                                portcellar_core::PortCellarError::Message(
+                                    "--component requires dxvk, dxmt, or all".into(),
+                                )
+                            })?
+                            .clone();
+                    }
+                    "--confirm" => confirm = true,
+                    "--dry-run" => dry_run = true,
+                    "--json" => json = true,
+                    other => {
+                        return Err(portcellar_core::PortCellarError::Message(format!(
+                            "unknown runtime setup-graphics option: {other}"
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let effective_dry_run = dry_run || !confirm;
+            let cellar = portcellar_core::CellarSpace::open_default();
+            let results = portcellar_core::setup_open_source_graphics(
+                &cellar,
+                &component,
+                effective_dry_run,
+            )?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&results)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else {
+                for r in results {
+                    println!(
+                        "{}\t{}\t{}\t{}\t{}",
+                        r.id,
+                        r.version,
+                        r.license,
+                        r.status,
+                        r.destination.display()
+                    );
+                }
+                if effective_dry_run {
+                    println!("dry-run only; pass --confirm to download and verify open-source graphics layers");
                 }
             }
             Ok(())

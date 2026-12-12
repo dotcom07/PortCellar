@@ -1,8 +1,12 @@
-//! Cellar Runtime Bundle discovery and optional local D3DMetal binding.
+//! Cellar Runtime Bundle discovery, open-source graphics layer provisioning,
+//! and optional local D3DMetal binding.
 //!
 //! Runtime bundles hold open-source builds (LGPL Wine/winecx, MIT DXMT, zlib DXVK,
-//! Apache-2.0 MoltenVK, LGPL vkd3d, GStreamer, Wine Mono/Gecko) under
-//! `<CELLAR_ROOT>/runtimes/<id>/`. Apple's D3DMetal is never redistributed; users may
+//! Apache-2.0 MoltenVK, LGPL vkd3d, GStreamer, Wine Mono/Gecko) either bundled inside
+//! `PortCellar.app/Contents/SharedSupport/Runtime/` or installed under
+//! `<CELLAR_ROOT>/runtimes/<id>/`. Standalone open-source graphics layers (`dxmt`,
+//! `dxvk`) may also live directly under `Contents/SharedSupport/Runtime/` or
+//! `<CELLAR_ROOT>/runtimes/`. Apple's D3DMetal is never redistributed; users may
 //! optionally bind a local Apple Game Porting Toolkit directory by path and digest.
 
 use super::{
@@ -15,10 +19,96 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 const LOCAL_LINKS_FILE: &str = "local-links.toml";
 const D3DMETAL_DLLS: [&str; 3] = ["d3d11.dll", "d3d12.dll", "dxgi.dll"];
+
+/// Pinned official open-source graphics component descriptor.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GraphicsComponentSpec {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub license: String,
+    pub url: String,
+    pub sha256: String,
+    pub max_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GraphicsLayers {
+    pub dxmt_root: Option<PathBuf>,
+    pub dxvk_root: Option<PathBuf>,
+    pub app_bundled_runtime: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GraphicsInstallResult {
+    pub id: String,
+    pub version: String,
+    pub license: String,
+    pub destination: PathBuf,
+    pub sha256: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct InstalledComponentReceipt {
+    id: String,
+    version: String,
+    license: String,
+    url: String,
+    sha256: String,
+}
+
+/// Official open-source graphics layer catalog (MIT DXMT + zlib DXVK-macOS builtin).
+pub fn graphics_component_catalog() -> Vec<GraphicsComponentSpec> {
+    vec![
+        GraphicsComponentSpec {
+            id: "dxvk".into(),
+            name: "DXVK-macOS (builtin)".into(),
+            version: "v1.10.3-20230507-repack".into(),
+            license: "zlib".into(),
+            url: "https://github.com/Gcenx/DXVK-macOS/releases/download/v1.10.3-20230507-repack/dxvk-macOS-async-v1.10.3-20230507-repack-builtin.tar.gz".into(),
+            sha256: "810b1e5caf8ce975b784fae866a130ad23fa0ea233b0e5609cbc4a45f3ef6f00".into(),
+            max_bytes: 32 * 1024 * 1024,
+        },
+        GraphicsComponentSpec {
+            id: "dxmt".into(),
+            name: "DXMT (Direct3D 11 on Metal)".into(),
+            version: "v0.81".into(),
+            license: "MIT".into(),
+            url: "https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz".into(),
+            sha256: "476e59eccd974c3dc74510ea8a9d8d923684414ff1a67c3c76d919cc05eccbe3".into(),
+            max_bytes: 64 * 1024 * 1024,
+        },
+    ]
+}
+
+/// Resolve `PortCellar.app/Contents/SharedSupport/Runtime` when invoked from
+/// inside an `.app` bundle (or via `PORTCELLAR_APP_RUNTIME_ROOT`). Read-only.
+pub fn app_bundled_runtime_root() -> Option<PathBuf> {
+    if let Some(explicit) =
+        std::env::var_os("PORTCELLAR_APP_RUNTIME_ROOT").filter(|v| !v.is_empty())
+    {
+        let path = PathBuf::from(explicit);
+        if path.is_dir() {
+            return path.canonicalize().ok();
+        }
+    }
+    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+    let contents = exe.parent()?.parent()?;
+    if contents.file_name().and_then(|n| n.to_str()) != Some("Contents") {
+        return None;
+    }
+    let shared = contents.join("SharedSupport/Runtime");
+    shared
+        .is_dir()
+        .then(|| shared.canonicalize().ok())
+        .flatten()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RuntimeBundle {
@@ -57,17 +147,36 @@ struct BundleManifest {
     source_note: Option<String>,
 }
 
-/// Discover installed Cellar runtime bundles under `<CELLAR_ROOT>/runtimes/`
-/// (plus `PORTCELLAR_RUNTIME_ROOT` when set). Read-only.
+/// Discover installed Cellar runtime bundles under `PORTCELLAR_RUNTIME_ROOT`,
+/// `PortCellar.app/Contents/SharedSupport/Runtime/`, and `<CELLAR_ROOT>/runtimes/`.
+/// Read-only.
 pub fn discover_runtime_bundles(cellar: &CellarSpace) -> Vec<RuntimeBundle> {
     let mut bundles = Vec::new();
-    if let Some(explicit) = std::env::var_os("PORTCELLAR_RUNTIME_ROOT").filter(|v| !v.is_empty()) {
-        if let Some(bundle) = inspect_runtime_bundle(&PathBuf::from(explicit)) {
+    let mut push_unique = |bundle: RuntimeBundle| {
+        if !bundles
+            .iter()
+            .any(|b: &RuntimeBundle| b.root == bundle.root)
+        {
             bundles.push(bundle);
         }
+    };
+    if let Some(explicit) = std::env::var_os("PORTCELLAR_RUNTIME_ROOT").filter(|v| !v.is_empty()) {
+        if let Some(bundle) = inspect_runtime_bundle(&PathBuf::from(explicit)) {
+            push_unique(bundle);
+        }
     }
-    let dir = cellar.runtimes_dir();
-    if let Ok(entries) = fs::read_dir(&dir) {
+    if let Some(app_rt) = app_bundled_runtime_root() {
+        if let Some(bundle) = inspect_runtime_bundle(&app_rt) {
+            push_unique(bundle);
+        }
+        scan_bundle_dir(&app_rt, &mut push_unique);
+    }
+    scan_bundle_dir(&cellar.runtimes_dir(), &mut push_unique);
+    bundles
+}
+
+fn scan_bundle_dir(dir: &Path, push: &mut impl FnMut(RuntimeBundle)) {
+    if let Ok(entries) = fs::read_dir(dir) {
         let mut paths: Vec<PathBuf> = entries
             .flatten()
             .map(|e| e.path())
@@ -76,13 +185,265 @@ pub fn discover_runtime_bundles(cellar: &CellarSpace) -> Vec<RuntimeBundle> {
         paths.sort();
         for path in paths {
             if let Some(bundle) = inspect_runtime_bundle(&path) {
-                if !bundles.iter().any(|b| b.root == bundle.root) {
-                    bundles.push(bundle);
-                }
+                push(bundle);
             }
         }
     }
-    bundles
+}
+
+/// Discover open-source graphics layers (`dxmt`, `dxvk`) from environment overrides,
+/// discovered runtime bundles, `PortCellar.app/Contents/SharedSupport/Runtime/`, and
+/// `<CELLAR_ROOT>/runtimes/`. Read-only.
+pub fn discover_graphics_layers(cellar: &CellarSpace) -> GraphicsLayers {
+    let app_bundled_runtime = app_bundled_runtime_root();
+    let bundles = discover_runtime_bundles(cellar);
+
+    let dxmt_root = discover_layer(
+        "PORTCELLAR_DXMT_ROOT",
+        bundles.iter().find_map(|b| b.dxmt_root.clone()),
+        app_bundled_runtime.as_deref(),
+        &cellar.runtimes_dir(),
+        "dxmt",
+        has_dxmt_payload,
+    );
+    let dxvk_root = discover_layer(
+        "PORTCELLAR_DXVK_ROOT",
+        bundles.iter().find_map(|b| b.dxvk_root.clone()),
+        app_bundled_runtime.as_deref(),
+        &cellar.runtimes_dir(),
+        "dxvk",
+        has_dxvk_payload,
+    );
+
+    GraphicsLayers {
+        dxmt_root,
+        dxvk_root,
+        app_bundled_runtime,
+    }
+}
+
+fn discover_layer(
+    env_var: &str,
+    from_bundle: Option<PathBuf>,
+    app_rt: Option<&Path>,
+    cellar_runtimes: &Path,
+    name: &str,
+    valid: fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os(env_var).filter(|v| !v.is_empty()) {
+        let path = PathBuf::from(explicit);
+        if path.is_dir() && valid(&path) {
+            return path.canonicalize().ok();
+        }
+    }
+    if let Some(path) = from_bundle {
+        if path.is_dir() && valid(&path) {
+            return Some(path);
+        }
+    }
+    if let Some(rt) = app_rt {
+        for rel in [format!("lib/{name}"), name.to_owned()] {
+            let candidate = rt.join(rel);
+            if candidate.is_dir() && valid(&candidate) {
+                return candidate.canonicalize().ok();
+            }
+        }
+    }
+    let standalone = cellar_runtimes.join(name);
+    if standalone.is_dir() && valid(&standalone) {
+        return standalone.canonicalize().ok();
+    }
+    None
+}
+
+/// Download (over HTTPS), SHA-256-verify, and install pinned open-source graphics
+/// layers (`dxvk`, `dxmt`, or `all`) under `<CELLAR_ROOT>/runtimes/<id>/`.
+/// When `dry_run` is true, no network calls or filesystem writes occur.
+pub fn setup_open_source_graphics(
+    cellar: &CellarSpace,
+    component: &str,
+    dry_run: bool,
+) -> Result<Vec<GraphicsInstallResult>> {
+    let specs = select_graphics_specs(component)?;
+    setup_open_source_graphics_with(cellar, &specs, dry_run, download_https_archive)
+}
+
+fn select_graphics_specs(component: &str) -> Result<Vec<GraphicsComponentSpec>> {
+    let all = graphics_component_catalog();
+    match component {
+        "all" => Ok(all),
+        "dxvk" | "dxmt" => Ok(all.into_iter().filter(|s| s.id == component).collect()),
+        other => Err(invalid(format!(
+            "unsupported graphics component '{other}'; expected 'dxvk', 'dxmt', or 'all'"
+        ))),
+    }
+}
+
+fn setup_open_source_graphics_with(
+    cellar: &CellarSpace,
+    specs: &[GraphicsComponentSpec],
+    dry_run: bool,
+    fetch: impl Fn(&str, u64, &Path) -> Result<()>,
+) -> Result<Vec<GraphicsInstallResult>> {
+    let mut results = Vec::new();
+    for spec in specs {
+        let dest = cellar.runtimes_dir().join(&spec.id);
+        let receipt_path = dest.join("component.toml");
+        let already_installed = read_record::<InstalledComponentReceipt>(&receipt_path)
+            .ok()
+            .is_some_and(|r| {
+                r.sha256 == spec.sha256
+                    && ((spec.id == "dxmt" && has_dxmt_payload(&dest))
+                        || (spec.id == "dxvk" && has_dxvk_payload(&dest)))
+            });
+
+        if already_installed {
+            results.push(GraphicsInstallResult {
+                id: spec.id.clone(),
+                version: spec.version.clone(),
+                license: spec.license.clone(),
+                destination: dest,
+                sha256: spec.sha256.clone(),
+                status: "already-installed".into(),
+            });
+            continue;
+        }
+
+        if dry_run {
+            results.push(GraphicsInstallResult {
+                id: spec.id.clone(),
+                version: spec.version.clone(),
+                license: spec.license.clone(),
+                destination: dest,
+                sha256: spec.sha256.clone(),
+                status: "planned".into(),
+            });
+            continue;
+        }
+
+        let runtimes_dir = cellar.runtimes_dir();
+        fs::create_dir_all(&runtimes_dir)?;
+        let stage_dir = runtimes_dir.join(format!(".{}-stage-{}", spec.id, std::process::id()));
+        if stage_dir.exists() {
+            fs::remove_dir_all(&stage_dir)?;
+        }
+        fs::create_dir_all(&stage_dir)?;
+
+        let archive = stage_dir.join(format!("{}.tar.gz", spec.id));
+        let install_result = (|| -> Result<PathBuf> {
+            fetch(&spec.url, spec.max_bytes, &archive)?;
+            let actual = sha256(&archive)?;
+            if actual != spec.sha256 {
+                return Err(invalid(format!(
+                    "{} archive SHA-256 mismatch: expected {}, got {}",
+                    spec.id, spec.sha256, actual
+                )));
+            }
+            let extract_dir = stage_dir.join("extracted");
+            fs::create_dir_all(&extract_dir)?;
+            let status = Command::new("/usr/bin/tar")
+                .args(["-xzf"])
+                .arg(&archive)
+                .arg("-C")
+                .arg(&extract_dir)
+                .status()?;
+            if !status.success() {
+                return Err(invalid(format!(
+                    "failed to extract {} archive (tar exited {})",
+                    spec.id, status
+                )));
+            }
+            let payload_root = unwrap_single_root_dir(&extract_dir)?;
+            let valid = match spec.id.as_str() {
+                "dxmt" => has_dxmt_payload(&payload_root),
+                "dxvk" => has_dxvk_payload(&payload_root),
+                _ => false,
+            };
+            if !valid {
+                return Err(invalid(format!(
+                    "extracted {} archive did not contain expected DLL layout",
+                    spec.id
+                )));
+            }
+            write_record(
+                &payload_root.join("component.toml"),
+                &InstalledComponentReceipt {
+                    id: spec.id.clone(),
+                    version: spec.version.clone(),
+                    license: spec.license.clone(),
+                    url: spec.url.clone(),
+                    sha256: spec.sha256.clone(),
+                },
+            )?;
+            if dest.exists() {
+                fs::remove_dir_all(&dest)?;
+            }
+            fs::rename(&payload_root, &dest)?;
+            Ok(dest.clone())
+        })();
+
+        let _ = fs::remove_dir_all(&stage_dir);
+        let destination = install_result?;
+        results.push(GraphicsInstallResult {
+            id: spec.id.clone(),
+            version: spec.version.clone(),
+            license: spec.license.clone(),
+            destination,
+            sha256: spec.sha256.clone(),
+            status: "installed".into(),
+        });
+    }
+    Ok(results)
+}
+
+fn unwrap_single_root_dir(dir: &Path) -> Result<PathBuf> {
+    let entries: Vec<PathBuf> = fs::read_dir(dir)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| !n.starts_with('.'))
+        })
+        .collect();
+    if entries.len() == 1 && entries[0].is_dir() {
+        Ok(entries[0].clone())
+    } else {
+        Ok(dir.to_path_buf())
+    }
+}
+
+fn download_https_archive(url: &str, max_bytes: u64, output: &Path) -> Result<()> {
+    let status = Command::new("/usr/bin/curl")
+        .args([
+            "-q",
+            "--proto",
+            "=https",
+            "--location",
+            "--proto-redir",
+            "=https",
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "600",
+            "--speed-limit",
+            "10240",
+            "--speed-time",
+            "60",
+        ])
+        .arg("--max-filesize")
+        .arg(max_bytes.to_string())
+        .arg("--output")
+        .arg(output)
+        .arg(url)
+        .env_clear()
+        .status()?;
+    if !status.success() {
+        return Err(invalid(format!(
+            "could not download open-source graphics archive from {url}"
+        )));
+    }
+    Ok(())
 }
 
 /// Inspect a single runtime bundle directory without executing any binary inside it.
@@ -274,6 +635,66 @@ mod tests {
         }
         let bound = bind_local_d3dmetal(&cellar, &gptk).unwrap();
         assert_eq!(read_local_d3dmetal(&cellar), Some(bound));
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn discovers_standalone_graphics_layers_and_installs_verified_archive() {
+        let tmp = std::env::temp_dir().join(format!("pc-gfx-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let cellar = CellarSpace::at(&tmp.join("cellar"));
+
+        // Dry-run must not create any directories.
+        let planned = setup_open_source_graphics(&cellar, "all", true).unwrap();
+        assert_eq!(planned.len(), 2);
+        assert!(planned.iter().all(|r| r.status == "planned"));
+        assert!(!cellar.runtimes_dir().exists());
+
+        // Build a synthetic tar.gz archive matching DXVK builtin layout.
+        let src = tmp.join("src-archive/dxvk-test");
+        fs::create_dir_all(src.join("x86_64-windows")).unwrap();
+        fs::create_dir_all(src.join("i386-windows")).unwrap();
+        fs::write(src.join("x86_64-windows/d3d11.dll"), b"dxvk64").unwrap();
+        fs::write(src.join("x86_64-windows/d3d10core.dll"), b"dxvk10").unwrap();
+        fs::write(src.join("i386-windows/d3d11.dll"), b"dxvk32").unwrap();
+        let archive = tmp.join("dxvk-test.tar.gz");
+        let status = Command::new("/usr/bin/tar")
+            .args(["-czf"])
+            .arg(&archive)
+            .arg("-C")
+            .arg(tmp.join("src-archive"))
+            .arg("dxvk-test")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let digest = sha256(&archive).unwrap();
+
+        let spec = GraphicsComponentSpec {
+            id: "dxvk".into(),
+            name: "Synthetic DXVK".into(),
+            version: "test".into(),
+            license: "zlib".into(),
+            url: "https://example.invalid/dxvk.tar.gz".into(),
+            sha256: digest.clone(),
+            max_bytes: 1024 * 1024,
+        };
+        let installed =
+            setup_open_source_graphics_with(&cellar, &[spec.clone()], false, |_, _, out| {
+                fs::copy(&archive, out)?;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(installed[0].status, "installed");
+        let layers = discover_graphics_layers(&cellar);
+        assert!(layers.dxvk_root.is_some());
+
+        // Second run is idempotent and skips re-downloading.
+        let second = setup_open_source_graphics_with(&cellar, &[spec], false, |_, _, _| {
+            panic!("should not re-download verified component")
+        })
+        .unwrap();
+        assert_eq!(second[0].status, "already-installed");
+
         fs::remove_dir_all(&tmp).unwrap();
     }
 }
