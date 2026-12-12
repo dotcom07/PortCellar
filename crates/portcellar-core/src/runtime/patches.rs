@@ -109,7 +109,7 @@ fn validate_patch_entry(entry: &WinePatchEntry) -> Result<()> {
     digest(&entry.sha256)?;
     if !matches!(
         entry.subsystem.as_str(),
-        "graphics" | "windowing" | "process" | "sync" | "audio" | "network"
+        "graphics" | "windowing" | "process" | "sync" | "audio" | "network" | "ntdll" | "mshtml"
     ) {
         return Err(invalid(format!(
             "patch {} uses unknown subsystem: {}",
