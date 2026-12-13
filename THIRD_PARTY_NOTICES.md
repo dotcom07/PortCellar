@@ -81,6 +81,14 @@ archive and PortCellar patch queue.
   `runtimes/cellar-runtime/licenses/MIT-KEMAR-HRTF.txt`.
 - Upstream DXMT bundles `nvapi64.dll` and `nvngx.dll` built against MIT-licensed
   NVIDIA NVAPI headers for MetalFX upscaling (`DXMT_ENABLE_NVEXT=1`).
+- The optional patched DXMT source-build queue (`runtimes/dxmt/patches/*.patch`,
+  `runtimes/dxmt/profiles/overwatch.conf`, `script/portable_metal.py`, and
+  `script/sign_pe.py`) is adapted from [Recall](https://github.com/AsherJN/recall)
+  (Copyright 2026 Joshua Asher Nelson, Apache-2.0) and retains DXMT's
+  LGPL-2.1-or-later license terms when applied to DXMT.
+- The prefix-only DigiCert Assured ID Root CA / cross-signed Trusted Root G4
+  provisioning data (`digicert-assured-root`) follows Recall's Apache-2.0
+  implementation and uses DigiCert's public root certificates.
 - The anti-cheat compatibility warning dataset (`databases/anticheat-denied.json`)
   is derived from [Are We Anti-Cheat Yet?](https://areweanticheatyet.com/)
   under the MIT License.

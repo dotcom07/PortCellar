@@ -196,5 +196,44 @@ class TestWinemetalDeduplication(unittest.TestCase):
             self.assertEqual(after.returncode, 0, after.stderr)
 
 
+class TestDxmtSourceBuildTools(unittest.TestCase):
+    def test_dxmt_manifest_patch_records_verify(self):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT_DIR / 'build_dxmt.py'), 'verify-manifest'],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Validated 7 DXMT patch records', result.stdout)
+
+    def test_sign_pe_creates_cert_signs_and_verifies_synthetic_pe(self):
+        import struct
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import sign_pe
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cert_dir = tmp_path / 'cert'
+            sign_pe.create_certificate(cert_dir)
+            # Minimal valid PE32+ header sufficient for Authenticode field calculation.
+            pe = bytearray(512)
+            pe[0:2] = b'MZ'
+            struct.pack_into('<I', pe, 0x3C, 0x80)
+            pe[0x80:0x84] = b'PE\0\0'
+            struct.pack_into('<H', pe, 0x80 + 24, 0x20B)  # PE32+
+            src = tmp_path / 'nvngx.dll'
+            dst = tmp_path / 'nvngx-signed.dll'
+            src.write_bytes(pe)
+            sign_pe.sign(cert_dir, src, dst)
+            self.assertTrue(sign_pe.check(dst, cert_dir))
+            # Tampering a byte invalidates the image hash check.
+            tampered = bytearray(dst.read_bytes())
+            tampered[0x40] ^= 0xFF
+            tampered_path = tmp_path / 'tampered.dll'
+            tampered_path.write_bytes(tampered)
+            self.assertFalse(sign_pe.check(tampered_path, cert_dir))
+
+
 if __name__ == '__main__':
     unittest.main()

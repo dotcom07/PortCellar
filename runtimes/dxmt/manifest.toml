@@ -1,0 +1,70 @@
+# Pinned DXMT source-build specification and patch queue.
+#
+# Patches are adapted from Recall (Copyright 2026 Joshua Asher Nelson, Apache-2.0)
+# and retain DXMT's LGPL-2.1-or-later license terms when applied to DXMT.
+# Built with `-Denable_d3d12=false` so PortCellar's real LGPL vkd3d 1.18 D3D12
+# builtins are never shadowed by a D3D12 stub.
+
+format_version = 1
+
+[source]
+repository = "https://github.com/NerRobDog/dxmt"
+commit = "c5dc3a0dfe9108e667da43de871324bd298c9c02"
+directx_headers_commit = "9df86f2341616ef1888ae59919feaa6d4fad693d"
+nvapi_commit = "d08488fcc82eef313b0464db37d2955709691e94"
+license = "LGPL-2.1-or-later"
+meson_options = [
+  "-Denable_tests=false",
+  "-Denable_nvapi=true",
+  "-Denable_nvngx=true",
+  "-Denable_d3d12=false",
+]
+
+[[patches]]
+order = 10
+id = "dxmt-v1-private"
+path = "runtimes/dxmt/patches/01-dxmt-v1-private.patch"
+sha256 = "5afcbde9512381c37e975450d08f7fd3cef1e8755739f1f5b4ae8f1563de5199"
+reason = "Fullscreen canvas, presentation, and shader/pipeline caching foundation."
+
+[[patches]]
+order = 20
+id = "dxmt-v1-performance"
+path = "runtimes/dxmt/patches/02-dxmt-v1-performance.patch"
+sha256 = "b119feb670a3e2ffe656159118e99a75abc5b9a8097e77096c512a01b81861f2"
+reason = "Deferred UAV decompression (~20% lower GPU frame time), exact CPU/GPU wait wakeup, frame pacing (dxgi.presentPacing), and DXMT_PREPARE_SHADERS=1."
+
+[[patches]]
+order = 30
+id = "dxmt-portable-metal"
+path = "runtimes/dxmt/patches/03-dxmt-portable-metal.patch"
+sha256 = "3b9d6a3248c62e8eb3b623fbd3f5c4939d6973dfa366e827b7d25e814428745d"
+reason = "Route Metal shader compilation through portable_metal.py to strip build-machine paths from AIR."
+
+[[patches]]
+order = 40
+id = "dxmt-metalfx-upscaling"
+path = "runtimes/dxmt/patches/04-dxmt-metalfx-upscaling.patch"
+sha256 = "87ab3e3a74a1c140653d6d66cda6576049472c8999afab68bccc866e48028b17"
+reason = "MetalFX temporal upscaling for DLSS (DXMT_ENABLE_NVEXT=1), jittered motion-vector correction, and optional post-MetalFX RCAS sharpening (d3d11.metalfxSharpness)."
+
+[[patches]]
+order = 50
+id = "dxmt-shader-pack"
+path = "runtimes/dxmt/patches/05-dxmt-shader-pack.patch"
+sha256 = "26b64c19f499e4e7fbccfa9402ab0bdd5a0e383af2d5098aa00c9abcd7182773"
+reason = "Chunk-verified unlimited pipeline shader pack with incremental append (DXMT_PIPELINE_CACHE_APPEND) and parallel slowest-first loading."
+
+[[patches]]
+order = 60
+id = "dxmt-gpu-errors"
+path = "runtimes/dxmt/patches/06-dxmt-gpu-errors.patch"
+sha256 = "384d8d252ae9bf9baa0b37f9cf9d1617665b4fdbcb9d2f0801cc138694aee207"
+reason = "Classify Metal GPU hangs/faults (DXMT_GPU_ERROR_DETAIL, DXMT_GPU_REPORT), move MetalFX off Neural Engine after hang (DXMT_METALFX_GPU_AFTER_HANG), and exit on revoked GPU access."
+
+[[patches]]
+order = 70
+id = "dxmt-stream-output"
+path = "runtimes/dxmt/patches/07-dxmt-stream-output.patch"
+sha256 = "4361f2d828b5761ea22fde36d0c02af2562f7f4a19a68e143b7ab53003f518ab"
+reason = "Emulate point pass-through geometry shader stream output so particle effects render without flickering."

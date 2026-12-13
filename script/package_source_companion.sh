@@ -50,11 +50,15 @@ copy_rel() {
 copy_rel "LICENSE"
 copy_rel "THIRD_PARTY_NOTICES.md"
 copy_rel "runtimes/cellar-runtime"
+copy_rel "runtimes/dxmt"
 copy_rel "runtimes/wine/patches"
 copy_rel "components"
 copy_rel "crates/portcellar-core/assets"
 for f in \
   script/build_runtime.sh \
+  script/build_dxmt.py \
+  script/portable_metal.py \
+  script/sign_pe.py \
   script/wine_sources.py \
   script/build_winecx.py \
   script/compile_winecx.sh \
