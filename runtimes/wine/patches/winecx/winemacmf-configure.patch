@@ -8,3 +8,13 @@
  WINE_CONFIG_MAKEFILE(dlls/mfmediaengine)
  WINE_CONFIG_MAKEFILE(dlls/mfmediaengine/tests)
  WINE_CONFIG_MAKEFILE(dlls/mfmp4srcsnk)
+--- a/dlls/winemacmf/Makefile.in
++++ b/dlls/winemacmf/Makefile.in
+@@ -9,6 +9,7 @@ SOURCES = \
+ 	h264_encoder.c \
+ 	macmf_cocoa.m \
+ 	main.c \
++	mp4_writer.c \
+ 	mpeg4_sink.c \
+ 	unixlib.c \
+ 	winemacmf.idl

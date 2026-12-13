@@ -26,7 +26,7 @@ CrossOver alternative for Mac gamers, including guidance for users migrating
 from Whisky. Its built-in macOS SwiftUI app is named **Cellar**.
 
 > [!NOTE]
-> **Early Preview (`v0.1.0-alpha.3`) — still experimental.** Install the
+> **Early Preview (`v0.1.0-alpha.4`) — still experimental.** Install the
 > macOS 14+ preview with the [one-line installer](#install-early-preview) or
 > [build it from source](#build-from-source--open-cellar).
 > Compatibility across individual games and PC stores is still being verified,
@@ -42,7 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/ins
 ```
 
 The [installer](script/install.sh) downloads the app from the
-[v0.1.0-alpha.3 release](https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.3),
+[v0.1.0-alpha.4 release](https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.4),
 checks it against the release's `SHA256SUMS.txt` and its code signature, and
 copies `PortCellar.app` to `/Applications` (or `~/Applications`). Read the
 script before running it if you prefer. By default it installs the all-in-one
