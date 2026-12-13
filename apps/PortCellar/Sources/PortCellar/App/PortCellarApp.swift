@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension Notification.Name {
+    static let portcellarCheckForUpdates = Notification.Name("org.portcellar.checkForUpdates")
+}
+
 @main
 struct PortCellarApp: App {
     var body: some Scene {
@@ -8,7 +12,14 @@ struct PortCellarApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 580, height: 430)
-        .commands { CommandGroup(replacing: .newItem) {} }
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    NotificationCenter.default.post(name: .portcellarCheckForUpdates, object: nil)
+                }
+            }
+        }
 
         Settings {
             TabView {

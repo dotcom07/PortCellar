@@ -60,6 +60,15 @@ Developers can also [build from source](#build-from-source--open-cellar).
 Apple Silicon Macs require Rosetta 2 (`softwareupdate --install-rosetta`).
 Apple D3DMetal and proprietary CrossOver binaries are never redistributed.
 
+**Update:** Cellar checks GitHub Releases automatically on launch and under
+**PortCellar → Check for Updates…** (or **Settings → Runtime → App Updates**).
+Updates verify `SHA256SUMS.txt`, bundle identifier, and code signature before
+replacing `PortCellar.app` in place (with rollback on failure), while keeping
+game prefixes and saves intact. Lite installs also show an **Update Runtime**
+prompt whenever a newer verified WineCX build is available. From Terminal, you
+can also run `portcellar update --confirm` or re-run the installer with
+`PORTCELLAR_VERSION=latest`.
+
 **Clean uninstall:** Open **Cellar → Settings → Runtime → Uninstall Cellar…**
 to remove the app along with its runtimes, Wine prefixes, caches, preferences,
 and saved state (preserving `saves/` by default). Or run the

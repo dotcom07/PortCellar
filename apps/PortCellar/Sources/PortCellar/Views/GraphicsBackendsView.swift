@@ -9,6 +9,8 @@ struct GraphicsBackendsView: View {
     @State private var keepSavesOnUninstall = true
     @State private var uninstallPlan: UninstallPlan?
     @State private var confirmUninstall = false
+    @State private var updateCheck: UpdateCheck?
+    @State private var confirmAppUpdate = false
     @State private var busy = false
     @State private var error: String?
     @State private var refresh = 0
@@ -18,11 +20,59 @@ struct GraphicsBackendsView: View {
 
     var body: some View {
         Form {
+            Section("App Updates") {
+                LabeledContent("Current version", value: currentAppVersion)
+                if let check = updateCheck {
+                    LabeledContent("Latest release") {
+                        if check.updateAvailable {
+                            Label("\(check.latestTag) available", systemImage: "arrow.down.circle.fill")
+                                .foregroundStyle(.blue)
+                        } else {
+                            Label("Up to date (\(check.latestTag))", systemImage: "checkmark.circle")
+                                .foregroundStyle(.green)
+                        }
+                    }
+                    LabeledContent("Package variant", value: check.variant == "all-in-one" ? "All-in-One" : "Lite")
+                }
+                HStack {
+                    Button("Check for Updates") {
+                        perform { updateCheck = try await DiscoveryClient.checkUpdate() }
+                    }
+                    if let check = updateCheck, check.updateAvailable {
+                        if check.inPlaceSupported {
+                            Button("Download & Install \(check.latestTag)") {
+                                confirmAppUpdate = true
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        if let url = URL(string: check.releaseUrl) {
+                            Link("Release Notes ↗", destination: url)
+                        }
+                    }
+                    Spacer()
+                }
+                .disabled(busy)
+                Text("Updates verify SHA256SUMS.txt, bundle identifier, and code signature before replacing PortCellar.app. Your game prefixes and saves stay intact.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Open-Source Graphics Backends") {
                 row("DXMT (Direct3D 10/11 → Metal)", ready: hasDXMT)
                 row("DXVK (Direct3D 9/10/11 → Vulkan → MoltenVK)", ready: hasDXVK)
                 row("vkd3d (Direct3D 12 → Vulkan → MoltenVK)", ready: hasVkd3d)
                 row("WineD3D (Direct3D → OpenGL, built into Wine)", ready: status?.hasRuntimeBundle == true)
+                if status?.runtimeUpdateAvailable == true {
+                    HStack {
+                        Label("A newer verified Cellar Wine runtime is available for this app version.", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.callout).foregroundStyle(.blue)
+                        Spacer()
+                        Button("Update Runtime") {
+                            perform { try await DiscoveryClient.setupRuntime() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(busy)
+                    }
+                }
                 Text("Included with the Cellar runtime. These work without anything from Apple.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -149,7 +199,19 @@ struct GraphicsBackendsView: View {
                 Text("This will stop running Wine sessions and permanently remove \(plan.targets.count) paths (\(formattedBytes(plan.totalBytes))), including macOS caches and preferences." + (keepSavesOnUninstall ? " Save backups in saves/ will be preserved." : " Save backups will also be deleted."))
             }
         }
-        .alert("D3DMetal", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+        .confirmationDialog(
+            "Install PortCellar \(updateCheck?.latestTag ?? "")?",
+            isPresented: $confirmAppUpdate,
+            titleVisibility: .visible
+        ) {
+            Button("Download, Verify & Relaunch") { runAppUpdate() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let check = updateCheck {
+                Text("Cellar will download \(check.assetName), verify its SHA-256 checksum and code signature, replace PortCellar.app, and relaunch automatically.")
+            }
+        }
+        .alert("PortCellar", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(error ?? "")
@@ -189,6 +251,18 @@ struct GraphicsBackendsView: View {
         Task {
             defer { busy = false; refresh += 1 }
             do { try await work() } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private var currentAppVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+    }
+
+    private func runAppUpdate() {
+        perform {
+            let staged = try await DiscoveryClient.stageUpdate()
+            DiscoveryClient.installStagedUpdateAndRelaunch(staged)
+            await MainActor.run { NSApp.terminate(nil) }
         }
     }
 

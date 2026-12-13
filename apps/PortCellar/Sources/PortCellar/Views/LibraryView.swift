@@ -15,6 +15,9 @@ struct LibraryView: View {
     @State private var busyId: String?
     @State private var actionError: String?
     @State private var showingAddGame = false
+    @State private var availableUpdate: UpdateCheck?
+    @State private var updateDismissed = false
+    @State private var upToDateNotice: String?
     @AppStorage("hideD3dMetalHint") private var hideD3dMetalHint = false
     @FocusState private var searching: Bool
 
@@ -75,6 +78,50 @@ struct LibraryView: View {
             .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 11))
             .padding(.horizontal, 20)
             .background(Button("Search") { searching = true }.keyboardShortcut("f").hidden())
+
+            if !developer, let update = availableUpdate, update.updateAvailable, !updateDismissed {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(.blue)
+                    Text("PortCellar \(update.latestTag) is available (current: v\(update.currentVersion)).")
+                        .font(.callout)
+                    Spacer()
+                    if busyId == "app-update" {
+                        ProgressView().controlSize(.small)
+                    } else if update.inPlaceSupported {
+                        Button("Update Now") { installAppUpdate() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                    } else if let url = URL(string: update.releaseUrl) {
+                        Link("View Release ↗", destination: url).font(.callout)
+                    }
+                    Button("Dismiss", systemImage: "xmark") { updateDismissed = true }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
+                }
+                .padding(10)
+                .background(.blue.opacity(0.08), in: .rect(cornerRadius: 10))
+                .padding(.horizontal, 20).padding(.top, 10)
+            }
+
+            if !developer, runtimeStatus?.runtimeUpdateAvailable == true {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.triangle.2.circlepath.circle.fill").foregroundStyle(.blue)
+                    Text("A newer verified Cellar Wine runtime is ready for this version.")
+                        .font(.callout)
+                    Spacer()
+                    if busyId == "setup-runtime" {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Update Runtime") {
+                            runTask(id: "setup-runtime") { try await DiscoveryClient.setupRuntime() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
+                .padding(10)
+                .background(.blue.opacity(0.08), in: .rect(cornerRadius: 10))
+                .padding(.horizontal, 20).padding(.top, 10)
+            }
 
             if developer, let runtimeStatus {
                 HStack(spacing: 12) {
@@ -270,7 +317,23 @@ struct LibraryView: View {
         } message: {
             Text(actionError ?? "")
         }
+        .alert("Updates", isPresented: Binding(
+            get: { upToDateNotice != nil }, set: { if !$0 { upToDateNotice = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(upToDateNotice ?? "")
+        }
         .task(id: refresh) { await load() }
+        .task {
+            if !developer {
+                availableUpdate = try? await DiscoveryClient.checkUpdate()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .portcellarCheckForUpdates)) { _ in
+            guard !developer else { return }
+            checkForUpdatesManually()
+        }
         .onChange(of: source) { query = ""; refresh += 1 }
     }
 
@@ -320,6 +383,29 @@ struct LibraryView: View {
                 entryRow(for: entry)
             }
             .listStyle(.inset)
+        }
+    }
+
+    private func installAppUpdate() {
+        runTask(id: "app-update") {
+            let staged = try await DiscoveryClient.stageUpdate()
+            DiscoveryClient.installStagedUpdateAndRelaunch(staged)
+            await MainActor.run { NSApp.terminate(nil) }
+        }
+    }
+
+    private func checkForUpdatesManually() {
+        Task {
+            do {
+                let check = try await DiscoveryClient.checkUpdate()
+                availableUpdate = check
+                updateDismissed = false
+                if !check.updateAvailable {
+                    upToDateNotice = "PortCellar v\(check.currentVersion) is up to date (latest: \(check.latestTag))."
+                }
+            } catch {
+                actionError = error.localizedDescription
+            }
         }
     }
 

@@ -67,6 +67,53 @@ enum DiscoveryClient {
         _ = try await run(["uninstall", keepSaves ? "--keep-saves" : "--delete-saves", "--confirm"])
     }
 
+    static func checkUpdate() async throws -> UpdateCheck {
+        let data = try await run(["update", "--check", "--json"])
+        return try JSONDecoder().decode(UpdateCheck.self, from: data)
+    }
+
+    static func stageUpdate(force: Bool = false) async throws -> StagedUpdate {
+        var args = ["update", "--stage", "--json"]
+        if force { args.append("--force") }
+        let data = try await run(args)
+        return try JSONDecoder().decode(StagedUpdate.self, from: data)
+    }
+
+    static func installStagedUpdateAndRelaunch(_ staged: StagedUpdate) {
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let script = """
+        for _ in $(seq 1 100); do
+          kill -0 "$1" 2>/dev/null || break
+          sleep 0.2
+        done
+        TARGET="$2"
+        STAGED="$3"
+        STAGE_DIR="$4"
+        PREV="$STAGE_DIR/previous.app"
+        if [ -e "$TARGET" ]; then
+          [ "$(defaults read "$TARGET/Contents/Info" CFBundleIdentifier 2>/dev/null)" = "org.portcellar.PortCellar" ] || exit 1
+          mv "$TARGET" "$PREV" || exit 1
+        fi
+        if ! /usr/bin/ditto "$STAGED" "$TARGET" || ! /usr/bin/codesign --verify --deep --strict "$TARGET"; then
+          rm -rf "$TARGET"
+          [ -d "$PREV" ] && mv "$PREV" "$TARGET"
+          exit 1
+        fi
+        rm -rf "$STAGE_DIR"
+        /usr/bin/open "$TARGET"
+        """
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+        proc.arguments = [
+            "-c", script, "--",
+            String(pid), staged.targetApp, staged.stagedApp, staged.stageDir,
+        ]
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        try? proc.run()
+    }
+
     static func compatStats() async throws -> CompatDbStats {
         let data = try await run(["compat", "stats", "--json"])
         return try JSONDecoder().decode(CompatDbStats.self, from: data)

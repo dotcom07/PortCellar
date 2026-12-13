@@ -80,6 +80,7 @@ struct RuntimeStatus: Decodable, Equatable {
     var previousD3dmetal: LocalD3dMetal?
     var d3dmetalRelease: D3dMetalRelease?
     var hostMacos: Int?
+    var runtimeUpdateAvailable: Bool?
 
     var hasRuntimeBundle: Bool {
         !bundles.isEmpty
@@ -102,6 +103,7 @@ struct RuntimeStatus: Decodable, Equatable {
         case previousD3dmetal = "previous_d3dmetal"
         case d3dmetalRelease = "d3dmetal_release"
         case hostMacos = "host_macos"
+        case runtimeUpdateAvailable = "runtime_update_available"
     }
 
     struct GraphicsLayers: Decodable, Equatable {
@@ -151,6 +153,53 @@ struct RuntimeStatus: Decodable, Equatable {
             case minMacos = "min_macos"
             case renderingVerified = "rendering_verified"
         }
+    }
+}
+
+struct UpdateCheck: Decodable, Equatable {
+    let currentVersion: String
+    let latestTag: String
+    let latestVersion: String
+    let updateAvailable: Bool
+    let prerelease: Bool
+    let variant: String
+    let assetName: String
+    let downloadUrl: String
+    let checksumsUrl: String
+    let releaseUrl: String
+    let releaseNotes: String
+    let appPath: String?
+    let inPlaceSupported: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case prerelease, variant
+        case currentVersion = "current_version"
+        case latestTag = "latest_tag"
+        case latestVersion = "latest_version"
+        case updateAvailable = "update_available"
+        case assetName = "asset_name"
+        case downloadUrl = "download_url"
+        case checksumsUrl = "checksums_url"
+        case releaseUrl = "release_url"
+        case releaseNotes = "release_notes"
+        case appPath = "app_path"
+        case inPlaceSupported = "in_place_supported"
+    }
+}
+
+struct StagedUpdate: Decodable, Equatable {
+    let check: UpdateCheck
+    let stageDir: String
+    let stagedApp: String
+    let targetApp: String
+    let archiveSha256: String
+
+    enum CodingKeys: String, CodingKey {
+        case check
+        case stageDir = "stage_dir"
+        case stagedApp = "staged_app"
+        case targetApp = "target_app"
+        case archiveSha256 = "archive_sha256"
     }
 }
 

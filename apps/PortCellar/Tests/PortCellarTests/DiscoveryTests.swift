@@ -91,7 +91,8 @@ final class DiscoveryTests: XCTestCase {
           "local_d3dmetal": {"path":"/opt/gptk/lib","version":"3.0"},
           "previous_d3dmetal": {"path":"/opt/gptk2/lib"},
           "d3dmetal_release": {"major":3,"gptk":"3.x","min_macos":14,"rendering_verified":false,"note":"n"},
-          "host_macos": 26
+          "host_macos": 26,
+          "runtime_update_available": true
         }
         """
         let status = try JSONDecoder().decode(RuntimeStatus.self, from: Data(json.utf8))
@@ -109,6 +110,38 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertNil(status.previousD3dmetal?.version)
         XCTAssertEqual(status.d3dmetalRelease?.renderingVerified, false)
         XCTAssertEqual(status.hostMacos, 26)
+        XCTAssertEqual(status.runtimeUpdateAvailable, true)
+    }
+
+    func testDecodesUpdateCheckAndStagedUpdateJson() throws {
+        let json = """
+        {
+          "check": {
+            "current_version": "0.1.0-alpha.3",
+            "latest_tag": "v0.1.0-alpha.4",
+            "latest_version": "0.1.0-alpha.4",
+            "update_available": true,
+            "prerelease": true,
+            "variant": "all-in-one",
+            "asset_name": "PortCellar-v0.1.0-alpha.4-macos-all-in-one.zip",
+            "download_url": "https://github.com/dotcom07/PortCellar/releases/download/v0.1.0-alpha.4/PortCellar-v0.1.0-alpha.4-macos-all-in-one.zip",
+            "checksums_url": "https://github.com/dotcom07/PortCellar/releases/download/v0.1.0-alpha.4/SHA256SUMS.txt",
+            "release_url": "https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.4",
+            "release_notes": "Notes",
+            "app_path": "/Applications/PortCellar.app",
+            "in_place_supported": true
+          },
+          "stage_dir": "/tmp/stage",
+          "staged_app": "/tmp/stage/unpacked/PortCellar.app",
+          "target_app": "/Applications/PortCellar.app",
+          "archive_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+        """
+        let staged = try JSONDecoder().decode(StagedUpdate.self, from: Data(json.utf8))
+        XCTAssertEqual(staged.check.latestTag, "v0.1.0-alpha.4")
+        XCTAssertTrue(staged.check.updateAvailable)
+        XCTAssertTrue(staged.check.inPlaceSupported)
+        XCTAssertEqual(staged.targetApp, "/Applications/PortCellar.app")
     }
 
     func testTruncatedExecutableFallsBackToInitial() async throws {
