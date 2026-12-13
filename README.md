@@ -60,6 +60,16 @@ Developers can also [build from source](#build-from-source--open-cellar).
 Apple Silicon Macs require Rosetta 2 (`softwareupdate --install-rosetta`).
 Apple D3DMetal and proprietary CrossOver binaries are never redistributed.
 
+**Clean uninstall:** Open **Cellar → Settings → Runtime → Uninstall Cellar…**
+to remove the app along with its runtimes, Wine prefixes, caches, preferences,
+and saved state (preserving `saves/` by default). Or run the
+[uninstaller script](script/uninstall.sh) from Terminal (set
+`PORTCELLAR_KEEP_SAVES=0` to also remove save backups):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/uninstall.sh | bash
+```
+
 **Optional: Apple D3DMetal (Game Porting Toolkit).** Some DirectX 11/12 games
 may run better with Apple's D3DMetal, which ships in Apple's Game Porting
 Toolkit (GPTK). PortCellar works without it and never downloads or redistributes

@@ -56,6 +56,17 @@ enum DiscoveryClient {
         _ = try await run(["runtime", "rollback-d3dmetal", "--confirm"])
     }
 
+    static func planUninstall(keepSaves: Bool, removeApp: Bool = false) async throws -> UninstallPlan {
+        var args = ["uninstall", keepSaves ? "--keep-saves" : "--delete-saves", "--json"]
+        if removeApp { args.append("--remove-app") }
+        let data = try await run(args)
+        return try JSONDecoder().decode(UninstallPlan.self, from: data)
+    }
+
+    static func executeUninstall(keepSaves: Bool) async throws {
+        _ = try await run(["uninstall", keepSaves ? "--keep-saves" : "--delete-saves", "--confirm"])
+    }
+
     static func compatStats() async throws -> CompatDbStats {
         let data = try await run(["compat", "stats", "--json"])
         return try JSONDecoder().decode(CompatDbStats.self, from: data)

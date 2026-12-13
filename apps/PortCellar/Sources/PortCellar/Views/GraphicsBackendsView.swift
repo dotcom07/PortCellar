@@ -6,6 +6,9 @@ struct GraphicsBackendsView: View {
     @State private var status: RuntimeStatus?
     @State private var detected: [RuntimeStatus.LocalD3dMetal] = []
     @State private var licenseAccepted = false
+    @State private var keepSavesOnUninstall = true
+    @State private var uninstallPlan: UninstallPlan?
+    @State private var confirmUninstall = false
     @State private var busy = false
     @State private var error: String?
     @State private var refresh = 0
@@ -98,8 +101,54 @@ struct GraphicsBackendsView: View {
                 Text("Choose a backend per game from its ⋯ menu: Auto, DXVK, DXMT, D3DMetal or WineD3D. Auto only selects D3DMetal versions PortCellar has rendering-verified. Unlinking leaves Apple's files untouched.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+
+            Section("Uninstall & Clean Up") {
+                Text("Remove PortCellar.app along with its runtimes, Wine prefixes, launcher stores, and macOS caches, preferences, and saved state.")
+                    .font(.callout)
+                Toggle("Keep game save backups (\(d3dmetalFolder.replacingOccurrences(of: "/d3dmetal", with: "/saves")))",
+                       isOn: $keepSavesOnUninstall)
+                if let plan = uninstallPlan {
+                    Text("\(plan.targets.count) paths (\(formattedBytes(plan.totalBytes))) will be removed.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Inspect Data") {
+                        perform {
+                            uninstallPlan = try await DiscoveryClient.planUninstall(
+                                keepSaves: keepSavesOnUninstall,
+                                removeApp: isRunningAppBundle
+                            )
+                        }
+                    }
+                    Spacer()
+                    Button("Uninstall Cellar…", role: .destructive) {
+                        perform {
+                            uninstallPlan = try await DiscoveryClient.planUninstall(
+                                keepSaves: keepSavesOnUninstall,
+                                removeApp: isRunningAppBundle
+                            )
+                            confirmUninstall = true
+                        }
+                    }
+                }
+                .disabled(busy)
+            }
         }
         .formStyle(.grouped)
+        .confirmationDialog(
+            "Uninstall Cellar and remove all local data?",
+            isPresented: $confirmUninstall,
+            titleVisibility: .visible
+        ) {
+            Button(keepSavesOnUninstall ? "Uninstall (Keep Saves)" : "Uninstall Everything", role: .destructive) {
+                runCleanUninstall()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let plan = uninstallPlan {
+                Text("This will stop running Wine sessions and permanently remove \(plan.targets.count) paths (\(formattedBytes(plan.totalBytes))), including macOS caches and preferences." + (keepSavesOnUninstall ? " Save backups in saves/ will be preserved." : " Save backups will also be deleted."))
+            }
+        }
         .alert("D3DMetal", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -141,6 +190,43 @@ struct GraphicsBackendsView: View {
             defer { busy = false; refresh += 1 }
             do { try await work() } catch { self.error = error.localizedDescription }
         }
+    }
+
+    private var isRunningAppBundle: Bool {
+        Bundle.main.bundleURL.pathExtension == "app"
+            && Bundle.main.bundleIdentifier == "org.portcellar.PortCellar"
+    }
+
+    private func formattedBytes(_ bytes: UInt64) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(min(bytes, UInt64(Int64.max))), countStyle: .file)
+    }
+
+    private func runCleanUninstall() {
+        perform {
+            try await DiscoveryClient.executeUninstall(keepSaves: keepSavesOnUninstall)
+            uninstallPlan = nil
+            if isRunningAppBundle {
+                scheduleAppSelfRemoval(appURL: Bundle.main.bundleURL)
+                await MainActor.run { NSApp.terminate(nil) }
+            }
+        }
+    }
+
+    private func scheduleAppSelfRemoval(appURL: URL) {
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let script = """
+        while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+        if [ "$(defaults read "$2/Contents/Info" CFBundleIdentifier 2>/dev/null)" = "org.portcellar.PortCellar" ]; then
+          rm -rf "$2"
+        fi
+        """
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+        proc.arguments = ["-c", script, "--", String(pid), appURL.path]
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        try? proc.run()
     }
 
     private func chooseSource() {

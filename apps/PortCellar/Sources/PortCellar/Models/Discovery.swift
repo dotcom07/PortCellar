@@ -154,6 +154,27 @@ struct RuntimeStatus: Decodable, Equatable {
     }
 }
 
+struct UninstallPlan: Decodable, Equatable {
+    let cellarRoot: String
+    let keepSaves: Bool
+    let targets: [Target]
+    let preserved: [String]
+    let totalBytes: UInt64
+
+    struct Target: Decodable, Equatable, Hashable {
+        let kind: String
+        let path: String
+        let bytes: UInt64
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case targets, preserved
+        case cellarRoot = "cellar_root"
+        case keepSaves = "keep_saves"
+        case totalBytes = "total_bytes"
+    }
+}
+
 struct CompatDbStats: Decodable, Equatable {
     let totalEntries: Int
     let umuProtonfixesEntries: Int
