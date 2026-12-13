@@ -374,6 +374,18 @@ impl ManagedInstallation {
         &self.root
     }
 
+    pub(crate) fn wine_path(&self) -> &Path {
+        &self.binding.wine
+    }
+
+    pub(crate) fn acquire_installation_lock(&self) -> Result<File> {
+        self.acquire()
+    }
+
+    pub(crate) fn ensure_installation_idle(&self) -> Result<()> {
+        self.ensure_idle()
+    }
+
     pub fn id(&self) -> &str {
         &self.binding.id
     }

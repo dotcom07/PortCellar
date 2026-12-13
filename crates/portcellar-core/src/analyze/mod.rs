@@ -1,14 +1,25 @@
+pub mod dynamic;
 mod library;
 pub use library::{discover_games, DiscoveryEntry, GameDiscovery};
 mod discovery;
 mod local;
 pub(crate) mod pe;
 mod render;
+pub mod static_bin;
 mod steam_client;
 mod steam_client_render;
+pub mod synth;
 
 #[cfg(test)]
 pub(crate) use discovery::slugify;
+pub use dynamic::{
+    default_matrix_cells, find_pids_for_prefix, observe_windows_for_pids, parse_minidump_bytes,
+    parse_minidump_file, parse_wine_trace_file, parse_wine_trace_text, run_backend_matrix,
+    run_traced_installation, ChannelCount, ChildProcessEvent, FrameAnalysis, HotLoop, LoadedDll,
+    MatrixCell, MatrixReport, MinidumpException, MinidumpModule, MinidumpReport, MissingDll,
+    ObservedWindow, TraceRunOptions, TracedRunResult, WindowObservation, WineException,
+    WineTraceReport,
+};
 pub use local::{
     analyze_local_game, write_local_game_analysis_artifacts, LocalGameAnalysis,
     LocalGameAnalysisArtifacts, LOCAL_GAME_ANALYSIS_VERSION,
@@ -17,6 +28,14 @@ pub use local::{
 pub(crate) use pe::summarize_pe_bytes;
 pub use pe::PeSummary;
 pub use render::write_porting_analysis_artifacts;
+pub use static_bin::{
+    analyze_binary_file, analyze_game_directory, disassemble_pe_rva, parse_pe_bytes, parse_pe_file,
+    resolve_pdata_function, resolve_rva, scan_bytes_strings, scan_file_strings,
+    scan_pe_isa_hazards, ApiHazard, BinaryNode, ClrSummary, DebugEntry, DeepPeReport, DisasmLine,
+    DisasmResult, ExportSummary, ExtractedStrings, ImportModule, IsaHazardSummary, ManifestSummary,
+    PdataFunction, PeCharacteristics, RichEntry, RichHeader, SectionInfo, StaticGameReport,
+    TlsSummary,
+};
 #[cfg(test)]
 pub(crate) use steam_client::steam_log_signal_from_text;
 pub use steam_client::{
@@ -26,6 +45,10 @@ pub use steam_client::{
     SteamPackageAnalysis,
 };
 pub use steam_client_render::write_steam_client_analysis_artifacts;
+pub use synth::{
+    synthesize_porting_plan, write_module_scaffold, CompatMatchSummary, PortingSynthesis,
+    ShimCandidate,
+};
 
 use crate::*;
 use std::path::PathBuf;

@@ -83,7 +83,8 @@ pub(super) fn recommendations_and_blockers(
         .unwrap_or(false)
     {
         recommendations.insert(
-            "Try GPTK/D3DMetal or vkd3d-proton; DXMT alone does not cover D3D12.".to_string(),
+            "Try built-in vkd3d + MoltenVK or locally linked Apple D3DMetal; DXMT covers D3D10/D3D11."
+                .to_string(),
         );
     }
     if selected
