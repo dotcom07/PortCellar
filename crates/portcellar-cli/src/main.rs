@@ -14,6 +14,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
 
+mod analyze_cmd;
 mod game_bottle;
 mod game_evidence;
 mod game_installation;
@@ -785,6 +786,7 @@ fn run(args: Vec<OsString>) -> Result<()> {
         [area, cmd, rest @ ..] if area == "analyze" && cmd == "steam-client" => {
             analyze_steam_client(rest)
         }
+        [area, cmd, rest @ ..] if area == "analyze" => analyze_cmd::dispatch(cmd, rest),
         [area, cmd] if area == "isaac" && cmd == "doctor" => {
             print_isaac_doctor();
             Ok(())
@@ -864,6 +866,15 @@ fn print_help() {
     println!(
         "  portcellar analyze steam-client [--probe] [--probe-seconds N] [--stop-after] [--legacy-login]"
     );
+    println!(
+        "  portcellar analyze pe --file PATH [--rva HEX] [--disasm-bytes N] [--strings] [--json]"
+    );
+    println!("  portcellar analyze dir --path DIR [--exe REL] [--app-id ID] [--strings] [--scaffold-module DIR] [--json]");
+    println!("  portcellar analyze disasm --file PATH --rva HEX [--bytes N] [--json]");
+    println!("  portcellar analyze crash --log PATH [--game-dir DIR] [--json]");
+    println!("  portcellar analyze dump --file PATH [--game-dir DIR] [--json]");
+    println!("  portcellar analyze trace --root DIR [--channels LIST] [--timeout-seconds N] [--capture-window] [--confirm] [--json]");
+    println!("  portcellar analyze matrix --root DIR [--backends LIST] [--timeout-seconds N] [--capture-window] [--confirm] [--json]");
     println!("  portcellar isaac doctor");
     println!("  portcellar isaac configure-wine [--dry-run]");
     println!("  portcellar isaac play [run options]");
