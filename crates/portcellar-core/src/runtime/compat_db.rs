@@ -27,6 +27,21 @@ const PCGAMINGWIKI_TOML: &str = include_str!("../../../../databases/pcgamingwiki
 const PROTONDB_TOML: &str = include_str!("../../../../databases/protondb/index.toml");
 const WINETRICKS_MAP_TOML: &str = include_str!("../../../../databases/winetricks-map.toml");
 const MACOS_OVERRIDES_TOML: &str = include_str!("../../../../databases/macos-overrides.toml");
+const ANTICHEAT_DENIED_JSON: &str = include_str!("../../../../databases/anticheat-denied.json");
+
+#[derive(Debug, Clone, Deserialize)]
+struct AnticheatDeniedDoc {
+    #[serde(default)]
+    games: Vec<AnticheatDeniedEntry>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct AnticheatDeniedEntry {
+    title: String,
+    #[serde(default)]
+    appid: Option<String>,
+    anticheat: String,
+}
 
 #[derive(Debug, Clone, Deserialize)]
 struct UmuIndexDoc {
@@ -265,6 +280,8 @@ pub struct ResolvedCompatFix {
     pub env: BTreeMap<String, String>,
     pub args_append: Vec<String>,
     pub advisory_notes: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anticheat_warning: Option<String>,
     pub has_additional_script_logic: bool,
 }
 
@@ -442,6 +459,7 @@ struct LoadedCompatDb {
     protondb: ProtonDbDoc,
     verbs: WinetricksMapDoc,
     macos: MacosOverridesDoc,
+    anticheat: AnticheatDeniedDoc,
 }
 
 impl LoadedCompatDb {
@@ -456,12 +474,15 @@ impl LoadedCompatDb {
             .map_err(|e| invalid(format!("invalid winetricks-map.toml: {e}")))?;
         let macos: MacosOverridesDoc = toml::from_str(MACOS_OVERRIDES_TOML)
             .map_err(|e| invalid(format!("invalid macos-overrides.toml: {e}")))?;
+        let anticheat: AnticheatDeniedDoc = serde_json::from_str(ANTICHEAT_DENIED_JSON)
+            .map_err(|e| invalid(format!("invalid anticheat-denied.json: {e}")))?;
         Ok(Self {
             umu,
             pcgw,
             protondb,
             verbs,
             macos,
+            anticheat,
         })
     }
 
@@ -504,11 +525,19 @@ impl LoadedCompatDb {
             .entries
             .iter()
             .find(|e| e.store == store_norm && e.store_id.eq_ignore_ascii_case(id_norm));
+        let anticheat_match = steam_id_for_proton.and_then(|sid| {
+            self.anticheat.games.iter().find(|g| {
+                g.appid
+                    .as_deref()
+                    .is_some_and(|a| a.eq_ignore_ascii_case(sid))
+            })
+        });
 
         if umu_match.is_none()
             && pcgw_match.is_none()
             && protondb_match.is_none()
             && macos_match.is_none()
+            && anticheat_match.is_none()
         {
             return None;
         }
@@ -652,6 +681,21 @@ impl LoadedCompatDb {
             }
         }
 
+        let anticheat_warning = anticheat_match.map(|ac| {
+            sources.push("areweanticheatyet".into());
+            if title.is_empty() {
+                title = ac.title.clone();
+            }
+            let msg = format!(
+                "Anti-cheat blocks Wine/macOS ({}): listed as Denied on Are We Anti-Cheat Yet.",
+                ac.anticheat
+            );
+            if !advisory_notes.contains(&msg) {
+                advisory_notes.push(msg.clone());
+            }
+            msg
+        });
+
         Some(ResolvedCompatFix {
             store: store_norm.to_owned(),
             store_id: id_norm.to_owned(),
@@ -669,9 +713,35 @@ impl LoadedCompatDb {
             env,
             args_append,
             advisory_notes,
+            anticheat_warning,
             has_additional_script_logic,
         })
     }
+}
+
+/// Look up whether a Steam App ID or exact game title is listed as anti-cheat
+/// Denied for Wine/Proton on Are We Anti-Cheat Yet (MIT). Read-only.
+pub fn lookup_anticheat_denied(store_id: Option<&str>, title: Option<&str>) -> Option<String> {
+    let doc: AnticheatDeniedDoc = serde_json::from_str(ANTICHEAT_DENIED_JSON).ok()?;
+    if let Some(sid) = store_id.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(entry) = doc.games.iter().find(|g| {
+            g.appid
+                .as_deref()
+                .is_some_and(|a| a.eq_ignore_ascii_case(sid))
+        }) {
+            return Some(entry.anticheat.clone());
+        }
+    }
+    if let Some(name) = title.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(entry) = doc
+            .games
+            .iter()
+            .find(|g| g.title.eq_ignore_ascii_case(name))
+        {
+            return Some(entry.anticheat.clone());
+        }
+    }
+    None
 }
 
 fn normalize_store(store: &str) -> &str {
@@ -879,6 +949,35 @@ mod tests {
                 })
                 .backend,
             GraphicsBackend::WineD3D
+        );
+    }
+
+    #[test]
+    fn steam_dxvk_overrides_launch_options_and_anticheat_denied_work() {
+        let ds3 = lookup_compat_fix("steam", "374320")
+            .unwrap()
+            .expect("DARK SOULS III");
+        assert_eq!(ds3.recommended_backend.as_deref(), Some("dxvk"));
+
+        let gmod = lookup_compat_fix("steam", "4000")
+            .unwrap()
+            .expect("Garry's Mod");
+        assert!(gmod.args_append.iter().any(|a| a == "-nochromium"));
+
+        let apex = lookup_compat_fix("steam", "1172470")
+            .unwrap()
+            .expect("Apex Legends");
+        assert!(apex
+            .anticheat_warning
+            .as_deref()
+            .is_some_and(|w| w.contains("Easy Anti-Cheat")));
+        assert_eq!(
+            lookup_anticheat_denied(Some("1085660"), None).as_deref(),
+            Some("BattlEye")
+        );
+        assert_eq!(
+            lookup_anticheat_denied(None, Some("Valorant")).as_deref(),
+            Some("Vanguard")
         );
     }
 }

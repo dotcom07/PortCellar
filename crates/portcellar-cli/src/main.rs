@@ -84,6 +84,11 @@ fn run(args: Vec<OsString>) -> Result<()> {
         [area, cmd, app_id] if area == "steam" && cmd == "launch" => {
             portcellar_core::launch_steam_game(app_id)
         }
+        [area, cmd, app_id, backend] if area == "steam" && cmd == "set-backend" => {
+            portcellar_core::set_steam_game_backend(app_id, Some(backend))?;
+            println!("steam app {app_id} backend set to {backend}");
+            Ok(())
+        }
         [area, cmd] if area == "launcher" && cmd == "list" => {
             for (id, name) in portcellar_core::managed_applications()? {
                 println!("{id}\t{name}");

@@ -16,9 +16,9 @@ use crate::{
 };
 pub(crate) use launcher::managed_steam_client;
 pub use launcher::{
-    delete_application, install_application, install_windows_steam, launch_steam_game,
-    managed_applications, managed_launcher_statuses, open_application, open_windows_steam,
-    LauncherStatus,
+    delete_application, get_steam_game_backend, install_application, install_windows_steam,
+    launch_steam_game, managed_applications, managed_launcher_statuses, open_application,
+    open_windows_steam, set_steam_game_backend, LauncherStatus,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -1008,13 +1008,26 @@ impl ManagedInstallation {
         if lib64.is_dir() {
             dyld_paths.push(utf8(&lib64)?);
         }
-        // High-hit macOS defaults: advertise AVX under Rosetta 2 and disable .NET W^X JIT crashes.
+        // High-hit macOS defaults: advertise AVX under Rosetta 2, enable copy-on-write
+        // PE memory simulation, and disable .NET W^X JIT crashes.
         match environment.get("ROSETTA_ADVERTISE_AVX").map(String::as_str) {
             Some("" | "0") => {
                 environment.remove("ROSETTA_ADVERTISE_AVX");
             }
             None => {
                 environment.insert("ROSETTA_ADVERTISE_AVX".into(), "1".into());
+            }
+            Some(_) => {}
+        }
+        match environment
+            .get("WINE_SIMULATE_WRITECOPY")
+            .map(String::as_str)
+        {
+            Some("" | "0") => {
+                environment.remove("WINE_SIMULATE_WRITECOPY");
+            }
+            None => {
+                environment.insert("WINE_SIMULATE_WRITECOPY".into(), "1".into());
             }
             Some(_) => {}
         }
@@ -1061,14 +1074,69 @@ impl ManagedInstallation {
                 .get("WINEDLLOVERRIDES")
                 .cloned()
                 .unwrap_or_default();
+            let exe_basename = Path::new(self.profile.windows_exe())
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default()
+                .to_string();
+            let flag_on = |key: &str| {
+                environment
+                    .get(key)
+                    .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                    || std::env::var(key)
+                        .ok()
+                        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            };
+            let raw_mouse = flag_on("PORTCELLAR_RAW_MOUSE");
+            let headphone_surround = flag_on("PORTCELLAR_HEADPHONE_SURROUND");
+            let game_mode = flag_on("PORTCELLAR_GAME_MODE");
+            let metalfx_requested = flag_on("PORTCELLAR_METALFX")
+                || environment
+                    .get("DXMT_ENABLE_NVEXT")
+                    .is_some_and(|v| v == "1");
+            let metalfx_disabled = environment
+                .get("PORTCELLAR_METALFX")
+                .is_some_and(|v| v == "0")
+                || std::env::var("PORTCELLAR_METALFX")
+                    .ok()
+                    .is_some_and(|v| v == "0");
+            if raw_mouse && !exe_basename.is_empty() {
+                environment
+                    .entry("WINEMAC_MOUSELOOK".into())
+                    .or_insert_with(|| exe_basename.clone());
+                environment
+                    .entry("WINEMAC_INPUT_VARIANT".into())
+                    .or_insert_with(|| "precise".into());
+                environment
+                    .entry("WINEMAC_RAW_SOURCE".into())
+                    .or_insert_with(|| "hid".into());
+            }
+            if headphone_surround {
+                environment
+                    .entry("WINE_HEADPHONE_SURROUND".into())
+                    .or_insert_with(|| "1".into());
+            }
+            if game_mode && !exe_basename.is_empty() {
+                environment
+                    .entry("WINE_GAME_MODE".into())
+                    .or_insert_with(|| exe_basename.clone());
+            }
             match active_backend {
                 GraphicsBackend::Dxmt => {
+                    let nvext_override = if metalfx_requested {
+                        environment.insert("DXMT_ENABLE_NVEXT".into(), "1".into());
+                        "nvapi64,nvngx=b;"
+                    } else {
+                        ""
+                    };
                     environment.insert(
                         "WINEDLLOVERRIDES".into(),
                         if builtin.is_some() {
-                            format!("d3d10core,d3d11,dxgi,winemetal=b;{existing}")
+                            format!("d3d10core,d3d11,dxgi,winemetal=b;{nvext_override}{existing}")
                         } else {
-                            format!("d3d10core,d3d11,dxgi=n,b;winemetal=b;{existing}")
+                            format!(
+                                "d3d10core,d3d11,dxgi=n,b;winemetal=b;{nvext_override}{existing}"
+                            )
                         },
                     );
                     environment.remove("WINEDLLPATH_PREPEND");
@@ -1106,6 +1174,17 @@ impl ManagedInstallation {
                                 .insert("PORTCELLAR_WINE_GRAPHICS".into(), "d3dmetal".into());
                             environment
                                 .insert("PORTCELLAR_WINE_GRAPHICS_DIR".into(), utf8(&wine_dir)?);
+                        }
+                        let prefix_dir = self.root.join("prefix");
+                        let metalfx_ready = super::bundle::prepare_d3dmetal_metalfx_bridge(
+                            root,
+                            prefix_dir.is_dir().then_some(prefix_dir.as_path()),
+                        )
+                        .unwrap_or(false);
+                        if metalfx_ready && !metalfx_disabled {
+                            environment
+                                .entry("D3DM_ENABLE_METALFX".into())
+                                .or_insert_with(|| "1".into());
                         }
                     }
                     environment.insert(

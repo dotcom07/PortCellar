@@ -28,19 +28,20 @@ pub use bundle::{
     app_bundled_runtime_root, bind_local_d3dmetal, d3dmetal_release, detect_local_d3dmetal,
     discover_graphics_layers, discover_runtime_bundles, graphics_component_catalog,
     host_macos_major, import_local_d3dmetal, inspect_runtime_bundle, open_source_wine_spec,
-    read_local_d3dmetal, read_previous_d3dmetal, rollback_local_d3dmetal, runtime_update_available,
-    setup_complete_runtime, setup_open_source_graphics, setup_open_source_wine,
-    unbind_local_d3dmetal, validate_local_d3dmetal, D3dMetalRelease, GraphicsComponentSpec,
-    GraphicsInstallResult, GraphicsLayers, LocalD3dMetalBinding, RuntimeBundle, D3DMETAL_RELEASES,
+    prepare_d3dmetal_metalfx_bridge, read_local_d3dmetal, read_previous_d3dmetal,
+    rollback_local_d3dmetal, runtime_update_available, setup_complete_runtime,
+    setup_open_source_graphics, setup_open_source_wine, unbind_local_d3dmetal,
+    validate_local_d3dmetal, D3dMetalRelease, GraphicsComponentSpec, GraphicsInstallResult,
+    GraphicsLayers, LocalD3dMetalBinding, RuntimeBundle, D3DMETAL_RELEASES,
 };
 pub use cellar::{
     detect_new_executables, discover_gog_games, parse_gog_game_info, recommend_graphics_backend,
     snapshot_executables, CellarSpace, DetectedExecutable, GogGameInfo, SaveBackupManifest,
 };
 pub use compat_db::{
-    compat_db_stats, lookup_compat_fix, search_compat_db, BackendDecision, CompatDbStats,
-    ExternalReferenceData, PcGamingWikiReference, PortCellarMacosData, ProtonDbReference,
-    ResolvedCompatFix, RuntimeGraphicsCapabilities,
+    compat_db_stats, lookup_anticheat_denied, lookup_compat_fix, search_compat_db, BackendDecision,
+    CompatDbStats, ExternalReferenceData, PcGamingWikiReference, PortCellarMacosData,
+    ProtonDbReference, ResolvedCompatFix, RuntimeGraphicsCapabilities,
 };
 pub use compatibility::engine_backend_matrix;
 pub(crate) use compatibility::{
@@ -53,10 +54,10 @@ pub use dependencies::{
     wine_dependency_plans_for,
 };
 pub use installation::{
-    delete_application, install_application, install_windows_steam, launch_steam_game,
-    managed_applications, managed_launcher_statuses, open_application, open_windows_steam,
-    DeleteReport, GenericInstallationRequest, InstallationRequest, LauncherStatus,
-    ManagedInstallation,
+    delete_application, get_steam_game_backend, install_application, install_windows_steam,
+    launch_steam_game, managed_applications, managed_launcher_statuses, open_application,
+    open_windows_steam, set_steam_game_backend, DeleteReport, GenericInstallationRequest,
+    InstallationRequest, LauncherStatus, ManagedInstallation,
 };
 pub(crate) use installation::{managed_steam_client, reject_managed_path};
 pub use launch::{

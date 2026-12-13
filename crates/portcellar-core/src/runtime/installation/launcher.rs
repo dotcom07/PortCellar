@@ -194,14 +194,76 @@ pub fn open_application(id: &str) -> Result<()> {
 
 /// Launch a Steam game by numeric App ID through the managed Windows Steam prefix,
 /// applying any matching Compatibility DB environment variables and DLL overrides.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct SteamGameOverridesRecord {
+    #[serde(default)]
+    backends: BTreeMap<String, String>,
+}
+
+fn steam_overrides_path(state: &Path) -> PathBuf {
+    state.join("stores/steam-game-overrides.toml")
+}
+
+fn read_steam_overrides(state: &Path) -> SteamGameOverridesRecord {
+    read_record(&steam_overrides_path(state)).unwrap_or_default()
+}
+
+/// Read the user's explicit graphics backend override for a Steam App ID, if set.
+pub fn get_steam_game_backend(app_id: &str) -> Option<String> {
+    get_steam_game_backend_in(&state_root(), app_id)
+}
+
+fn get_steam_game_backend_in(state: &Path, app_id: &str) -> Option<String> {
+    read_steam_overrides(state).backends.get(app_id).cloned()
+}
+
+/// Set or clear (`None` / `"auto"` / `"reset"`) a per-game graphics backend
+/// override for a managed Steam game (`dxmt`, `dxvk`, `d3dmetal`, `wined3d`).
+pub fn set_steam_game_backend(app_id: &str, backend: Option<&str>) -> Result<()> {
+    set_steam_game_backend_in(&state_root(), app_id, backend)
+}
+
+fn set_steam_game_backend_in(state: &Path, app_id: &str, backend: Option<&str>) -> Result<()> {
+    if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(invalid("Steam App ID must contain only ASCII digits."));
+    }
+    let mut record = read_steam_overrides(state);
+    match backend.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("" | "auto" | "reset" | "default") => {
+            record.backends.remove(app_id);
+        }
+        Some(valid @ ("dxmt" | "dxvk" | "d3dmetal" | "wined3d")) => {
+            record.backends.insert(app_id.to_owned(), valid.to_owned());
+        }
+        Some(other) => {
+            return Err(invalid(format!(
+                "unsupported Steam graphics backend '{other}'; expected auto, dxmt, dxvk, d3dmetal, or wined3d"
+            )));
+        }
+    }
+    let path = steam_overrides_path(state);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension(format!("toml.{}", std::process::id()));
+    let _ = fs::remove_file(&tmp);
+    write_record(&tmp, &record)?;
+    fs::rename(&tmp, &path)?;
+    Ok(())
+}
+
 pub fn launch_steam_game(app_id: &str) -> Result<()> {
     if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
         return Err(invalid("Steam App ID must contain only ASCII digits."));
     }
+    let state = state_root();
     let compat = lookup_compat_fix("steam", app_id).ok().flatten();
     let mut extra_envs = BTreeMap::new();
     let mut compat_overrides = None;
     let mut extra = vec![OsString::from("-applaunch"), OsString::from(app_id)];
+    let compat_backend = compat
+        .as_ref()
+        .and_then(|fix| fix.recommended_backend.clone());
     if let Some(fix) = compat {
         extra_envs = fix.env.clone();
         compat_overrides = fix.dll_overrides_string();
@@ -209,13 +271,16 @@ pub fn launch_steam_game(app_id: &str) -> Result<()> {
             extra.push(OsString::from(arg));
         }
     }
+    // Precedence: user per-game override > curated macOS compat override > Steam default (DXMT).
+    let backend_override = get_steam_game_backend_in(&state, app_id).or(compat_backend);
     open_with_extra_args_and_env(
-        &state_root(),
+        &state,
         &selected_wine()?,
         &application("steam")?,
         &extra,
         &extra_envs,
         compat_overrides.as_deref(),
+        backend_override.as_deref(),
     )
 }
 
@@ -248,7 +313,7 @@ fn open_with_extra_args(
     app: &Application,
     extra_args: &[OsString],
 ) -> Result<()> {
-    open_with_extra_args_and_env(state, wine, app, extra_args, &BTreeMap::new(), None)
+    open_with_extra_args_and_env(state, wine, app, extra_args, &BTreeMap::new(), None, None)
 }
 
 fn open_with_extra_args_and_env(
@@ -258,6 +323,7 @@ fn open_with_extra_args_and_env(
     extra_args: &[OsString],
     extra_envs: &BTreeMap<String, String>,
     compat_overrides: Option<&str>,
+    backend_override: Option<&str>,
 ) -> Result<()> {
     let recipe = &app.recipe;
     let stores = regular_directory(&confined(state, "stores")?)?;
@@ -296,8 +362,8 @@ fn open_with_extra_args_and_env(
     provision_registry(&installation, wine, app)?;
     let drive_c = confined(&installation.root, "prefix/drive_c")?;
     apply_recipe_prelaunch(&drive_c, recipe)?;
-    let graphics_plan =
-        provision_launcher_graphics(state, wine, &client, recipe.graphics_backend.as_deref())?;
+    let effective_graphics = backend_override.or(recipe.graphics_backend.as_deref());
+    let graphics_plan = provision_launcher_graphics(state, wine, &client, effective_graphics)?;
     // The bootstrapper can replace itself twice (Steam: bootstrap, then x64).
     // A bare restart code is insufficient evidence of an update.
     let mut previous = sha256(&client)?;
@@ -338,6 +404,49 @@ fn open_with_extra_args_and_env(
         }
         if let Some(layer) = graphics_plan.builtin {
             envs.insert("PORTCELLAR_WINE_GRAPHICS".into(), layer.into());
+        }
+        if let Some(graphics_dir) = &graphics_plan.graphics_dir {
+            envs.insert(
+                "PORTCELLAR_WINE_GRAPHICS_DIR".into(),
+                graphics_dir.to_string_lossy().into_owned(),
+            );
+        }
+        if let Some(d3d_root) = &graphics_plan.d3dmetal_root {
+            let external = if d3d_root.join("external").is_dir() {
+                d3d_root.join("external")
+            } else {
+                d3d_root.clone()
+            };
+            let shared = external.join("libd3dshared.dylib");
+            if shared.is_file() {
+                envs.insert(
+                    "CX_APPLEGPTK_LIBD3DSHARED_PATH".into(),
+                    shared.to_string_lossy().into_owned(),
+                );
+            }
+            let existing_dyld = envs
+                .get("DYLD_FALLBACK_LIBRARY_PATH")
+                .cloned()
+                .unwrap_or_default();
+            let ext_str = external.to_string_lossy();
+            envs.insert(
+                "DYLD_FALLBACK_LIBRARY_PATH".into(),
+                if existing_dyld.is_empty() {
+                    ext_str.into_owned()
+                } else {
+                    format!("{ext_str}:{existing_dyld}")
+                },
+            );
+            let prefix_dir = installation.root.join("prefix");
+            if super::super::bundle::prepare_d3dmetal_metalfx_bridge(
+                d3d_root,
+                prefix_dir.is_dir().then_some(prefix_dir.as_path()),
+            )
+            .unwrap_or(false)
+            {
+                envs.entry("D3DM_ENABLE_METALFX".into())
+                    .or_insert_with(|| "1".into());
+            }
         }
         if let Some(prepend_dir) = &graphics_plan.dll_path_prepend {
             let dir_str = prepend_dir.to_string_lossy();
@@ -411,12 +520,12 @@ pub(crate) struct LauncherGraphicsPlan {
     pub dll_overrides: Option<String>,
     pub dll_path_prepend: Option<PathBuf>,
     builtin: Option<&'static str>,
+    graphics_dir: Option<PathBuf>,
+    d3dmetal_root: Option<PathBuf>,
 }
 
-/// Wire open-source DXMT (LGPL-2.1-or-later) or DXVK-macOS (Zlib: standalone with `dxgi.dll`,
-/// or verified `-builtin` layout via `WINEDLLPATH_PREPEND`) for a 64-bit launcher
-/// when available from `PortCellar.app/Contents/SharedSupport/Runtime/`,
-/// `<CELLAR_ROOT>/runtimes/`, a discovered Cellar runtime bundle, or env overrides.
+/// Wire open-source DXMT (LGPL-2.1-or-later), DXVK-macOS (Zlib), or a user-bound
+/// local Apple D3DMetal installation for a 64-bit launcher or Steam game.
 pub(crate) fn provision_launcher_graphics(
     state: &Path,
     wine: &Path,
@@ -429,9 +538,23 @@ pub(crate) fn provision_launcher_graphics(
     if mode == "wined3d" {
         return Ok(LauncherGraphicsPlan {
             dll_overrides: Some("d3d10core,d3d11,dxgi=b".into()),
-            dll_path_prepend: None,
-            builtin: None,
+            ..LauncherGraphicsPlan::default()
         });
+    }
+    if mode == "d3dmetal" {
+        let cellar = CellarSpace::at(state);
+        if let Some(bound) = super::super::bundle::read_local_d3dmetal(&cellar) {
+            let wine_dir = bound.path.join("wine");
+            return Ok(LauncherGraphicsPlan {
+                dll_overrides: Some(
+                    "d3d10,d3d11,d3d12,d3d12core,dxgi=b;d3d11,d3d12,dxgi=n,b".into(),
+                ),
+                dll_path_prepend: None,
+                builtin: wine_dir.is_dir().then_some("d3dmetal"),
+                graphics_dir: wine_dir.is_dir().then_some(wine_dir),
+                d3dmetal_root: Some(bound.path),
+            });
+        }
     }
     let Some(client_dir) = client_exe.parent() else {
         return Ok(LauncherGraphicsPlan::default());
@@ -448,6 +571,8 @@ pub(crate) fn provision_launcher_graphics(
             dll_overrides: Some("d3d10core,d3d11,dxgi,winemetal=b".into()),
             dll_path_prepend: None,
             builtin: Some(layer),
+            graphics_dir: None,
+            d3dmetal_root: None,
         });
     }
 
@@ -476,7 +601,7 @@ pub(crate) fn provision_launcher_graphics(
                     return Ok(LauncherGraphicsPlan {
                         dll_overrides: Some("d3d10core,d3d11,dxgi=n,b;winemetal=b".into()),
                         dll_path_prepend: prepend,
-                        builtin: None,
+                        ..LauncherGraphicsPlan::default()
                     });
                 }
             }
@@ -501,8 +626,7 @@ pub(crate) fn provision_launcher_graphics(
                     }
                     return Ok(LauncherGraphicsPlan {
                         dll_overrides: Some("d3d10core,d3d11,dxgi=n,b".into()),
-                        dll_path_prepend: None,
-                        builtin: None,
+                        ..LauncherGraphicsPlan::default()
                     });
                 }
                 // Verified DXVK-macOS builtin archive (installed with component.toml) uses
@@ -514,7 +638,7 @@ pub(crate) fn provision_launcher_graphics(
                     return Ok(LauncherGraphicsPlan {
                         dll_overrides: Some("d3d10core,d3d11=b".into()),
                         dll_path_prepend: Some(dxvk_root),
-                        builtin: None,
+                        ..LauncherGraphicsPlan::default()
                     });
                 }
             }
@@ -1222,5 +1346,31 @@ esac
             rt_root.join("share/wine")
         );
         fs::remove_dir_all(state).unwrap();
+    }
+
+    #[test]
+    fn steam_per_game_backend_overrides_persist_and_reset() {
+        let state = std::env::temp_dir().join(format!("pc-steam-ov-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&state);
+        assert_eq!(get_steam_game_backend_in(&state, "374320"), None);
+
+        set_steam_game_backend_in(&state, "374320", Some("dxvk")).unwrap();
+        assert_eq!(
+            get_steam_game_backend_in(&state, "374320").as_deref(),
+            Some("dxvk")
+        );
+
+        set_steam_game_backend_in(&state, "374320", Some("d3dmetal")).unwrap();
+        assert_eq!(
+            get_steam_game_backend_in(&state, "374320").as_deref(),
+            Some("d3dmetal")
+        );
+
+        set_steam_game_backend_in(&state, "374320", Some("auto")).unwrap();
+        assert_eq!(get_steam_game_backend_in(&state, "374320"), None);
+
+        assert!(set_steam_game_backend_in(&state, "374320", Some("bogus")).is_err());
+        assert!(set_steam_game_backend_in(&state, "not-digits", Some("dxvk")).is_err());
+        let _ = fs::remove_dir_all(&state);
     }
 }

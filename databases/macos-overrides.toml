@@ -83,3 +83,115 @@ store_id = "1145360"
 title = "Hades"
 recommended_backend = "dxmt"
 notes = "Native macOS edition exists on Steam; prefer the native macOS build when available."
+
+[[entries]]
+store = "steam"
+store_id = "374320"
+title = "DARK SOULS III"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK over DXMT to avoid enemy-kill stalls (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "489830"
+title = "The Elder Scrolls V: Skyrim Special Edition"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK over DXMT after the main menu (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "1260320"
+title = "Party Animals"
+recommended_backend = "dxvk"
+notes = "DirectX 11 Unity title; community macOS reports prefer DXVK over DXMT at launch (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "1158310"
+title = "Crusader Kings III"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "3450310"
+title = "Europa Universalis V"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "920210"
+title = "LEGO Star Wars: The Skywalker Saga"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "2144740"
+title = "Ghostrunner 2"
+recommended_backend = "dxvk"
+notes = "DirectX 11 mode; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "1577120"
+title = "The Quarry"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "739630"
+title = "Phasmophobia"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "753640"
+title = "Outer Wilds"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "3164500"
+title = "Schedule I"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "3527290"
+title = "PEAK"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "1229490"
+title = "ULTRAKILL"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "496300"
+title = "Kingdom: New Lands"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "979120"
+title = "Autonauts"
+recommended_backend = "dxvk"
+notes = "DirectX 11 title; community macOS reports prefer DXVK (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "4000"
+title = "Garry's Mod"
+args_append = ["-nochromium"]
+notes = "Pass -nochromium to bypass embedded Chromium menu hangs under Wine on macOS (unverified by PortCellar)."

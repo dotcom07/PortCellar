@@ -162,6 +162,12 @@ pub struct LocalD3dMetalBinding {
     /// `CFBundleShortVersionString` of the supplied `D3DMetal.framework`, when readable.
     #[serde(default)]
     pub version: Option<String>,
+    /// True when both `D3DMetal.framework` and `libd3dshared.dylib` pass `codesign -R="anchor apple"`.
+    #[serde(default)]
+    pub apple_signed: bool,
+    /// True when Apple's MetalFX NGX bridge (`nvngx-on-metalfx.dll` / `nvngx.dll`) is present.
+    #[serde(default)]
+    pub has_metalfx_bridge: bool,
 }
 
 /// A D3DMetal major release PortCellar knows about. Apple ships it inside the
@@ -843,11 +849,13 @@ pub fn import_local_d3dmetal(cellar: &CellarSpace, source: &Path) -> Result<Loca
     let mut mounts: Vec<DmgMount> = Vec::new();
     let lib_dir = resolve_d3dmetal_source(&canonical, &mut mounts)?;
     let validated = validate_local_d3dmetal(&lib_dir)?;
+    ensure_d3dmetal_apple_signature(&validated)?;
     ensure_d3dmetal_macos_supported(validated.version.as_deref())?;
 
     let d3dmetal_root = cellar.root().join("d3dmetal");
     if let Ok(canon_root) = d3dmetal_root.canonicalize() {
         if validated.path.starts_with(&canon_root) {
+            let _ = prepare_d3dmetal_metalfx_bridge(&validated.path, None);
             return bind_local_d3dmetal(cellar, &validated.path);
         }
     }
@@ -861,6 +869,7 @@ pub fn import_local_d3dmetal(cellar: &CellarSpace, source: &Path) -> Result<Loca
                 && existing.libd3dshared_sha256 == validated.libd3dshared_sha256
                 && existing.dll_sha256 == validated.dll_sha256
             {
+                let _ = prepare_d3dmetal_metalfx_bridge(&dest, None);
                 return bind_local_d3dmetal(cellar, &dest);
             }
         }
@@ -878,6 +887,7 @@ pub fn import_local_d3dmetal(cellar: &CellarSpace, source: &Path) -> Result<Loca
         let _ = fs::remove_dir_all(&stage);
         return Err(invalid("could not copy D3DMetal files into Cellar"));
     }
+    let _ = prepare_d3dmetal_metalfx_bridge(&stage, None);
     if dest.exists() {
         fs::remove_dir_all(&dest)?;
     }
@@ -1076,6 +1086,9 @@ pub fn detect_local_d3dmetal(cellar: &CellarSpace) -> Vec<LocalD3dMetalBinding> 
             .into_iter()
             .map(|v| v.join("redist/lib")),
     );
+    candidates.push(PathBuf::from(
+        "/Applications/Game Porting Toolkit.app/Contents/Resources/wine/lib",
+    ));
     candidates.push(PathBuf::from("/opt/homebrew/opt/game-porting-toolkit/lib"));
     candidates.push(PathBuf::from("/usr/local/opt/game-porting-toolkit/lib"));
     let mut found: Vec<LocalD3dMetalBinding> = candidates
@@ -1151,13 +1164,120 @@ pub fn validate_local_d3dmetal(path: &Path) -> Result<LocalD3dMetalBinding> {
         .and_then(|o| String::from_utf8(o.stdout).ok())
         .map(|v| v.trim().to_owned())
         .filter(|v| !v.is_empty());
+    let framework_bundle = ["external/D3DMetal.framework", "D3DMetal.framework"]
+        .iter()
+        .map(|rel| root.join(rel))
+        .find(|p| p.is_dir());
+    let apple_signed = framework_bundle
+        .as_deref()
+        .is_some_and(verify_apple_codesign)
+        && verify_apple_codesign(&libd3dshared);
+    let has_metalfx_bridge = root
+        .join("wine/x86_64-windows/nvngx-on-metalfx.dll")
+        .is_file()
+        || root.join("wine/x86_64-windows/nvngx.dll").is_file();
     Ok(LocalD3dMetalBinding {
         path: root,
         framework_sha256: sha256(&framework_bin)?,
         libd3dshared_sha256: sha256(&libd3dshared)?,
         dll_sha256,
         version,
+        apple_signed,
+        has_metalfx_bridge,
     })
+}
+
+/// Prepare Apple's D3DMetal MetalFX-on-DLSS bridge (`nvngx.dll` + `nvngx.so`)
+/// inside `<d3dmetal_root>/wine/` and optionally mirror `nvngx.dll` into a
+/// Wine prefix's `drive_c/windows/system32/` so NVIDIA's NGX loader finds it.
+/// Returns `Ok(true)` when the MetalFX bridge is ready.
+pub fn prepare_d3dmetal_metalfx_bridge(
+    d3dmetal_root: &Path,
+    prefix: Option<&Path>,
+) -> Result<bool> {
+    let win_dir = d3dmetal_root.join("wine/x86_64-windows");
+    let unix_dir = d3dmetal_root.join("wine/x86_64-unix");
+    let metalfx_dll = win_dir.join("nvngx-on-metalfx.dll");
+    let nvngx_dll = win_dir.join("nvngx.dll");
+
+    if metalfx_dll.is_file() {
+        let needs_copy =
+            !nvngx_dll.is_file() || sha256(&metalfx_dll).ok() != sha256(&nvngx_dll).ok();
+        if needs_copy {
+            let tmp = win_dir.join(format!(".nvngx.dll.{}", std::process::id()));
+            fs::copy(&metalfx_dll, &tmp)?;
+            fs::rename(&tmp, &nvngx_dll)?;
+        }
+    }
+    if !nvngx_dll.is_file() {
+        return Ok(false);
+    }
+
+    #[cfg(unix)]
+    if unix_dir.is_dir() && d3dmetal_root.join("external/libd3dshared.dylib").is_file() {
+        let nvngx_so = unix_dir.join("nvngx.so");
+        let expected_target = PathBuf::from("../../external/libd3dshared.dylib");
+        let matches = fs::read_link(&nvngx_so)
+            .ok()
+            .is_some_and(|t| t == expected_target);
+        if !matches {
+            let _ = fs::remove_file(&nvngx_so);
+            std::os::unix::fs::symlink(&expected_target, &nvngx_so)?;
+        }
+    }
+
+    if let Some(prefix_dir) = prefix {
+        let sys32 = prefix_dir.join("drive_c/windows/system32");
+        if sys32.is_dir() {
+            let dst = sys32.join("nvngx.dll");
+            let needs_copy = !dst.is_file() || sha256(&nvngx_dll).ok() != sha256(&dst).ok();
+            if needs_copy {
+                let tmp = sys32.join(format!(".nvngx.dll.{}", std::process::id()));
+                fs::copy(&nvngx_dll, &tmp)?;
+                fs::rename(&tmp, &dst)?;
+            }
+        }
+    }
+    Ok(true)
+}
+
+fn verify_apple_codesign(path: &Path) -> bool {
+    Command::new("/usr/bin/codesign")
+        .args(["--verify", "--deep", "--strict", "-R=anchor apple"])
+        .arg(path)
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+fn is_macho_binary(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut f) = fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 4];
+    if f.read_exact(&mut magic).is_err() {
+        return false;
+    }
+    matches!(
+        magic,
+        [0xcf, 0xfa, 0xed, 0xfe]
+            | [0xca, 0xfe, 0xba, 0xbe]
+            | [0xce, 0xfa, 0xed, 0xfe]
+            | [0xfe, 0xed, 0xfa, 0xcf]
+    )
+}
+
+fn ensure_d3dmetal_apple_signature(binding: &LocalD3dMetalBinding) -> Result<()> {
+    let lib = ["external/libd3dshared.dylib", "libd3dshared.dylib"]
+        .iter()
+        .map(|rel| binding.path.join(rel))
+        .find(|p| p.is_file());
+    if lib.as_deref().is_some_and(is_macho_binary) && !binding.apple_signed {
+        return Err(invalid(
+            "D3DMetal binaries failed Apple signature verification (codesign -R=\"anchor apple\")",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1507,6 +1627,42 @@ mod tests {
         })
         .unwrap_err();
         assert!(err.to_string().contains("different runtime already exists"));
+
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn prepares_d3dmetal_metalfx_bridge_and_mirrors_to_prefix_system32() {
+        let tmp = std::env::temp_dir().join(format!("pc-metalfx-bridge-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let root = tmp.join("d3dmetal");
+        let prefix = tmp.join("prefix");
+        fs::create_dir_all(root.join("external")).unwrap();
+        fs::create_dir_all(root.join("wine/x86_64-windows")).unwrap();
+        fs::create_dir_all(root.join("wine/x86_64-unix")).unwrap();
+        fs::create_dir_all(prefix.join("drive_c/windows/system32")).unwrap();
+        fs::write(root.join("external/libd3dshared.dylib"), b"shared").unwrap();
+        fs::write(
+            root.join("wine/x86_64-windows/nvngx-on-metalfx.dll"),
+            b"metalfx-ngx",
+        )
+        .unwrap();
+
+        let ready = prepare_d3dmetal_metalfx_bridge(&root, Some(&prefix)).unwrap();
+        assert!(ready);
+        assert_eq!(
+            fs::read(root.join("wine/x86_64-windows/nvngx.dll")).unwrap(),
+            b"metalfx-ngx"
+        );
+        assert_eq!(
+            fs::read(prefix.join("drive_c/windows/system32/nvngx.dll")).unwrap(),
+            b"metalfx-ngx"
+        );
+        #[cfg(unix)]
+        assert_eq!(
+            fs::read_link(root.join("wine/x86_64-unix/nvngx.so")).unwrap(),
+            PathBuf::from("../../external/libd3dshared.dylib")
+        );
 
         fs::remove_dir_all(&tmp).unwrap();
     }
