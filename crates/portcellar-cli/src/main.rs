@@ -826,6 +826,82 @@ fn run(args: Vec<OsString>) -> Result<()> {
             }
             Ok(())
         }
+        [cmd, rest @ ..] if cmd == "uninstall" => {
+            let mut keep_saves = true;
+            let mut remove_app = false;
+            let mut app_path: Option<PathBuf> = None;
+            let mut confirm = false;
+            let mut json = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--keep-saves" => keep_saves = true,
+                    "--delete-saves" => keep_saves = false,
+                    "--remove-app" => remove_app = true,
+                    "--app-path" => {
+                        i += 1;
+                        app_path = rest.get(i).map(PathBuf::from);
+                    }
+                    "--confirm" => confirm = true,
+                    "--json" => json = true,
+                    other => {
+                        return Err(portcellar_core::PortCellarError::Message(format!(
+                            "unknown uninstall option: {other}"
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let cellar = portcellar_core::CellarSpace::open_default();
+            let options = portcellar_core::UninstallOptions {
+                keep_saves,
+                remove_app,
+                app_path,
+            };
+            if !confirm {
+                let plan = portcellar_core::plan_uninstall(&cellar, &options);
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&plan).map_err(|e| {
+                            portcellar_core::PortCellarError::Message(e.to_string())
+                        })?
+                    );
+                } else {
+                    for t in &plan.targets {
+                        println!("{}\t{}\t{}", t.kind, t.bytes, t.path.display());
+                    }
+                    for p in &plan.preserved {
+                        println!("preserve\t0\t{}", p.display());
+                    }
+                    println!(
+                        "dry-run: {} bytes across {} targets; pass --confirm to delete",
+                        plan.total_bytes,
+                        plan.targets.len()
+                    );
+                }
+                return Ok(());
+            }
+            let report = portcellar_core::execute_uninstall(&cellar, &options)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else {
+                println!(
+                    "removed {} paths ({} bytes freed, {} sessions stopped)",
+                    report.removed.len(),
+                    report.freed_bytes,
+                    report.stopped_sessions
+                );
+                for p in &report.preserved {
+                    println!("preserved: {}", p.display());
+                }
+            }
+            Ok(())
+        }
         [cmd] if cmd == "doctor" => {
             print_doctor(&system_report()?);
             Ok(())
@@ -958,6 +1034,7 @@ fn print_help() {
     println!("  portcellar runtime detect-d3dmetal [--json]");
     println!("  portcellar runtime unbind-d3dmetal --confirm");
     println!("  portcellar runtime rollback-d3dmetal --confirm");
+    println!("  portcellar uninstall [--keep-saves|--delete-saves] [--remove-app] [--app-path PATH] [--confirm] [--json]");
     println!("  portcellar gog inspect [--root DIR] [--json]");
     println!("  portcellar game discover [--root DIR | --modules DIR]");
     println!("  portcellar game profiles [--root PATH]");

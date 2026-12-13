@@ -20,6 +20,7 @@ mod smoke;
 mod stage;
 mod steam_cef;
 mod store_library;
+mod uninstall;
 mod wine;
 
 pub use bundle::{
@@ -81,6 +82,10 @@ pub use stage::{prepare_game_runtime_stage, GameRuntimeStage};
 pub use steam_cef::{apply_steam_cef_patch, wine_steam_cef_patch_plan_for};
 pub use store_library::{
     discover_managed_gog_games, discover_managed_steam_games, SteamInstalledGame,
+};
+pub use uninstall::{
+    execute_uninstall, plan_uninstall, UninstallOptions, UninstallPlan, UninstallReport,
+    UninstallTarget,
 };
 pub use wine::wine_steam_configure_plans_for;
 
