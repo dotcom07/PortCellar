@@ -109,10 +109,12 @@ Follow each client's actual discovery rules; do not assume universal support.
 `CLAUDE.md` containing `@AGENTS.md` as an import bridge. Add a client adapter when
 that client is part of the tested contributor workflow; keep shared policy here.
 
-Use the [Agent Skills format](https://agentskills.io/specification) for repeatable
-procedures once those procedures exist. It defines a skill directory containing
-`SKILL.md` with name/description metadata; installation and discovery locations
-remain client-specific. Do not duplicate every workflow into vendor folders.
+Repeatable procedures are [Agent Skills](https://agentskills.io/specification)
+under [`skills/`](../skills): a directory containing `SKILL.md` with name and
+description metadata. [`portcellar-port-game`](../skills/portcellar-port-game/SKILL.md)
+covers porting a new game through to a pull request. Installation and discovery
+locations remain client-specific; `.claude-plugin/marketplace.json` lists the
+skills for Claude Code. Do not duplicate every workflow into vendor folders.
 
 The [MCP tools specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 defines input/output schemas and structured results. Its tool annotations are

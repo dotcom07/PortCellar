@@ -3,6 +3,7 @@
 # local (use docs/private/ for new ones). CI fails if a tracked file matches
 # an ignore rule.
 /*
+!/.claude-plugin/
 !/.github/
 !/.gitignore
 !/.gitmodules
@@ -24,6 +25,7 @@
 !/runtimes/
 !/script/
 !/site/
+!/skills/
 !/upstreams/
 
 /docs/*

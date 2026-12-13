@@ -126,6 +126,22 @@ explicit installation root. Keep originals, saves and recovery data private.
 
 </details>
 
+## Port a game with your agent
+
+If a game doesn't run in PortCellar yet, an AI coding agent can investigate it,
+write a game module and open a pull request for you. Install the skill for
+Claude Code, Codex, Antigravity, Cursor and [other agents](https://github.com/vercel-labs/skills):
+
+```sh
+npx skills add dotcom07/PortCellar
+```
+
+In Claude Code you can also run `/plugin marketplace add dotcom07/PortCellar`,
+then `/plugin install portcellar@portcellar`. Then ask, for example,
+*"Port the Windows game in ~/Games/Example to PortCellar and open a PR."*
+The agent asks before launching anything or publishing, and you confirm what
+works on screen. See the [skill](skills/portcellar-port-game/SKILL.md).
+
 ## Help another player
 
 Each game module collects settings, fixes and test results for a specific

@@ -1,0 +1,21 @@
+{
+  "name": "portcellar",
+  "owner": {
+    "name": "dotcom07"
+  },
+  "metadata": {
+    "description": "Agent skills for porting Windows games to macOS with PortCellar",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "portcellar",
+      "description": "Port a Windows game PortCellar cannot run yet, then open a pull request with the module",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/portcellar-port-game"
+      ]
+    }
+  ]
+}
