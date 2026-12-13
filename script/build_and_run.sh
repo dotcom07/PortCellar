@@ -18,7 +18,7 @@ done
 id=org.portcellar.PortCellar
 bundle="$PWD/dist/PortCellar.app"
 if [[ "$profile" == release ]]; then
-    bundle="$PWD/dist/alpha.2/PortCellar.app"
+    bundle="$PWD/dist/alpha.3/PortCellar.app"
     : "${PORTCELLAR_RUNTIME_ARCHIVE:?Use the verified archive from script/package_winecx.sh}"
     : "${PORTCELLAR_RUNTIME_SHA256:?Missing WineCX SHA-256}"
     [[ "$(shasum -a 256 "$PORTCELLAR_RUNTIME_ARCHIVE" | awk '{print $1}')" == "$PORTCELLAR_RUNTIME_SHA256" ]]
@@ -93,8 +93,8 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>PortCellar</string>
   <key>CFBundleDisplayName</key><string>Cellar</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0-alpha.2</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0-alpha.3</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>

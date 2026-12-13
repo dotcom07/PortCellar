@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | bash
 #
 # Environment:
-#   PORTCELLAR_VERSION      release tag (default: v0.1.0-alpha.2)
+#   PORTCELLAR_VERSION      release tag (default: v0.1.0-alpha.3)
 #   PORTCELLAR_VARIANT      all-in-one (bundled runtime) or lite (default: all-in-one)
 #   PORTCELLAR_INSTALL_DIR  destination folder (default: /Applications, or
 #                           ~/Applications when /Applications is not writable)
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 REPO="dotcom07/PortCellar"
-VERSION="${PORTCELLAR_VERSION:-v0.1.0-alpha.2}"
+VERSION="${PORTCELLAR_VERSION:-v0.1.0-alpha.3}"
 VARIANT="${PORTCELLAR_VARIANT:-all-in-one}"
 APP="PortCellar.app"
 BUNDLE_ID="org.portcellar.PortCellar"
@@ -24,7 +24,7 @@ fail() { echo "error: $*" >&2; exit 1; }
 
 [ "$(uname -s)" = "Darwin" ] || fail "PortCellar runs on macOS only"
 case "$VARIANT" in all-in-one|lite) ;; *) fail "PORTCELLAR_VARIANT must be all-in-one or lite" ;; esac
-case "$VERSION" in v[0-9]*) ;; *) fail "PORTCELLAR_VERSION must be a release tag such as v0.1.0-alpha.2" ;; esac
+case "$VERSION" in v[0-9]*) ;; *) fail "PORTCELLAR_VERSION must be a release tag such as v0.1.0-alpha.3" ;; esac
 
 if [ -n "${PORTCELLAR_INSTALL_DIR:-}" ]; then
   DEST="$PORTCELLAR_INSTALL_DIR"

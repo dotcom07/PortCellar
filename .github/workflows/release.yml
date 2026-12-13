@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'New release tag (e.g. v0.1.0-alpha.2; existing tags are never overwritten)'
+        description: 'New release tag (e.g. v0.1.0-alpha.3; existing tags are never overwritten)'
         required: true
       runtime_run_id:
         description: 'Successful Build Cellar Wine workflow run ID whose verified artifact will be consumed'
@@ -98,7 +98,7 @@ jobs:
           if [ "$(uname -m)" = "arm64" ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
             softwareupdate --install-rosetta --agree-to-license
           fi
-          ./script/verify_winecx.sh dist/alpha.2/PortCellar.app/Contents/SharedSupport/Runtime/cellar-wine-11.0-cx26
+          ./script/verify_winecx.sh dist/alpha.3/PortCellar.app/Contents/SharedSupport/Runtime/cellar-wine-11.0-cx26
 
       - name: Publish GitHub Pre-release (only after all gates succeed)
         env:
@@ -125,7 +125,7 @@ jobs:
           The installer checks the archive against \`SHA256SUMS.txt\` and its code signature, then copies \`PortCellar.app\` to Applications. Add \`PORTCELLAR_VARIANT=lite\` for the small app that downloads the same verified runtime inside Cellar.
 
           ### Runtime & Corresponding Source
-          - **all-in-one**: bundles the verified LGPL WineCX 26.3.0 runtime (\`cellar-wine-11.0-cx26\`: Wine 11.0 with \`WINEMSYNC\` and \`macdrv_functions\`, DXMT v0.81 LGPL-2.1-or-later, DXVK-macOS 1.10.3 Zlib, MoltenVK Apache-2.0, GStreamer 1.28.1 LGPL plugins, SDL2, Wine Mono 10.4.1, and Wine Gecko 2.47.4) inside \`PortCellar.app/Contents/SharedSupport/Runtime/\`.
+          - **all-in-one**: bundles the verified LGPL WineCX 26.3.0 runtime (\`cellar-wine-11.0-cx26\`: Wine 11.0 with \`WINEMSYNC\` and \`macdrv_functions\`, vkd3d 1.18 LGPL-2.1-or-later, DXMT v0.81 LGPL-2.1-or-later, DXVK-macOS 1.10.3 Zlib, MoltenVK Apache-2.0, GStreamer 1.28.1 LGPL plugins, SDL2, Wine Mono 10.4.1, Wine Gecko 2.47.4, and Liberation Fonts 2.1.5 OFL-1.1) inside \`PortCellar.app/Contents/SharedSupport/Runtime/\`.
           - **lite**: installs the identical verified \`cellar-wine-11.0-cx26.tar.xz\` runtime from inside Cellar.
           - **source companion**: \`cellar-wine-11.0-cx26-source-companion.tar.xz\` contains the unmodified LGPL \`sources/wine\` tree, PortCellar patch queues, build/audit/verify scripts, manifest, and notices.
 
