@@ -60,12 +60,27 @@ Developers can also [build from source](#build-from-source--open-cellar).
 Apple Silicon Macs require Rosetta 2 (`softwareupdate --install-rosetta`).
 Apple D3DMetal and proprietary CrossOver binaries are never redistributed.
 
-**Optional: Apple D3DMetal.** Some DirectX 11/12 games may run better with
-Apple's D3DMetal, which ships in Apple's Game Porting Toolkit. PortCellar works
-without it. You download the toolkit from Apple yourself, read its license, and
-link your copy in **Cellar → Settings → Runtime**. No GPTK version is
-rendering-verified on the Cellar runtime yet, so D3DMetal is a per-game opt-in
-and `Auto` does not select it. See the [D3DMetal guide](docs/runtime/d3dmetal.md).
+**Optional: Apple D3DMetal (Game Porting Toolkit).** Some DirectX 11/12 games
+may run better with Apple's D3DMetal, which ships in Apple's Game Porting
+Toolkit (GPTK). PortCellar works without it and never downloads or redistributes
+Apple's toolkit. To use it:
+
+1. Download the official DMG from
+   [Apple Developer](https://developer.apple.com/download/all/?q=game%20porting%20toolkit)
+   and read its license.
+2. In **Cellar → Settings → Runtime**, accept Apple's license and click
+   **Import DMG or Folder…** to select the downloaded `.dmg` (or `redist/lib`
+   folder). Cellar copies `redist/lib` into
+   `~/Library/Application Support/PortCellar/d3dmetal/<version>` and links it
+   automatically.
+3. If importing fails or you prefer agent-assisted setup, ask your AI coding
+   agent (Claude Code, Codex, Antigravity, Cursor, etc.):
+
+> *"Link my downloaded Apple Game Porting Toolkit DMG at `/path/to/Game_Porting_Toolkit.dmg` to PortCellar for D3DMetal."*
+
+No GPTK version is rendering-verified on the Cellar runtime yet, so D3DMetal is
+a per-game opt-in and `Auto` does not select it. See the
+[D3DMetal guide](docs/runtime/d3dmetal.md).
 
 ## Start here
 

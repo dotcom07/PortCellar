@@ -34,29 +34,36 @@ Read it before linking. Linking requires an explicit acknowledgement: the
    ([product page](https://developer.apple.com/games/game-porting-toolkit/),
    [Apple Developer downloads](https://developer.apple.com/download/all/?q=game%20porting%20toolkit);
    an Apple Account is required).
-2. Open the disk image and read its license and README.
-3. Copy the toolkit's `redist/lib` folder to a version-named folder in the
-   Cellar root, so it survives ejecting the disk image:
-
-   ```sh
-   ditto "/Volumes/<GPTK volume>/redist/lib" "$HOME/Library/Application Support/PortCellar/d3dmetal/3.0"
-   ```
-
-   Adjust the destination if you set `PORTCELLAR_CELLAR_ROOT`. The Cellar root
-   is shown in **Settings → Developer**.
-4. In **Cellar → Settings → Runtime**, turn on the license acknowledgement,
-   press **Detect**, and **Link** the copy. **Choose Folder…** accepts any
-   directory with the same layout.
-5. In a game's ⋯ menu, choose **Graphics Backend → D3DMetal**.
+2. Read Apple's license included in the disk image.
+3. In **Cellar → Settings → Runtime**, turn on the license acknowledgement and
+   click **Import DMG or Folder…** to pick the downloaded
+   `Game_Porting_Toolkit_*.dmg` (or a `redist/lib` folder). Cellar mounts the
+   disk image read-only (including GPTK 4.x's nested `Evaluation environment for
+   Windows games *.dmg`), copies `redist/lib` into
+   `$HOME/Library/Application Support/PortCellar/d3dmetal/<version>`, detaches
+   the image, and links it automatically.
+4. In a game's ⋯ menu, choose **Graphics Backend → D3DMetal**.
 
 CLI equivalent:
 
 ```sh
+portcellar runtime import-d3dmetal --path /path/to/Game_Porting_Toolkit.dmg --confirm --accept-apple-license
 portcellar runtime detect-d3dmetal
-portcellar runtime bind-d3dmetal --path DIR                                   # read-only check
+portcellar runtime bind-d3dmetal --path DIR                                   # read-only check for an existing folder
 portcellar runtime bind-d3dmetal --path DIR --confirm --accept-apple-license
 portcellar game installation set-backend --root GAME --backend d3dmetal
 ```
+
+**Fallback with an AI coding agent:** If automatic import fails (for example on
+a new Apple DMG layout), ask your agent (Claude Code, Codex, Cursor,
+Antigravity, etc.):
+
+> *"Link my downloaded Apple Game Porting Toolkit DMG at `/path/to/Game_Porting_Toolkit.dmg` to PortCellar for D3DMetal."*
+
+The agent should read the DMG's `License.rtf` / `Read Me.rtf` with you, copy
+`redist/lib` into `$HOME/Library/Application Support/PortCellar/d3dmetal/<version>`,
+and run `portcellar runtime bind-d3dmetal --confirm --accept-apple-license`
+after you agree to Apple's license.
 
 **Detect** looks in `<Cellar>/d3dmetal/*`, mounted disk images at
 `/Volumes/*/redist/lib`, and Homebrew `game-porting-toolkit/lib` prefixes. It
@@ -97,12 +104,13 @@ Unknown versions can be linked but are treated as unverified.
 | 1.x | 14 | No |
 | 2.x | 14 | No |
 | 3.x | 14 | No |
-| 4.x (beta) | 27 | No |
+| 4.x (beta) | 15 | No |
 
-The minimum macOS values come from public release notes, not from a review of
-every Apple README. GPTK 4 is listed as needing macOS 27. Correct the table in
-`crates/portcellar-core/src/runtime/bundle.rs` (`D3DMETAL_RELEASES`) when
-Apple's README says otherwise.
+The minimum macOS values for 1.x–3.x come from public release notes, and the
+4.x (beta) value (`15`) was verified against Apple's GPTK 4.0 beta 4
+`Read Me.rtf` ("macOS 15 Sequoia or higher"; binary `minos 14.0`). Correct the
+table in `crates/portcellar-core/src/runtime/bundle.rs` (`D3DMETAL_RELEASES`)
+if a newer Apple README changes the requirement.
 
 A version is marked verified only after a recorded, manual in-game rendering
 observation with that version on the Cellar runtime, kept as evidence in the
