@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Settings → Runtime → Graphics Backends.
 struct GraphicsBackendsView: View {
@@ -17,6 +18,7 @@ struct GraphicsBackendsView: View {
             Section("Open-Source Graphics Backends") {
                 row("DXMT (Direct3D 10/11 → Metal)", ready: hasDXMT)
                 row("DXVK (Direct3D 9/10/11 → Vulkan → MoltenVK)", ready: hasDXVK)
+                row("vkd3d (Direct3D 12 → Vulkan → MoltenVK)", ready: hasVkd3d)
                 row("WineD3D (Direct3D → OpenGL, built into Wine)", ready: status?.hasRuntimeBundle == true)
                 Text("Included with the Cellar runtime. These work without anything from Apple.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -30,7 +32,7 @@ struct GraphicsBackendsView: View {
                     Link("Apple Developer downloads ↗", destination: Self.downloadsPage)
                 }
                 .font(.callout)
-                Text("Open the downloaded disk image, copy its redist/lib folder to \(d3dmetalFolder)/<version>, then press Detect.")
+                Text("Download Apple's Game Porting Toolkit DMG, turn on the license toggle below, then click Import DMG or Folder…. Cellar copies redist/lib into \(d3dmetalFolder)/<version> automatically.")
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
 
                 if let linked = status?.localD3dmetal {
@@ -79,7 +81,7 @@ struct GraphicsBackendsView: View {
                 }
                 HStack {
                     Button("Detect") { perform { detected = try await DiscoveryClient.detectD3dMetal() } }
-                    Button("Choose Folder…", action: chooseFolder).disabled(!licenseAccepted)
+                    Button("Import DMG or Folder…", action: chooseSource).disabled(!licenseAccepted)
                     Spacer()
                     if let previous = status?.previousD3dmetal {
                         Button("Roll Back to \(previous.version ?? "Previous")") {
@@ -114,6 +116,10 @@ struct GraphicsBackendsView: View {
         status?.graphics?.dxvkRoot != nil || status?.bundles.contains { $0.dxvkRoot != nil } == true
     }
 
+    private var hasVkd3d: Bool {
+        status?.bundles.contains { $0.hasVkd3d == true } == true
+    }
+
     private var d3dmetalFolder: String {
         status.map { "\($0.cellarRoot)/d3dmetal" } ?? "<Cellar>/d3dmetal"
     }
@@ -126,7 +132,7 @@ struct GraphicsBackendsView: View {
     }
 
     private func link(_ path: String) {
-        perform { try await DiscoveryClient.linkD3dMetal(path: path) }
+        perform { try await DiscoveryClient.importD3dMetal(path: path) }
     }
 
     private func perform(_ work: @escaping () async throws -> Void) {
@@ -137,11 +143,12 @@ struct GraphicsBackendsView: View {
         }
     }
 
-    private func chooseFolder() {
+    private func chooseSource() {
         let panel = NSOpenPanel()
-        panel.canChooseFiles = false
+        panel.canChooseFiles = true
         panel.canChooseDirectories = true
-        panel.message = "Choose the Game Porting Toolkit redist/lib folder (contains external/D3DMetal.framework)."
+        panel.allowedContentTypes = [.diskImage, .folder]
+        panel.message = "Choose Apple's Game Porting Toolkit .dmg file or a redist/lib folder. Cellar will copy redist/lib into \(d3dmetalFolder)/<version>."
         if panel.runModal() == .OK, let url = panel.url { link(url.path) }
     }
 }

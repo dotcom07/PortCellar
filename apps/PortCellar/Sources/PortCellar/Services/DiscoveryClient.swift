@@ -39,6 +39,11 @@ enum DiscoveryClient {
     }
 
     /// Callers must have collected the user's acknowledgement of Apple's GPTK license.
+    static func importD3dMetal(path: String) async throws {
+        _ = try await run(["runtime", "import-d3dmetal", "--path", path, "--confirm", "--accept-apple-license"])
+    }
+
+    /// Callers must have collected the user's acknowledgement of Apple's GPTK license.
     static func linkD3dMetal(path: String) async throws {
         _ = try await run(["runtime", "bind-d3dmetal", "--path", path, "--confirm", "--accept-apple-license"])
     }

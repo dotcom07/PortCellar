@@ -124,12 +124,14 @@ struct RuntimeStatus: Decodable, Equatable {
         let dxmtRoot: String?
         let dxvkRoot: String?
         let moltenvk: String?
+        let hasVkd3d: Bool?
 
         enum CodingKeys: String, CodingKey {
             case id, root, wine, moltenvk
             case supportsMsync = "supports_msync"
             case dxmtRoot = "dxmt_root"
             case dxvkRoot = "dxvk_root"
+            case hasVkd3d = "has_vkd3d"
         }
     }
 
