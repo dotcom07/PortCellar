@@ -1,16 +1,19 @@
 --- a/dlls/ntdll/unix/loader.c
 +++ b/dlls/ntdll/unix/loader.c
-@@ -493,6 +493,14 @@
+@@ -493,6 +493,17 @@
      }
  
      set_dll_path();
-+    /* Both packaged graphics layers supply Wine builtins. WINEDLLPATH
-+     * is searched after the default directory, so it cannot select them. */
++    /* Packaged and user-supplied graphics layers supply Wine builtins.
++     * WINEDLLPATH is searched after the default directory, so it cannot select them. */
 +    if (!build_dir)
 +    {
 +        const char *layer = getenv( "PORTCELLAR_WINE_GRAPHICS" );
++        const char *external_dir = getenv( "PORTCELLAR_WINE_GRAPHICS_DIR" );
 +        if (layer && !strcmp( layer, "dxmt" )) prepend_dll_path( build_path( dll_dir, "../dxmt" ));
 +        if (layer && !strcmp( layer, "dxvk" )) prepend_dll_path( build_path( dll_dir, "../dxvk" ));
++        if (layer && !strcmp( layer, "d3dmetal" ) && external_dir && external_dir[0] == '/')
++            prepend_dll_path( strdup( external_dir ));
 +    }
      set_system_dll_path();
      set_home_dir();

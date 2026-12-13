@@ -332,6 +332,55 @@ fn run(args: Vec<OsString>) -> Result<()> {
             }
             Ok(())
         }
+        [area, cmd, rest @ ..] if area == "runtime" && cmd == "import-d3dmetal" => {
+            let mut path: Option<PathBuf> = None;
+            let mut confirm = false;
+            let mut accept_license = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--path" => {
+                        i += 1;
+                        path = rest.get(i).map(PathBuf::from);
+                    }
+                    "--confirm" => confirm = true,
+                    "--accept-apple-license" => accept_license = true,
+                    other => {
+                        return Err(portcellar_core::PortCellarError::Message(format!(
+                            "unknown runtime import-d3dmetal option: {other}"
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let path = path.ok_or_else(|| {
+                portcellar_core::PortCellarError::Message(
+                    "runtime import-d3dmetal requires --path DMG_OR_DIR".into(),
+                )
+            })?;
+            if !confirm {
+                println!(
+                    "dry-run: pass --confirm --accept-apple-license to copy redist/lib from {} into Cellar and link D3DMetal",
+                    path.display()
+                );
+                return Ok(());
+            }
+            if !accept_license {
+                return Err(portcellar_core::PortCellarError::Message(
+                    "importing Apple D3DMetal requires --accept-apple-license: read the license shipped with your Game Porting Toolkit download first (see docs/runtime/d3dmetal.md)".into(),
+                ));
+            }
+            let bound = portcellar_core::import_local_d3dmetal(
+                &portcellar_core::CellarSpace::open_default(),
+                &path,
+            )?;
+            println!(
+                "imported and linked local D3DMetal: {} (version {})",
+                bound.path.display(),
+                bound.version.as_deref().unwrap_or("unknown")
+            );
+            Ok(())
+        }
         [area, cmd, rest @ ..] if area == "runtime" && cmd == "bind-d3dmetal" => {
             let mut path: Option<PathBuf> = None;
             let mut confirm = false;
@@ -902,6 +951,9 @@ fn print_help() {
     println!("  portcellar deps list [--json]");
     println!("  portcellar runtime list [--json]");
     println!("  portcellar runtime patches [--manifest PATH] [--tier core|opt-in|all] [--json]");
+    println!(
+        "  portcellar runtime import-d3dmetal --path DMG_OR_DIR [--confirm --accept-apple-license]"
+    );
     println!("  portcellar runtime bind-d3dmetal --path DIR [--confirm --accept-apple-license]");
     println!("  portcellar runtime detect-d3dmetal [--json]");
     println!("  portcellar runtime unbind-d3dmetal --confirm");

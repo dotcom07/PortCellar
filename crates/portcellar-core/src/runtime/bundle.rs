@@ -207,10 +207,10 @@ pub const D3DMETAL_RELEASES: &[D3dMetalRelease] = &[
     D3dMetalRelease {
         major: 4,
         gptk: "4.x (beta)",
-        min_macos: 27,
+        min_macos: 15,
         rendering_verified: false,
         note:
-            "Apple lists macOS 27 as a prerequisite; not rendering-verified on the Cellar runtime.",
+            "Apple's GPTK 4.0 beta 4 README requires macOS 15 or later; not rendering-verified on the Cellar runtime.",
     },
 ];
 
@@ -790,15 +790,171 @@ pub(crate) fn has_dxvk_payload(dir: &Path) -> bool {
     layout_short || layout_wine
 }
 
-/// Validate and record a user-supplied local Apple D3DMetal/GPTK directory.
-/// PortCellar never downloads, bundles, or redistributes Apple's D3DMetal binaries.
-/// The previous binding is kept for [`rollback_local_d3dmetal`].
-pub fn bind_local_d3dmetal(cellar: &CellarSpace, path: &Path) -> Result<LocalD3dMetalBinding> {
-    let binding = validate_local_d3dmetal(path)?;
-    if let (Some(release), Some(host)) = (
-        d3dmetal_release(binding.version.as_deref()),
-        host_macos_major(),
-    ) {
+/// Import a user-downloaded Apple GPTK `.dmg` (including nested GPTK 4.x disk images)
+/// or `redist/lib` directory into `<cellar>/d3dmetal/<version>/` and link it.
+pub fn import_local_d3dmetal(cellar: &CellarSpace, source: &Path) -> Result<LocalD3dMetalBinding> {
+    let canonical = source
+        .canonicalize()
+        .map_err(|_| invalid("D3DMetal source path was not found"))?;
+    let mut mounts: Vec<DmgMount> = Vec::new();
+    let lib_dir = resolve_d3dmetal_source(&canonical, &mut mounts)?;
+    let validated = validate_local_d3dmetal(&lib_dir)?;
+    ensure_d3dmetal_macos_supported(validated.version.as_deref())?;
+
+    let d3dmetal_root = cellar.root().join("d3dmetal");
+    if let Ok(canon_root) = d3dmetal_root.canonicalize() {
+        if validated.path.starts_with(&canon_root) {
+            return bind_local_d3dmetal(cellar, &validated.path);
+        }
+    }
+
+    fs::create_dir_all(&d3dmetal_root)?;
+    let folder_name = sanitize_version_dir(validated.version.as_deref());
+    let dest = confined(&d3dmetal_root, &folder_name)?;
+    if dest.is_dir() {
+        if let Ok(existing) = validate_local_d3dmetal(&dest) {
+            if existing.framework_sha256 == validated.framework_sha256
+                && existing.libd3dshared_sha256 == validated.libd3dshared_sha256
+                && existing.dll_sha256 == validated.dll_sha256
+            {
+                return bind_local_d3dmetal(cellar, &dest);
+            }
+        }
+    }
+
+    let stage = d3dmetal_root.join(format!(".import-{folder_name}-{}", std::process::id()));
+    if stage.exists() {
+        fs::remove_dir_all(&stage)?;
+    }
+    let status = Command::new("/usr/bin/ditto")
+        .arg(&validated.path)
+        .arg(&stage)
+        .status()?;
+    if !status.success() {
+        let _ = fs::remove_dir_all(&stage);
+        return Err(invalid("could not copy D3DMetal files into Cellar"));
+    }
+    if dest.exists() {
+        fs::remove_dir_all(&dest)?;
+    }
+    fs::rename(&stage, &dest)?;
+    bind_local_d3dmetal(cellar, &dest)
+}
+
+struct DmgMount {
+    mountpoint: PathBuf,
+}
+
+impl DmgMount {
+    fn attach_readonly(dmg: &Path) -> Result<Self> {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let mountpoint =
+            std::env::temp_dir().join(format!("portcellar-gptk-{}-{stamp}", std::process::id()));
+        fs::create_dir_all(&mountpoint)?;
+        let out = Command::new("/usr/bin/hdiutil")
+            .args(["attach", "-readonly", "-nobrowse", "-mountpoint"])
+            .arg(&mountpoint)
+            .arg(dmg)
+            .output()?;
+        if !out.status.success() {
+            let _ = fs::remove_dir(&mountpoint);
+            return Err(invalid(format!(
+                "could not mount disk image {}",
+                dmg.display()
+            )));
+        }
+        Ok(Self { mountpoint })
+    }
+}
+
+impl Drop for DmgMount {
+    fn drop(&mut self) {
+        let _ = Command::new("/usr/bin/hdiutil")
+            .args(["detach", "-quiet"])
+            .arg(&self.mountpoint)
+            .status();
+        let _ = fs::remove_dir(&self.mountpoint);
+    }
+}
+
+fn resolve_d3dmetal_source(source: &Path, mounts: &mut Vec<DmgMount>) -> Result<PathBuf> {
+    if source.is_file() {
+        let is_dmg = source
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("dmg"));
+        if !is_dmg {
+            return Err(invalid(
+                "D3DMetal source must be a Game Porting Toolkit .dmg file or redist/lib folder",
+            ));
+        }
+        let outer = DmgMount::attach_readonly(source)?;
+        let outer_root = outer.mountpoint.clone();
+        mounts.push(outer);
+        return resolve_mounted_gptk_dir(&outer_root, mounts);
+    }
+    if source.is_dir() {
+        return resolve_mounted_gptk_dir(source, mounts);
+    }
+    Err(invalid(
+        "D3DMetal source path is neither a file nor a directory",
+    ))
+}
+
+fn resolve_mounted_gptk_dir(dir: &Path, mounts: &mut Vec<DmgMount>) -> Result<PathBuf> {
+    let redist_lib = dir.join("redist/lib");
+    if redist_lib.is_dir() {
+        return Ok(redist_lib);
+    }
+    if dir.join("external").is_dir() || dir.join("D3DMetal.framework").is_dir() {
+        return Ok(dir.to_path_buf());
+    }
+    if mounts.len() < 2 {
+        if let Ok(entries) = fs::read_dir(dir) {
+            let mut nested: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.is_file()
+                        && p.extension()
+                            .and_then(|e| e.to_str())
+                            .is_some_and(|e| e.eq_ignore_ascii_case("dmg"))
+                })
+                .collect();
+            nested.sort();
+            for dmg in nested {
+                let inner = DmgMount::attach_readonly(&dmg)?;
+                let inner_root = inner.mountpoint.clone();
+                mounts.push(inner);
+                if inner_root.join("redist/lib").is_dir() {
+                    return Ok(inner_root.join("redist/lib"));
+                }
+            }
+        }
+    }
+    Err(invalid(
+        "could not find redist/lib (D3DMetal.framework) inside the selected DMG or folder",
+    ))
+}
+
+fn sanitize_version_dir(version: Option<&str>) -> String {
+    let cleaned: String = version
+        .unwrap_or("local")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        .take(32)
+        .collect();
+    if cleaned.is_empty() || cleaned.starts_with('.') {
+        "local".into()
+    } else {
+        cleaned
+    }
+}
+
+fn ensure_d3dmetal_macos_supported(version: Option<&str>) -> Result<()> {
+    if let (Some(release), Some(host)) = (d3dmetal_release(version), host_macos_major()) {
         if host < release.min_macos {
             return Err(invalid(format!(
                 "D3DMetal {} requires macOS {} or later; this Mac runs macOS {host}",
@@ -806,6 +962,15 @@ pub fn bind_local_d3dmetal(cellar: &CellarSpace, path: &Path) -> Result<LocalD3d
             )));
         }
     }
+    Ok(())
+}
+
+/// Validate and record a user-supplied local Apple D3DMetal/GPTK directory.
+/// PortCellar never downloads, bundles, or redistributes Apple's D3DMetal binaries.
+/// The previous binding is kept for [`rollback_local_d3dmetal`].
+pub fn bind_local_d3dmetal(cellar: &CellarSpace, path: &Path) -> Result<LocalD3dMetalBinding> {
+    let binding = validate_local_d3dmetal(path)?;
+    ensure_d3dmetal_macos_supported(binding.version.as_deref())?;
     let mut record = read_links(cellar)?;
     if record.d3dmetal.as_ref() != Some(&binding) {
         record.d3dmetal_previous = record.d3dmetal.take();
@@ -1089,6 +1254,33 @@ mod tests {
         fs::rename(&gptk2, tmp.join("det/d3dmetal/3.0")).unwrap();
         let detected = detect_local_d3dmetal(&CellarSpace::at(tmp.join("det")));
         assert!(detected.iter().any(|b| b.path.ends_with("d3dmetal/3.0")));
+
+        // Importing a GPTK folder containing redist/lib copies into <cellar>/d3dmetal/<version> and binds it.
+        let import_src = tmp.join("gptk-mount/redist/lib");
+        fs::create_dir_all(import_src.join("external/D3DMetal.framework/Versions/A/Resources"))
+            .unwrap();
+        fs::create_dir_all(import_src.join("wine/x86_64-windows")).unwrap();
+        fs::write(
+            import_src.join("external/D3DMetal.framework/Versions/A/D3DMetal"),
+            b"fw4",
+        )
+        .unwrap();
+        fs::write(
+            import_src.join("external/D3DMetal.framework/Versions/A/Resources/Info.plist"),
+            r#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>4.0b4</string></dict></plist>"#,
+        )
+        .unwrap();
+        fs::write(import_src.join("external/libd3dshared.dylib"), b"shared4").unwrap();
+        for dll in D3DMETAL_DLLS {
+            fs::write(import_src.join("wine/x86_64-windows").join(dll), b"v4").unwrap();
+        }
+        let imported = import_local_d3dmetal(&cellar, &tmp.join("gptk-mount")).unwrap();
+        assert!(imported.path.ends_with("d3dmetal/4.0b4"));
+        assert_eq!(read_local_d3dmetal(&cellar), Some(imported.clone()));
+        assert_eq!(
+            import_local_d3dmetal(&cellar, &tmp.join("gptk-mount")).unwrap(),
+            imported
+        );
         fs::remove_dir_all(&tmp).unwrap();
     }
 

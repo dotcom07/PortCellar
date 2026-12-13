@@ -1100,10 +1100,19 @@ impl ManagedInstallation {
                             environment
                                 .insert("CX_APPLEGPTK_LIBD3DSHARED_PATH".into(), utf8(&shared)?);
                         }
+                        let wine_dir = root.join("wine");
+                        if wine_dir.is_dir() {
+                            environment
+                                .insert("PORTCELLAR_WINE_GRAPHICS".into(), "d3dmetal".into());
+                            environment
+                                .insert("PORTCELLAR_WINE_GRAPHICS_DIR".into(), utf8(&wine_dir)?);
+                        }
                     }
                     environment.insert(
                         "WINEDLLOVERRIDES".into(),
-                        format!("d3d11,d3d12,dxgi=n,b;{existing}"),
+                        format!(
+                            "d3d10,d3d11,d3d12,d3d12core,dxgi=b;d3d11,d3d12,dxgi=n,b;{existing}"
+                        ),
                     );
                 }
                 GraphicsBackend::Vkd3d => {

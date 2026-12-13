@@ -25,8 +25,8 @@ mod wine;
 pub use bundle::{
     app_bundled_runtime_root, bind_local_d3dmetal, d3dmetal_release, detect_local_d3dmetal,
     discover_graphics_layers, discover_runtime_bundles, graphics_component_catalog,
-    host_macos_major, inspect_runtime_bundle, open_source_wine_spec, read_local_d3dmetal,
-    read_previous_d3dmetal, rollback_local_d3dmetal, setup_complete_runtime,
+    host_macos_major, import_local_d3dmetal, inspect_runtime_bundle, open_source_wine_spec,
+    read_local_d3dmetal, read_previous_d3dmetal, rollback_local_d3dmetal, setup_complete_runtime,
     setup_open_source_graphics, setup_open_source_wine, unbind_local_d3dmetal,
     validate_local_d3dmetal, D3dMetalRelease, GraphicsComponentSpec, GraphicsInstallResult,
     GraphicsLayers, LocalD3dMetalBinding, RuntimeBundle, D3DMETAL_RELEASES,
