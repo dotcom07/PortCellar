@@ -225,6 +225,16 @@ struct LibraryView: View {
                     Text("\(fix.store.uppercased()) #\(fix.storeId) · Sources: \(fix.sources.joined(separator: ", "))")
                         .font(.caption).foregroundStyle(.secondary)
 
+                    if let warning = fix.anticheatWarning {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.red)
+                            Text(warning).font(.callout)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.red.opacity(0.1), in: .rect(cornerRadius: 8))
+                    }
+
                     if let decision = fix.backendDecision {
                         VStack(alignment: .leading, spacing: 4) {
                             Label("Auto Backend: \(decision.backend.uppercased()) (\(decision.evidenceTier))", systemImage: "cpu")
@@ -417,11 +427,21 @@ struct LibraryView: View {
         } else {
             nil
         }
-        let backendAction: ((String) -> Void)? = entry.kind == .managed ? { backend in
-            runTask(id: entry.id) {
-                try await DiscoveryClient.setBackend(root: entry.path, backend: backend)
+        let backendAction: ((String) -> Void)? = if entry.kind == .managed {
+            { backend in
+                runTask(id: entry.id) {
+                    try await DiscoveryClient.setBackend(root: entry.path, backend: backend)
+                }
             }
-        } : nil
+        } else if let appId = entry.steamAppId {
+            { backend in
+                runTask(id: entry.id) {
+                    try await DiscoveryClient.setSteamBackend(appId: appId, backend: backend)
+                }
+            }
+        } else {
+            nil
+        }
         let deleteAction: ((Bool) -> Void)? = entry.kind == .managed ? { backup in
             runTask(id: entry.id) {
                 try await DiscoveryClient.deleteManaged(root: entry.path, backupSaves: backup)

@@ -154,6 +154,10 @@ enum DiscoveryClient {
         _ = try await run(["steam", "launch", appId])
     }
 
+    static func setSteamBackend(appId: String, backend: String) async throws {
+        _ = try await run(["steam", "set-backend", appId, backend])
+    }
+
     static func launchManaged(root: String) async throws {
         _ = try await run(["game", "installation", "launch", "--root", root])
     }

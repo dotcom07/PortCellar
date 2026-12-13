@@ -93,6 +93,18 @@ struct GraphicsBackendsView: View {
                         Text(linked.path).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     }
                     LabeledContent("Version", value: linked.version ?? "Unknown")
+                    if linked.appleSigned == true {
+                        LabeledContent("Signature") {
+                            Label("Apple cryptographic signature verified", systemImage: "checkmark.shield.fill")
+                                .foregroundStyle(.green)
+                        }
+                    }
+                    if linked.hasMetalfxBridge == true {
+                        LabeledContent("MetalFX / DLSS") {
+                            Label("MetalFX NGX bridge ready", systemImage: "sparkles")
+                                .foregroundStyle(.blue)
+                        }
+                    }
                     LabeledContent("PortCellar support") {
                         if status?.d3dmetalRelease?.renderingVerified == true {
                             Label("Rendering verified", systemImage: "checkmark.seal").foregroundStyle(.green)

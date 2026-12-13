@@ -140,6 +140,14 @@ struct RuntimeStatus: Decodable, Equatable {
     struct LocalD3dMetal: Decodable, Equatable, Hashable {
         let path: String
         var version: String?
+        var appleSigned: Bool?
+        var hasMetalfxBridge: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case path, version
+            case appleSigned = "apple_signed"
+            case hasMetalfxBridge = "has_metalfx_bridge"
+        }
     }
 
     struct D3dMetalRelease: Decodable, Equatable {
@@ -259,6 +267,7 @@ struct CompatFix: Decodable, Identifiable, Equatable {
     let env: [String: String]
     let argsAppend: [String]
     let advisoryNotes: [String]
+    let anticheatWarning: String?
 
     var id: String { "\(store)/\(storeId)" }
 
@@ -275,6 +284,7 @@ struct CompatFix: Decodable, Identifiable, Equatable {
         case dllOverrides = "dll_overrides"
         case argsAppend = "args_append"
         case advisoryNotes = "advisory_notes"
+        case anticheatWarning = "anticheat_warning"
     }
 
     struct PortCellarMacosData: Decodable, Equatable {
