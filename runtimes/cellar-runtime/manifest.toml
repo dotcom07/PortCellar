@@ -313,3 +313,198 @@ target_base = "winecx-26.3.0"
 retire_when = "Never; PortCellar ships its own identity for the Wine loader."
 reason = "Give the embedded Wine loader Info.plist a PortCellar bundle identifier and name instead of another product's."
 test_record = "2026-12-12 M4 Pro, WineCX 26.3.0. Built loader embeds org.portcellar.wineloader; verify_winecx.sh probes pass."
+
+[[patches]]
+queue = "winecx"
+order = 50
+id = "winecx-recall-v1-canvas"
+path = "runtimes/wine/patches/winecx/recall-v1-canvas.patch"
+sha256 = "9330cab51c59edbd5b8e992f7ba3b71b2dac7ecd2bd50bc4ad1d9cb629441eb4"
+subsystem = "winemac"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream Wine Mac driver merges fullscreen canvas and pressed-key release handling."
+reason = "Provide fullscreen canvas and focus integration foundation for raw mouse input and activation fixes (from Recall, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 60
+id = "winecx-recall-mouselook"
+path = "runtimes/wine/patches/winecx/recall-mouselook.patch"
+sha256 = "4e9d4ab2aff6ec38b03100d4802d2764efe1e33caf151cdb4c5de7a8dfa3dfdb"
+subsystem = "winemac"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream Wine Mac driver supports full-rate raw mouse input via GameController/HID."
+reason = "Deliver high-polling raw mouse counts (up to 8000 Hz) when WINEMAC_MOUSELOOK is enabled (from Recall, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 70
+id = "winecx-recall-server-registry-save"
+path = "runtimes/wine/patches/winecx/recall-server-registry-save.patch"
+sha256 = "8f89556d5daff60c75ae60720ae5125c68021abc244a95df5f6352468323a1a3"
+subsystem = "server"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream wineserver performs periodic registry flushes asynchronously."
+reason = "Fork periodic wineserver registry saves so games avoid periodic ~100 ms stutters every 30 s (from Recall, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 80
+id = "winecx-recall-ntdll-syscall-log"
+path = "runtimes/wine/patches/winecx/recall-ntdll-syscall-log.patch"
+sha256 = "6954daf1e96013d2508920b2999b2532e135541838958d04bb0baccab25b78a1"
+subsystem = "ntdll"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream Wine loads Unix DLLs outside the VM lock, fixes msync alert fd closure, and supports macOS Game Mode."
+reason = "Avoid VM-lock stalls during Unix DLL loads, fix msync alert fd closure on thread exit, and support WINE_GAME_MODE (from Recall, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 90
+id = "winecx-recall-win32u-display-log"
+path = "runtimes/wine/patches/winecx/recall-win32u-display-log.patch"
+sha256 = "80274025293382aef5d3042e11cea71e855a3768589b3ef6f57a9f9a3e026613"
+subsystem = "win32u"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream win32u rejects freed font handles and supports per-application DPI scaling."
+reason = "Fix freed font handle crash under DirectWrite (e.g. launcher installs) and add per-app WINE_APP_DPI support (from Recall, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 100
+id = "winecx-recall-winemac-activation"
+path = "runtimes/wine/patches/winecx/recall-winemac-activation.patch"
+sha256 = "2cc17213ca9168a7b5fb890d97c60206443b76d2127fe7a612218198369e22fa"
+subsystem = "winemac"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream Wine Mac driver prevents EDR headroom display-sync stalls, preserves fullscreen Spaces, and tracks live IME/layout switches."
+reason = "Eliminate EDR display-list stalls and Cmd-Tab freezes, support live macOS IME/layout switching, and add HID raw mouse/key input modes (from Recall, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 110
+id = "winecx-recall-audio-devices"
+path = "runtimes/wine/patches/winecx/recall-audio-devices.patch"
+sha256 = "a75446af346c92362afb277cdc8d8a542629c02ad7d7512c7aaa60a42956d225"
+subsystem = "audio"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winecoreaudio/mmdevapi tracks CoreAudio device hotplug and avoids Bluetooth HFP mic fallback."
+reason = "Support live CoreAudio output/input hotplug, default device switching, and keep Bluetooth headphones out of low-quality HFP mode (from Recall, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 120
+id = "winecx-recall-service-security"
+path = "runtimes/wine/patches/winecx/recall-service-security.patch"
+sha256 = "964f3162bc2272861e29f020fe88fded9f508587b9836ae1feebb638366a6d25"
+subsystem = "services"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream Wine services.exe persists service security descriptors and normalizes service paths."
+reason = "Persist SetServiceObjectSecurity descriptors and normalize forward slashes in service paths so launcher update services stay valid (from Recall, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 130
+id = "winecx-recall-media-foundation"
+path = "runtimes/wine/patches/winecx/recall-media-foundation.patch"
+sha256 = "6953a54789593481cd3396803af1fbcffb9247c33c44a757b5621df826b2251c"
+subsystem = "media"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream Wine ships native macOS VideoToolbox/AudioToolbox Media Foundation encoders and MP4 sink writer."
+reason = "Add winemacmf.dll/so (VideoToolbox H.264, AudioToolbox AAC, and MP4 sink writer) for Media Foundation video/audio encoding (from Recall, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 140
+id = "winecx-winemacmf-configure"
+path = "runtimes/wine/patches/winecx/winemacmf-configure.patch"
+sha256 = "2c970704918a1043273782c23600a3f9a456fbb6e103f8e0a68a71456e1879f7"
+subsystem = "media"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream Wine configure.ac registers dlls/winemacmf."
+reason = "Register dlls/winemacmf in configure.ac so full WineCX builds compile and install winemacmf.dll and winemacmf.so."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 150
+id = "winecx-recall-winemac-game-shortcuts"
+path = "runtimes/wine/patches/winecx/recall-winemac-game-shortcuts.patch"
+sha256 = "eb2c666bb28aaf40e5d7829d8429a82c83d75ee05cb506a31aa1c4a418adb887"
+subsystem = "winemac"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream Wine Mac driver supports opt-in WindowServer shortcut passthrough."
+reason = "Allow opt-in forwarding of chosen macOS system key combos to active games via WINEMAC_GAME_SHORTCUTS (from Recall / SteamDriver, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 160
+id = "winecx-recall-winebus-xinput-any-pad"
+path = "runtimes/wine/patches/winecx/recall-winebus-xinput-any-pad.patch"
+sha256 = "b6cf1700cbe8767e5a4bd7370703f8b3c6f0b041108d9b211e1b50c822020f29"
+subsystem = "input"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winebus.sys supports third-party XInput USB gamepads on macOS 15+."
+reason = "Support third-party USB XInput controllers (such as 8BitDo pads up to 1000 Hz) on macOS 15+ without duplicating Microsoft pads (from Recall / SteamDriver, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 170
+id = "winecx-recall-xinput-hotplug-check"
+path = "runtimes/wine/patches/winecx/recall-xinput-hotplug-check.patch"
+sha256 = "a1a8541750040ba59a83a0104fdc7ca453d19becae2dfe57323e05b23427b90d"
+subsystem = "input"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream Wine xinput rescans empty controller slots reliably on device change notifications."
+reason = "Detect gamepads powered on or plugged in while a game is running (from Recall / SteamDriver, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 180
+id = "winecx-recall-coreaudio-headphone-surround"
+path = "runtimes/wine/patches/winecx/recall-coreaudio-headphone-surround.patch"
+sha256 = "0f6e4f35d5de83a689125848c14745f1c0ea4f9f583c54bdb80190d47abb4a87"
+subsystem = "audio"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winecoreaudio supports optional 7.1 HRTF binaural downmix for headphones."
+reason = "Support opt-in 7.1 HRTF headphone surround via WINE_HEADPHONE_SURROUND=1 and WINE_HEADPHONE_SURROUND_FILTERS (from Recall / SteamDriver, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 190
+id = "winecx-recall-coreaudio-surround-headphones-only"
+path = "runtimes/wine/patches/winecx/recall-coreaudio-surround-headphones-only.patch"
+sha256 = "98f490ec5e2fd798b7cee3ed5e88fed82eb198fd6d314c194e94ab44b635f1eb"
+subsystem = "audio"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winecoreaudio distinguishes headphone outputs from speakers for binaural surround."
+reason = "Apply headphone surround only on headphone outputs while keeping speakers stereo (from Recall / SteamDriver, Apache-2.0 / LGPL-2.1+)."
+test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."

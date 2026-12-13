@@ -161,7 +161,7 @@ def assemble(work, archives):
         dest = lib / layer
         dest.mkdir()
         subprocess.run(['tar', '-xf', archives[layer], '-C', dest, '--strip-components', '1',
-                        '--exclude', '*/aarch64-*', '--exclude', '*/nvapi*', '--exclude', '*/nvngx*'], check=True)
+                        '--exclude', '*/aarch64-*'], check=True)
         (dest / 'component.toml').write_text(f'id = "{layer}"\nsha256 = "{sha(archives[layer])}"\n')
     for win_dir in ('x86_64-windows', 'i386-windows'):
         for vkd3d_dll in ('libvkd3d-1.dll', 'libvkd3d-shader-1.dll', 'libvkd3d-utils-1.dll'):

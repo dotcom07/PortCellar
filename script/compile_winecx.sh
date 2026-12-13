@@ -103,6 +103,10 @@ export i386_LDFLAGS="-L$base/vkd3d/i386/lib"
 export ac_cv_mingw_lib_vkd3d_utils=yes
 export ac_cv_mingw_lib_vkd3d_shader=yes
 
+if [ "$base/sources/wine/configure.ac" -nt "$base/sources/wine/configure" ]; then
+    (cd "$base/sources/wine" && autoconf > "$base/wine-autoconf.log" 2>&1 || { tail -30 "$base/wine-autoconf.log"; exit 1; })
+fi
+
 /bin/bash "$base/sources/wine/configure" --build=x86_64-apple-darwin$(uname -r) --prefix=/opt/portcellar-wine --enable-archs=i386,x86_64 --disable-tests --without-x --without-dbus --without-sane --without-v4l2 --without-alsa --without-oss --without-pulse --without-cups --without-pcap --without-usb --without-gphoto --without-krb5 --without-inotify > ../configure.log 2>&1 || { tail -24 ../configure.log; exit 1; }
 tail -20 ../configure.log
 make -j"$jobs" > ../make.log 2>&1 || { grep -m12 -E 'error:|\*\*\*' ../make.log; exit 1; }

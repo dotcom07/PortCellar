@@ -1,0 +1,257 @@
+diff --git a/dlls/win32u/font.c b/dlls/win32u/font.c
+index 449a23c..b3bd7b3 100644
+--- a/dlls/win32u/font.c
++++ b/dlls/win32u/font.c
+@@ -2411,6 +2411,7 @@ struct font_handle_entry
+ {
+     struct gdi_font *font;
+     WORD generation; /* generation count for reusing handle values */
++    WORD used;       /* a free entry's font member links the free list: it is not a font */
+ };
+ 
+ static struct font_handle_entry font_handles[MAX_FONT_HANDLES];
+@@ -2421,7 +2422,11 @@ static struct font_handle_entry *handle_entry( unsigned int handle )
+ {
+     unsigned int idx = LOWORD(handle) - FIRST_FONT_HANDLE;
+ 
+-    if (idx < MAX_FONT_HANDLES)
++    /* A handle outlives its font wherever a program keeps the instance id (dwrite's font
++     * streams do). A freed entry's font member points at the next free entry, so handing it
++     * out made callers read the handle table as a font: NtGdiGetFontFileData then faulted
++     * inside FreeType with font_lock held, and the lock was never released. */
++    if (idx < MAX_FONT_HANDLES && font_handles[idx].used)
+     {
+         if (!HIWORD( handle ) || HIWORD( handle ) == font_handles[idx].generation)
+             return &font_handles[idx];
+@@ -2454,6 +2459,7 @@ static DWORD alloc_font_handle( struct gdi_font *font )
+         return 0;
+     }
+     entry->font = font;
++    entry->used = 1;
+     if (++entry->generation == 0xffff) entry->generation = 1;
+     return MAKELONG( entry - font_handles + FIRST_FONT_HANDLE, entry->generation );
+ }
+@@ -2464,6 +2470,7 @@ static void free_font_handle( DWORD handle )
+ 
+     if ((entry = handle_entry( handle )))
+     {
++        entry->used = 0;
+         entry->font = (struct gdi_font *)next_free;
+         next_free = entry;
+     }
+@@ -7036,7 +7043,12 @@ BOOL WINAPI NtGdiGetFontFileData( DWORD instance_id, DWORD file_index, UINT64 *o
+ 
+     if (!font_funcs) return FALSE;
+     pthread_mutex_lock( &font_lock );
+-    if ((font = get_font_from_handle( instance_id )))
++    if ((font = get_font_from_handle( instance_id )) && !font->private)
++    {
++        /* a linked font is only loaded when a glyph first needs it: it has no data to read yet */
++        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
++    }
++    else if (font)
+     {
+         if (font->ttc_item_offset) tag = MS_TTCF_TAG;
+         size = font_funcs->get_font_data( font, tag, 0, NULL, 0 );
+diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
+index 8798fbf..9750770 100644
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -26,6 +26,13 @@
+ 
+ #include <pthread.h>
+ #include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/time.h>
++#include <unistd.h>
++#include <dlfcn.h>
++#include <execinfo.h>
+ 
+ #include "ntstatus.h"
+ #define WIN32_NO_STATUS
+@@ -294,6 +301,11 @@ union sysparam_all_entry
+ };
+ 
+ static UINT system_dpi;
++/* The DPI of the session's displays (LogPixels). system_dpi is the same unless
++ * WINE_APP_DPI names this program: then app_dpi is its system DPI and every monitor's,
++ * as for a Windows program at that scaling. The shared display cache keeps session_dpi,
++ * so the programs it does not name see the session as before. */
++static UINT session_dpi, app_dpi;
+ static RECT work_area;
+ static DWORD process_layout = ~0u;
+ 
+@@ -1860,6 +1872,8 @@ static void add_source( const char *name, UINT state_flags, UINT dpi, void *para
+         source->id = 0;
+         ctx->has_primary = TRUE;
+     }
++    /* drivers pass this process's system DPI; the cache is shared with every program */
++    if (app_dpi && dpi == app_dpi) dpi = session_dpi;
+     source->dpi = dpi;
+ 
+     /* Wine specific config key where source settings will be held, symlinked with the logically indexed config key */
+@@ -2285,7 +2299,8 @@ static UINT monitor_get_dpi( struct monitor *monitor, MONITOR_DPI_TYPE type, UIN
+     float scale_x = 1.0, scale_y = 1.0;
+     UINT dpi;
+ 
+-    if (!source || !(dpi = source->dpi)) dpi = system_dpi;
++    if (app_dpi) dpi = app_dpi;
++    else if (!source || !(dpi = source->dpi)) dpi = system_dpi;
+     if (source && type != MDT_EFFECTIVE_DPI)
+     {
+         scale_x = source->physical.dmPelsWidth / (float)source->current.dmPelsWidth;
+@@ -2806,6 +2821,70 @@ void reset_monitor_update_serial(void)
+     pthread_mutex_unlock( &display_lock );
+ }
+ 
++/* WINE_DISPLAY_LOG=<file> (diagnostics): every forced display-device update (a full query
++ * of the display driver that rewrites the display registry keys) and every display mode
++ * change notification, with the reason, a native backtrace and the time it took. */
++static FILE *display_log_file;
++static pthread_mutex_t display_log_mutex = PTHREAD_MUTEX_INITIALIZER;
++
++static FILE *display_log(void)
++{
++    static int initialized;
++    const char *value;
++    char path[1024];
++
++    if (initialized) return display_log_file;
++    pthread_mutex_lock( &display_log_mutex );
++    if (!initialized)
++    {
++        if ((value = getenv( "WINE_DISPLAY_LOG" )) && *value)
++        {
++            snprintf( path, sizeof(path), "%s.%d", value, (int)getpid() );
++            if ((display_log_file = fopen( path, "a" ))) setvbuf( display_log_file, NULL, _IOLBF, 0 );
++        }
++        initialized = 1;
++    }
++    pthread_mutex_unlock( &display_log_mutex );
++    return display_log_file;
++}
++
++static double display_log_now(void)
++{
++    struct timeval now;
++    gettimeofday( &now, NULL );
++    return now.tv_sec + now.tv_usec / 1e6;
++}
++
++static void display_log_event( const char *event, double elapsed_ms )
++{
++    void *frames[12];
++    char line[2048];
++    size_t pos;
++    int count, i;
++    FILE *file = display_log();
++
++    if (!file) return;
++    pos = snprintf( line, sizeof(line), "%.3f tid=%04x %s ms=%.1f |", display_log_now(),
++                    (unsigned int)GetCurrentThreadId(), event, elapsed_ms );
++    count = backtrace( frames, 12 );
++    for (i = 1; i < count && pos < sizeof(line) - 128; i++)
++    {
++        Dl_info info;
++        const char *module = "?", *slash;
++        if (dladdr( frames[i], &info ) && info.dli_fname)
++        {
++            /* offsets from the image base resolve against the unstripped build with atos */
++            module = (slash = strrchr( info.dli_fname, '/' )) ? slash + 1 : info.dli_fname;
++            pos += snprintf( line + pos, sizeof(line) - pos, " %s+%#lx", module,
++                             (unsigned long)((char *)frames[i] - (char *)info.dli_fbase) );
++        }
++        else pos += snprintf( line + pos, sizeof(line) - pos, " %p", frames[i] );
++    }
++    pthread_mutex_lock( &display_log_mutex );
++    fprintf( file, "%s\n", line );
++    pthread_mutex_unlock( &display_log_mutex );
++}
++
+ static BOOL lock_display_devices( BOOL force )
+ {
+     static const WCHAR wine_service_station_name[] =
+@@ -2833,15 +2912,21 @@ static BOOL lock_display_devices( BOOL force )
+         return TRUE;
+     }
+ 
+-    if (!force && !update_display_cache_from_registry( serial )) force = TRUE;
+-    if (force)
+     {
+-        if (!get_vulkan_gpus( &ctx.vulkan_gpus )) WARN( "Failed to find any vulkan GPU\n" );
+-        if (!(status = update_display_devices( &ctx ))) commit_display_devices( &ctx );
+-        else WARN( "Failed to update display devices, status %#x\n", status );
+-        release_display_manager_ctx( &ctx );
+-
+-        ret = update_display_cache_from_registry( serial );
++        BOOL requested = force;
++        if (!force && !update_display_cache_from_registry( serial )) force = TRUE;
++        if (force)
++        {
++            double start = display_log() ? display_log_now() : 0;
++            if (!get_vulkan_gpus( &ctx.vulkan_gpus )) WARN( "Failed to find any vulkan GPU\n" );
++            if (!(status = update_display_devices( &ctx ))) commit_display_devices( &ctx );
++            else WARN( "Failed to update display devices, status %#x\n", status );
++            release_display_manager_ctx( &ctx );
++
++            ret = update_display_cache_from_registry( serial );
++            if (start) display_log_event( requested ? "forced_update" : "update_after_failed_read",
++                                          (display_log_now() - start) * 1000 );
++        }
+     }
+ 
+     if (!ret)
+@@ -4301,6 +4386,8 @@ static void display_mode_changed( BOOL broadcast )
+ {
+     DEVMODEW current_mode = {.dmSize = sizeof(DEVMODEW)};
+ 
++    display_log_event( broadcast ? "display_mode_changed(broadcast)" : "display_mode_changed(driver)", 0 );
++
+     if (!update_display_cache( TRUE ))
+     {
+         ERR( "Failed to update display cache after mode change.\n" );
+@@ -5835,6 +5922,33 @@ static char *get_app_compat_flags( const WCHAR *appname )
+     return compat_flags;
+ }
+ 
++/* WINE_APP_DPI=<dpi>:<name.exe>[;<name.exe>...] gives the programs with these file names
++ * (any case) that DPI, from 96 to 480. Child processes inherit the variable, so a program
++ * it does not name keeps the session's DPI even when a named one starts it. */
++static UINT get_app_dpi(void)
++{
++    const char *value = getenv( "WINE_APP_DPI" ), *name, *next;
++    const WCHAR *image = NtCurrentTeb()->Peb->ProcessParameters->ImagePathName.Buffer, *p;
++    unsigned long dpi;
++    char *end;
++    size_t i, len;
++
++    if (!value || !image) return 0;
++    dpi = strtoul( value, &end, 10 );
++    if (*end != ':' || dpi < USER_DEFAULT_SCREEN_DPI || dpi > 480) return 0;
++    if ((p = wcsrchr( image, '\\' ))) image = p + 1;
++    if ((p = wcsrchr( image, '/' ))) image = p + 1;
++    for (name = end + 1; *name; name = next + 1)
++    {
++        len = (next = strchr( name, ';' )) ? next - name : strlen( name );
++        for (i = 0; i < len && image[i] && RtlDowncaseUnicodeChar( image[i] ) ==
++             RtlDowncaseUnicodeChar( (unsigned char)name[i] ); i++);
++        if (len && i == len && !image[i]) return dpi;
++        if (!next) break;
++    }
++    return 0;
++}
++
+ void sysparams_init(void)
+ {
+     WCHAR buffer[MAX_PATH+16], *p, *appname;
+@@ -5890,6 +6004,8 @@ void sysparams_init(void)
+         }
+     }
+     if (!system_dpi) system_dpi = USER_DEFAULT_SCREEN_DPI;
++    session_dpi = system_dpi;
++    if ((app_dpi = get_app_dpi())) system_dpi = app_dpi;
+ 
+     /* FIXME: what do the DpiScalingVer flags mean? */
+     get_dword_entry( (union sysparam_all_entry *)&entry_DPISCALINGVER, 0, &dpi_scaling, 0 );

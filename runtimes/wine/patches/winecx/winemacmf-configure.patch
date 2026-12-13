@@ -1,0 +1,10 @@
+--- a/configure.ac
++++ b/configure.ac
+@@ -2879,6 +2879,7 @@
+ WINE_CONFIG_MAKEFILE(dlls/mfasfsrcsnk)
+ WINE_CONFIG_MAKEFILE(dlls/mferror)
+ WINE_CONFIG_MAKEFILE(dlls/mfh264enc)
++WINE_CONFIG_MAKEFILE(dlls/winemacmf)
+ WINE_CONFIG_MAKEFILE(dlls/mfmediaengine)
+ WINE_CONFIG_MAKEFILE(dlls/mfmediaengine/tests)
+ WINE_CONFIG_MAKEFILE(dlls/mfmp4srcsnk)

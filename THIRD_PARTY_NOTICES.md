@@ -71,6 +71,19 @@ archive and PortCellar patch queue.
   [provenance review](modules/simcity-4/docs/investigation.md#source-and-license-review).
 - The repository also references pinned upstream source projects under
   `upstreams/`. Each upstream keeps its own license and notice files.
+- The WineCX macOS driver, audio, gamepad, Media Foundation, and wineserver
+  patches (`runtimes/wine/patches/winecx/recall-*.patch`) are adapted from
+  [Recall](https://github.com/AsherJN/recall) (Copyright 2026 Joshua Asher
+  Nelson, Apache-2.0, including contributions from SteamDriver/@Seglats and
+  @sookcha) and retain LGPL-2.1-or-later terms when applied to Wine. Notice
+  text is retained in `runtimes/cellar-runtime/licenses/Recall-NOTICE.txt` and
+  MIT Media Lab KEMAR HRTF attribution in
+  `runtimes/cellar-runtime/licenses/MIT-KEMAR-HRTF.txt`.
+- Upstream DXMT bundles `nvapi64.dll` and `nvngx.dll` built against MIT-licensed
+  NVIDIA NVAPI headers for MetalFX upscaling (`DXMT_ENABLE_NVEXT=1`).
+- The anti-cheat compatibility warning dataset (`databases/anticheat-denied.json`)
+  is derived from [Are We Anti-Cheat Yet?](https://areweanticheatyet.com/)
+  under the MIT License.
 
 PortCellar does not distribute Windows game files, Steam account data, Apple
 D3DMetal frameworks, or proprietary CrossOver files (`cxcompatdb.so`, CrossTie
