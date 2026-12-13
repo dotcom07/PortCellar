@@ -382,6 +382,28 @@ pub fn setup_complete_runtime(
     Ok(vec![setup_open_source_wine(cellar, dry_run)?])
 }
 
+/// Check whether a Lite-installed open-source WineCX runtime has a newer
+/// verified archive pinned in this build. Always returns `false` when the app
+/// bundle itself supplies the runtime (All-in-One) or when no digest is pinned.
+pub fn runtime_update_available(cellar: &CellarSpace) -> bool {
+    if app_bundled_runtime_root()
+        .is_some_and(|root| inspect_runtime_bundle(&root.join(CELLAR_WINE)).is_some())
+    {
+        return false;
+    }
+    runtime_update_available_for(cellar, &open_source_wine_spec())
+}
+
+fn runtime_update_available_for(cellar: &CellarSpace, spec: &GraphicsComponentSpec) -> bool {
+    if super::managed_files::digest(&spec.sha256).is_err() {
+        return false;
+    }
+    let dest = cellar.runtimes_dir().join(&spec.id);
+    read_record::<InstalledComponentReceipt>(&dest.join("component.toml"))
+        .ok()
+        .is_some_and(|r| r.id == spec.id && r.sha256 != spec.sha256)
+}
+
 fn setup_open_source_wine_with(
     cellar: &CellarSpace,
     spec: &GraphicsComponentSpec,
@@ -390,9 +412,10 @@ fn setup_open_source_wine_with(
 ) -> Result<GraphicsInstallResult> {
     let dest = cellar.runtimes_dir().join(&spec.id);
     let receipt_path = dest.join("component.toml");
-    let already_installed = read_record::<InstalledComponentReceipt>(&receipt_path)
-        .ok()
-        .is_some_and(|r| r.sha256 == spec.sha256 && inspect_runtime_bundle(&dest).is_some());
+    let existing_receipt = read_record::<InstalledComponentReceipt>(&receipt_path).ok();
+    let already_installed = existing_receipt.as_ref().is_some_and(|r| {
+        r.id == spec.id && r.sha256 == spec.sha256 && inspect_runtime_bundle(&dest).is_some()
+    });
 
     if already_installed {
         return Ok(GraphicsInstallResult {
@@ -405,6 +428,10 @@ fn setup_open_source_wine_with(
         });
     }
 
+    let upgradeable = existing_receipt
+        .as_ref()
+        .is_some_and(|r| r.id == spec.id && r.sha256 != spec.sha256);
+
     if dry_run {
         return Ok(GraphicsInstallResult {
             id: spec.id.clone(),
@@ -412,13 +439,17 @@ fn setup_open_source_wine_with(
             license: spec.license.clone(),
             destination: dest,
             sha256: spec.sha256.clone(),
-            status: "planned".into(),
+            status: if upgradeable {
+                "upgrade-planned".into()
+            } else {
+                "planned".into()
+            },
         });
     }
 
     super::managed_files::digest(&spec.sha256)
         .map_err(|_| invalid("No verified runtime digest was embedded in this build."))?;
-    if dest.try_exists()? {
+    if dest.try_exists()? && !upgradeable {
         return Err(invalid(
             "A different runtime already exists. It was left intact.",
         ));
@@ -491,7 +522,16 @@ fn setup_open_source_wine_with(
                 sha256: spec.sha256.clone(),
             },
         )?;
-        fs::rename(&wine_root, &dest)?;
+        if upgradeable && dest.try_exists()? {
+            let backup = stage_dir.join("previous");
+            fs::rename(&dest, &backup)?;
+            if let Err(err) = fs::rename(&wine_root, &dest) {
+                let _ = fs::rename(&backup, &dest);
+                return Err(err.into());
+            }
+        } else {
+            fs::rename(&wine_root, &dest)?;
+        }
         Ok(dest.clone())
     })();
 
@@ -503,7 +543,11 @@ fn setup_open_source_wine_with(
         license: spec.license.clone(),
         destination,
         sha256: spec.sha256.clone(),
-        status: "installed".into(),
+        status: if upgradeable {
+            "upgraded".into()
+        } else {
+            "installed".into()
+        },
     })
 }
 
@@ -1370,6 +1414,99 @@ mod tests {
         })
         .unwrap();
         assert_eq!(second[0].status, "already-installed");
+
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn winecx_runtime_upgrades_outdated_receipt_atomically_and_preserves_unmanaged_dir() {
+        let tmp = std::env::temp_dir().join(format!("pc-rt-upgrade-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let cellar = CellarSpace::at(&tmp.join("cellar"));
+
+        let build_archive = |name: &str, marker: &[u8]| -> (PathBuf, String) {
+            let stage = tmp.join(format!("src-{name}/{CELLAR_WINE}"));
+            fs::create_dir_all(stage.join("bin")).unwrap();
+            fs::create_dir_all(stage.join("lib/dxmt/x86_64-windows")).unwrap();
+            fs::create_dir_all(stage.join("lib/dxmt/i386-windows")).unwrap();
+            fs::create_dir_all(stage.join("lib/dxvk/x86_64-windows")).unwrap();
+            fs::create_dir_all(stage.join("lib/dxvk/i386-windows")).unwrap();
+            fs::write(stage.join("bin/wine"), marker).unwrap();
+            fs::write(stage.join("bin/wineserver"), b"WINEMSYNC").unwrap();
+            fs::write(stage.join("lib/dxmt/x86_64-windows/d3d11.dll"), b"dxmt64").unwrap();
+            fs::write(stage.join("lib/dxmt/i386-windows/d3d11.dll"), b"dxmt32").unwrap();
+            fs::write(stage.join("lib/dxvk/x86_64-windows/d3d11.dll"), b"dxvk64").unwrap();
+            fs::write(stage.join("lib/dxvk/i386-windows/d3d11.dll"), b"dxvk32").unwrap();
+            fs::write(
+                stage.join("runtime.toml"),
+                "supports_msync = true\nsupports_dxmt_macdrv = true\n",
+            )
+            .unwrap();
+            let archive = tmp.join(format!("{name}.tar.xz"));
+            let status = Command::new("/usr/bin/tar")
+                .args(["-cJf"])
+                .arg(&archive)
+                .arg("-C")
+                .arg(tmp.join(format!("src-{name}")))
+                .arg(CELLAR_WINE)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            let digest = sha256(&archive).unwrap();
+            (archive, digest)
+        };
+
+        let (arc1, sha1) = build_archive("v1", b"wine-v1");
+        let (arc2, sha2) = build_archive("v2", b"wine-v2");
+        let mk_spec = |digest: &str| GraphicsComponentSpec {
+            id: CELLAR_WINE.into(),
+            name: "Synthetic WineCX".into(),
+            version: "26.3.0".into(),
+            license: "LGPL-2.1-or-later".into(),
+            url: "https://example.invalid/rt.tar.xz".into(),
+            sha256: digest.into(),
+            max_bytes: 16 * 1024 * 1024,
+        };
+
+        let spec1 = mk_spec(&sha1);
+        let spec2 = mk_spec(&sha2);
+
+        let first = setup_open_source_wine_with(&cellar, &spec1, false, |_, _, out| {
+            fs::copy(&arc1, out)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(first.status, "installed");
+        assert!(!runtime_update_available_for(&cellar, &spec1));
+        assert!(runtime_update_available_for(&cellar, &spec2));
+
+        let dry = setup_open_source_wine_with(&cellar, &spec2, true, |_, _, _| {
+            panic!("dry run must not fetch")
+        })
+        .unwrap();
+        assert_eq!(dry.status, "upgrade-planned");
+
+        let upgraded = setup_open_source_wine_with(&cellar, &spec2, false, |_, _, out| {
+            fs::copy(&arc2, out)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(upgraded.status, "upgraded");
+        assert_eq!(
+            fs::read(cellar.runtimes_dir().join(CELLAR_WINE).join("bin/wine")).unwrap(),
+            b"wine-v2"
+        );
+        assert!(!runtime_update_available_for(&cellar, &spec2));
+
+        // Unmanaged directory without component.toml must still be protected.
+        let unmanaged = CellarSpace::at(&tmp.join("unmanaged"));
+        fs::create_dir_all(unmanaged.runtimes_dir().join(CELLAR_WINE)).unwrap();
+        assert!(!runtime_update_available_for(&unmanaged, &spec2));
+        let err = setup_open_source_wine_with(&unmanaged, &spec2, false, |_, _, _| {
+            panic!("must refuse before fetching")
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("different runtime already exists"));
 
         fs::remove_dir_all(&tmp).unwrap();
     }

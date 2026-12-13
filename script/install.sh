@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | bash
 #
 # Environment:
-#   PORTCELLAR_VERSION      release tag (default: v0.1.0-alpha.3)
+#   PORTCELLAR_VERSION      release tag or "latest" (default: v0.1.0-alpha.3)
 #   PORTCELLAR_VARIANT      all-in-one (bundled runtime) or lite (default: all-in-one)
 #   PORTCELLAR_INSTALL_DIR  destination folder (default: /Applications, or
 #                           ~/Applications when /Applications is not writable)
@@ -24,7 +24,14 @@ fail() { echo "error: $*" >&2; exit 1; }
 
 [ "$(uname -s)" = "Darwin" ] || fail "PortCellar runs on macOS only"
 case "$VARIANT" in all-in-one|lite) ;; *) fail "PORTCELLAR_VARIANT must be all-in-one or lite" ;; esac
-case "$VERSION" in v[0-9]*) ;; *) fail "PORTCELLAR_VERSION must be a release tag such as v0.1.0-alpha.3" ;; esac
+if [ "$VERSION" = "latest" ]; then
+  VERSION="$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
+    -H 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/${REPO}/releases?per_page=10" \
+    | /usr/bin/python3 -c 'import json,sys; rels=[r for r in json.load(sys.stdin) if not r.get("draft") and r.get("tag_name","").startswith("v")]; print(rels[0]["tag_name"] if rels else "")')"
+  [ -n "$VERSION" ] || fail "could not resolve latest release tag from GitHub"
+fi
+case "$VERSION" in v[0-9]*) ;; *) fail "PORTCELLAR_VERSION must be a release tag such as v0.1.0-alpha.3 or 'latest'" ;; esac
 
 if [ -n "${PORTCELLAR_INSTALL_DIR:-}" ]; then
   DEST="$PORTCELLAR_INSTALL_DIR"

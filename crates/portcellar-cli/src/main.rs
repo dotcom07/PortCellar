@@ -166,6 +166,7 @@ fn run(args: Vec<OsString>) -> Result<()> {
                     "local_d3dmetal": d3dmetal,
                     "previous_d3dmetal": portcellar_core::read_previous_d3dmetal(&cellar),
                     "host_macos": portcellar_core::host_macos_major(),
+                    "runtime_update_available": portcellar_core::runtime_update_available(&cellar),
                 });
                 println!(
                     "{}",
@@ -826,6 +827,117 @@ fn run(args: Vec<OsString>) -> Result<()> {
             }
             Ok(())
         }
+        [cmd, rest @ ..] if cmd == "update" => {
+            let mut options = portcellar_core::UpdateOptions::default();
+            let mut confirm = false;
+            let mut stage_only = false;
+            let mut json = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--check" => {
+                        confirm = false;
+                        stage_only = false;
+                    }
+                    "--confirm" => confirm = true,
+                    "--stage" => stage_only = true,
+                    "--stable-only" => options.include_prereleases = false,
+                    "--include-prereleases" => options.include_prereleases = true,
+                    "--force" => options.force = true,
+                    "--variant" => {
+                        i += 1;
+                        options.variant = rest.get(i).cloned();
+                    }
+                    "--app-path" => {
+                        i += 1;
+                        options.app_path = rest.get(i).map(PathBuf::from);
+                    }
+                    "--json" => json = true,
+                    other => {
+                        return Err(portcellar_core::PortCellarError::Message(format!(
+                            "unknown update option: {other}"
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let cellar = portcellar_core::CellarSpace::open_default();
+            if stage_only {
+                let staged = portcellar_core::stage_update(&cellar, &options)?;
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&staged).map_err(|e| {
+                            portcellar_core::PortCellarError::Message(e.to_string())
+                        })?
+                    );
+                } else {
+                    println!(
+                        "staged {} ({}) at {} -> {}",
+                        staged.check.latest_tag,
+                        staged.check.variant,
+                        staged.staged_app.display(),
+                        staged.target_app.display()
+                    );
+                }
+                return Ok(());
+            }
+            if !confirm {
+                let check = portcellar_core::check_for_updates(&options)?;
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&check).map_err(|e| {
+                            portcellar_core::PortCellarError::Message(e.to_string())
+                        })?
+                    );
+                } else if check.update_available {
+                    println!(
+                        "update available: {} -> {} ({}, {})",
+                        check.current_version, check.latest_tag, check.variant, check.release_url
+                    );
+                    if check.in_place_supported {
+                        println!(
+                            "run `portcellar update --confirm` to download, verify, and install"
+                        );
+                    } else {
+                        println!("run `curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | bash` to update");
+                    }
+                } else {
+                    println!(
+                        "PortCellar {} is up to date (latest: {})",
+                        check.current_version, check.latest_tag
+                    );
+                }
+                return Ok(());
+            }
+            let report = portcellar_core::execute_update(&cellar, &options)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else if report.status == "up-to-date" {
+                println!(
+                    "PortCellar {} is already up to date (latest: {})",
+                    report.previous_version, report.tag
+                );
+            } else {
+                println!(
+                    "updated PortCellar {} -> {} ({}) at {}",
+                    report.previous_version,
+                    report.updated_version,
+                    report.variant,
+                    report
+                        .target_app
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| "-".into())
+                );
+            }
+            Ok(())
+        }
         [cmd, rest @ ..] if cmd == "uninstall" => {
             let mut keep_saves = true;
             let mut remove_app = false;
@@ -1034,6 +1146,7 @@ fn print_help() {
     println!("  portcellar runtime detect-d3dmetal [--json]");
     println!("  portcellar runtime unbind-d3dmetal --confirm");
     println!("  portcellar runtime rollback-d3dmetal --confirm");
+    println!("  portcellar update [--check|--stage|--confirm] [--variant all-in-one|lite] [--app-path PATH] [--stable-only] [--force] [--json]");
     println!("  portcellar uninstall [--keep-saves|--delete-saves] [--remove-app] [--app-path PATH] [--confirm] [--json]");
     println!("  portcellar gog inspect [--root DIR] [--json]");
     println!("  portcellar game discover [--root DIR | --modules DIR]");

@@ -21,16 +21,17 @@ mod stage;
 mod steam_cef;
 mod store_library;
 mod uninstall;
+mod update;
 mod wine;
 
 pub use bundle::{
     app_bundled_runtime_root, bind_local_d3dmetal, d3dmetal_release, detect_local_d3dmetal,
     discover_graphics_layers, discover_runtime_bundles, graphics_component_catalog,
     host_macos_major, import_local_d3dmetal, inspect_runtime_bundle, open_source_wine_spec,
-    read_local_d3dmetal, read_previous_d3dmetal, rollback_local_d3dmetal, setup_complete_runtime,
-    setup_open_source_graphics, setup_open_source_wine, unbind_local_d3dmetal,
-    validate_local_d3dmetal, D3dMetalRelease, GraphicsComponentSpec, GraphicsInstallResult,
-    GraphicsLayers, LocalD3dMetalBinding, RuntimeBundle, D3DMETAL_RELEASES,
+    read_local_d3dmetal, read_previous_d3dmetal, rollback_local_d3dmetal, runtime_update_available,
+    setup_complete_runtime, setup_open_source_graphics, setup_open_source_wine,
+    unbind_local_d3dmetal, validate_local_d3dmetal, D3dMetalRelease, GraphicsComponentSpec,
+    GraphicsInstallResult, GraphicsLayers, LocalD3dMetalBinding, RuntimeBundle, D3DMETAL_RELEASES,
 };
 pub use cellar::{
     detect_new_executables, discover_gog_games, parse_gog_game_info, recommend_graphics_backend,
@@ -86,6 +87,10 @@ pub use store_library::{
 pub use uninstall::{
     execute_uninstall, plan_uninstall, UninstallOptions, UninstallPlan, UninstallReport,
     UninstallTarget,
+};
+pub use update::{
+    apply_staged_update, check_for_updates, compare_versions, execute_update,
+    parse_sha256sums_entry, stage_update, StagedUpdate, UpdateCheck, UpdateOptions, UpdateReport,
 };
 pub use wine::wine_steam_configure_plans_for;
 
