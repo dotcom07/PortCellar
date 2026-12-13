@@ -62,9 +62,12 @@ jobs:
           python3 -m py_compile \
             script/assemble_winecx.py \
             script/audit_winecx.py \
+            script/build_dxmt.py \
             script/build_winecx.py \
             script/compare_runtime_trees.py \
+            script/portable_metal.py \
             script/prune_runtime.py \
+            script/sign_pe.py \
             script/sync_compat_db.py \
             script/sync_pcgamingwiki.py \
             script/sync_protondb.py \
