@@ -105,6 +105,7 @@
       <a href="#download">Download</a>
       <a href="#games">Games</a>
       <a href="#guides">Guides</a>
+      <a href="#agent">Port a game</a>
       <a href="#faq">FAQ</a>
       <a class="github" href="https://github.com/dotcom07/PortCellar">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
@@ -145,6 +146,24 @@
         <li><a href="binding-of-isaac-rebirth.html">The Binding of Isaac: Rebirth</a></li>
         <li><a href="arknights.html">Arknights</a></li>
       </ul>
+    </section>
+    <section class="wrap" id="agent">
+      <h2>Port a game with your AI agent</h2>
+      <p>If a Windows game doesn’t run in PortCellar yet, a coding agent can investigate your own copy, write a game module, and open a pull request for you. It asks before launching anything or publishing, and you confirm what actually works on screen.</p>
+      <div class="download-grid">
+        <div class="download-card">
+          <h3>Claude Code, Codex, Antigravity, Cursor and more</h3>
+          <p>Install the skill with the open <a href="https://github.com/vercel-labs/skills">skills</a> installer:</p>
+          <pre class="install-command"><code>npx skills add dotcom07/PortCellar</code></pre>
+        </div>
+        <div class="download-card">
+          <h3>Claude Code plugin</h3>
+          <p>Or add it from the PortCellar plugin marketplace inside Claude Code:</p>
+          <pre class="install-command"><code>/plugin marketplace add dotcom07/PortCellar</code></pre>
+          <pre class="install-command"><code>/plugin install portcellar@portcellar</code></pre>
+        </div>
+      </div>
+      <p>Then ask, for example, <em>“Port the Windows game in ~/Games/Example to PortCellar and open a PR.”</em> You need macOS 14+, Rust, the GitHub CLI and a legally obtained copy of the game. Read the <a href="https://github.com/dotcom07/PortCellar/blob/main/skills/portcellar-port-game/SKILL.md">skill</a> to see every step it follows.</p>
     </section>
     <section class="wrap" id="guides">
       <h2>Mac gaming guides</h2>
@@ -189,7 +208,7 @@
       <details>
         <summary>What if my game isn’t listed yet?</summary>
         <p>We add games one careful setup at a time. If you’ve tested a Windows game on your Mac — or want to help build a new game profile —
-          <a href="https://github.com/dotcom07/PortCellar/issues">share your results on GitHub</a>.
+          <a href="https://github.com/dotcom07/PortCellar/issues">share your results on GitHub</a>, or let your AI agent <a href="#agent">port it and open a pull request</a>.
           Include the game edition, Mac model, macOS version, and how far you got. Keep accounts and raw logs private.</p>
       </details>
     </section>

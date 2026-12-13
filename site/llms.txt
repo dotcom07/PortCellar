@@ -8,6 +8,7 @@
 - Runtime: The All-in-One preview bundles the verified open-source WineCX 26.3.0 runtime (Wine 11.0 with MSync, MoltenVK, GStreamer, SDL2, Wine Mono, Wine Gecko), DXVK-macOS (zlib), and DXMT (LGPL-2.1-or-later) inside `PortCellar.app/Contents/SharedSupport/Runtime/`. The Lite build can download and SHA-256-verify the same open-source runtime in-app. Apple D3DMetal and proprietary CrossOver binaries are never redistributed.
 - Requirements: macOS 14 or later (Apple Silicon requires Rosetta 2) and the user's own legally obtained Windows game files. Building from source requires Xcode and Rust 1.89 or newer.
 - Safety: Wine does not sandbox Windows programs. Keep original game installations and saves backed up separately.
+- Porting with AI agents: The `portcellar-port-game` Agent Skill (`npx skills add dotcom07/PortCellar`, or `/plugin marketplace add dotcom07/PortCellar` in Claude Code) guides a coding agent through analyzing a user's own game copy, writing a game module, and opening a pull request after the user approves. Source: https://github.com/dotcom07/PortCellar/blob/main/skills/portcellar-port-game/SKILL.md
 - Disambiguation: PortCellar focuses on reproducible game-specific setup profiles, open-source troubleshooting guides (such as SCGL graphics fixes for SimCity 4 and DXMT/Wine profiles for Arknights), and isolated standalone installations.
 
 ## Website pages
