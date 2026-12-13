@@ -25,8 +25,9 @@ If something is missing, tell the user what to install and stop.
 - Leave the user's game folder and saves untouched. Work through a managed
   installation under `.portcellar/`, which keeps the prefix separate. A Wine
   prefix is not a security sandbox.
-- Never commit game files, saves, prefixes, raw logs, screenshots, account
-  names, or absolute paths from the user's Mac.
+- Never commit game files, saves, prefixes, raw logs, traces, crash dumps,
+  window captures, account names, or absolute paths from the user's Mac.
+  Analysis writes these under `.portcellar/`, which stays private.
 - Never quote or cite proprietary compatibility databases or binaries (for
   example CrossOver's), including their rule names or hack and bug numbers.
   Express a setting as configuration with a short reason you observed.
@@ -50,16 +51,20 @@ Run every command below from the repository root.
 ```sh
 cargo run --locked -- game modules --root modules
 cargo run --locked -- compat search "GAME NAME"
-cargo run --locked -- analyze local --path "$GAME_DIR"
+cargo run --locked -- analyze dir --path "$GAME_DIR" --strings
 ```
 
 If a module already covers this edition, follow its README instead of
 creating a new one. External database entries are hints, not evidence for
-the Mac. Analysis output is private; read the executable, architecture,
-imports, graphics API and launcher or DRM requirements from it.
+the Mac. `analyze dir` reads the files without running them and reports the
+main executable, engine, graphics APIs, a suggested backend, dependencies and
+blockers; add `--exe REL.EXE` if it picks the wrong executable and `--json`
+for the full report. Inspect one binary further with
+`analyze pe --file "$GAME_DIR/$REL_EXE" --strings`.
 
-Stop and report if the game needs a kernel anti-cheat driver or an online
-service that refuses Wine. Do not try to bypass DRM or anti-cheat.
+Stop and report if it lists an `anti-cheat` or `isa` blocker, or the game
+needs a kernel anti-cheat driver or an online service that refuses Wine. Do
+not try to bypass DRM or anti-cheat.
 
 ## 3. Reproduce the failure
 
@@ -85,12 +90,25 @@ Cellar and stop; a working default does not need a pull request.
 Keep a private log in `.portcellar/drafts/notes/$ID.md`: each run's inputs,
 the single change, the outcome and who observed it. Try the cheapest change first.
 
-1. Graphics backend: `game installation set-backend --root "$ROOT" --backend
-   dxmt|dxvk|vkd3d|wined3d|d3dmetal`. D3DMetal needs the user's own Apple
-   toolkit; see `docs/runtime/d3dmetal.md`.
+1. Graphics backend. Sweep them in one approved batch:
+
+   ```sh
+   cargo run --locked -- analyze matrix --root "$ROOT" --backends dxmt,dxvk,vkd3d,wined3d
+   cargo run --locked -- analyze matrix --root "$ROOT" --backends dxmt,dxvk,vkd3d,wined3d \
+     --timeout-seconds 30 --capture-window --confirm
+   ```
+
+   The first command only lists the runs. Tell the user how many launches
+   the second one makes, and get one yes for the batch. It traces each run,
+   scores it and restores the original backend. `--capture-window` needs
+   Screen Recording permission for the terminal. A score or capture is your
+   observation, not the user's; ask them to confirm the best cell. Pin the
+   winner with `game installation set-backend --root "$ROOT" --backend NAME`.
+   D3DMetal needs the user's own Apple toolkit; see `docs/runtime/d3dmetal.md`.
 2. Dependencies: `cargo run --locked -- deps list`, then
    `game installation provision --root "$ROOT" --dep ID --dry-run` and
-   `--confirm` after the user agrees.
+   `--confirm` after the user agrees. Prefer the one package a trace asks
+   for over bundles such as `game-common-runtimes`.
 3. Profile settings: Windows version, DLL overrides and registry values in the
    module profile, validated through a draft module (step 5).
 4. A game file replacement only through `game installation replace` with both
@@ -99,14 +117,23 @@ the single change, the outcome and who observed it. Try the cheapest change firs
    `runtimes/wine/patches/README.md`. Say so to the user first; it needs a
    runtime rebuild.
 
+To see why a run fails, trace one launch with
+`analyze trace --root "$ROOT" --timeout-seconds 60 --confirm` (missing DLLs,
+exceptions, the loaded modules). For a crash, read the log or dump with
+`analyze crash --log FILE --game-dir "$GAME_DIR"` or
+`analyze dump --file FILE.dmp --game-dir "$GAME_DIR"`, then
+`analyze disasm --file "$GAME_DIR/$REL_EXE" --rva HEX` at the faulting address.
+
 Stop a hung run with `game installation stop --root "$ROOT"` and recover with
 `game installation recover`. After three rounds without progress, report what
 you learned and ask whether to continue.
 
 ## 5. Write the module
 
-Draft in `.portcellar/drafts/modules/<id>/` as `modules/README.md` describes,
-validate with `cargo run --locked -- game modules --root .portcellar/drafts/modules`,
+Draft in `.portcellar/drafts/modules/<id>/` as `modules/README.md` describes.
+`analyze dir --path "$GAME_DIR" --scaffold-module .portcellar/drafts/modules/<id>
+--id <id> --name "Game Name"` writes a starting `module.toml` and
+`profiles/default.toml`; keep only the settings your runs justified. Validate with `cargo run --locked -- game modules --root .portcellar/drafts/modules`,
 and test it with `game installation create --module-root`. When it works,
 move it to `modules/<id>/` and add:
 
