@@ -355,6 +355,12 @@ fn open_with_extra_args_and_env(
     if !recipe.dependencies.is_empty() {
         provision_dependencies(&installation, &recipe.dependencies, false)?;
     }
+    let korean_overwatch = std::env::var("PORTCELLAR_KOREAN_OVERWATCH")
+        .ok()
+        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+    if recipe.id == "battle-net" && korean_overwatch {
+        let _ = provision_dependencies(&installation, &["digicert-assured-root".to_owned()], false);
+    }
     let _lock = installation.acquire()?;
     installation.ensure_idle()?;
     let mut client = managed_client(state, app)
@@ -379,6 +385,10 @@ fn open_with_extra_args_and_env(
         let mut envs = installation.environment(false)?;
         for (k, v) in extra_envs {
             envs.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+        if korean_overwatch {
+            envs.entry("WINEMAC_SCREEN_READBACK".into())
+                .or_insert_with(|| "1".into());
         }
         if let Some(compat_ov) = compat_overrides {
             let existing = envs.get("WINEDLLOVERRIDES").cloned().unwrap_or_default();
@@ -669,8 +679,16 @@ fn provision_registry(
         return Ok(());
     }
     let runtime = installation.runtime();
-    for RegistryValue { key, name, data } in &app.recipe.registry {
-        let mut plan = super::super::wine::wine_reg_add_plan(wine, &runtime, key, name, data);
+    for RegistryValue {
+        key,
+        name,
+        value_type,
+        data,
+    } in &app.recipe.registry
+    {
+        let reg_type = value_type.as_deref().unwrap_or("REG_SZ");
+        let mut plan =
+            super::super::wine::wine_reg_add_typed_plan(wine, &runtime, key, name, reg_type, data);
         plan.envs = installation.environment(false)?;
         if installation.run_owned(
             &plan,

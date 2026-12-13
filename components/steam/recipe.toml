@@ -28,3 +28,14 @@ PORTCELLAR_WINE_FIX_MAC_ACTIVATION = "1"
 key = 'HKCU\Software\Wine\Mac Driver'
 name = "AllowImmovableWindows"
 data = "N"
+
+# Open external links from Steam with a clean macOS environment so browsers never inherit the prefix HOME.
+[[registry]]
+key = 'HKCU\Software\Wine\WineBrowser'
+name = "Browsers"
+data = "/usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/open"
+
+[[registry]]
+key = 'HKCU\Software\Wine\WineBrowser'
+name = "Mailers"
+data = "/usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/open"

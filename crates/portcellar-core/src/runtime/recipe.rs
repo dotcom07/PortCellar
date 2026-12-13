@@ -87,6 +87,8 @@ pub(crate) struct Launch {
 pub(crate) struct RegistryValue {
     pub key: String,
     pub name: String,
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub value_type: Option<String>,
     pub data: String,
 }
 
@@ -154,6 +156,16 @@ impl Recipe {
                 )));
             }
             confined(Path::new("/"), &file.path)?;
+        }
+        for reg in &self.registry {
+            if let Some(ty) = &reg.value_type {
+                if !matches!(ty.as_str(), "REG_SZ" | "REG_DWORD" | "REG_BINARY") {
+                    return Err(invalid(format!(
+                        "invalid registry type '{}' in recipe {}",
+                        ty, self.id
+                    )));
+                }
+            }
         }
         Ok(())
     }

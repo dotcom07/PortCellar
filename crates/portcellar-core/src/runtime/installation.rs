@@ -591,6 +591,33 @@ impl ManagedInstallation {
         Ok(())
     }
 
+    pub(crate) fn apply_typed_registry_entries(
+        &self,
+        entries: &[(&str, &str, &str, &str)],
+        timeout: Duration,
+    ) -> Result<()> {
+        let _guard = self.acquire()?;
+        self.ensure_idle()?;
+        let cancelled = AtomicBool::new(false);
+        self.prepare_prefix(timeout, &cancelled)?;
+        let runtime = self.runtime();
+        for (key, name, reg_type, data) in entries {
+            let mut plan = super::wine::wine_reg_add_typed_plan(
+                &self.binding.wine,
+                &runtime,
+                key,
+                name,
+                reg_type,
+                data,
+            );
+            plan.envs = self.environment(false)?;
+            if self.run_owned(&plan, Some(timeout), &cancelled, false)? != 0 {
+                return Err(invalid(format!("could not set registry {key}\\{name}")));
+            }
+        }
+        Ok(())
+    }
+
     pub fn launch_plan(&self) -> Result<CommandPlan> {
         self.recheck()?;
         confined(
@@ -1090,6 +1117,7 @@ impl ManagedInstallation {
             let raw_mouse = flag_on("PORTCELLAR_RAW_MOUSE");
             let headphone_surround = flag_on("PORTCELLAR_HEADPHONE_SURROUND");
             let game_mode = flag_on("PORTCELLAR_GAME_MODE");
+            let korean_overwatch = flag_on("PORTCELLAR_KOREAN_OVERWATCH");
             let metalfx_requested = flag_on("PORTCELLAR_METALFX")
                 || environment
                     .get("DXMT_ENABLE_NVEXT")
@@ -1120,6 +1148,11 @@ impl ManagedInstallation {
                 environment
                     .entry("WINE_GAME_MODE".into())
                     .or_insert_with(|| exe_basename.clone());
+            }
+            if korean_overwatch {
+                environment
+                    .entry("WINEMAC_SCREEN_READBACK".into())
+                    .or_insert_with(|| "1".into());
             }
             match active_backend {
                 GraphicsBackend::Dxmt => {

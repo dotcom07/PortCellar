@@ -39,6 +39,7 @@ pub struct ProvisionStep {
 #[derive(Debug, Clone)]
 pub(crate) enum DependencyAction {
     FontReplacements,
+    DigiCertAssuredRoot,
     Installer {
         file: &'static str,
         url: &'static str,
@@ -81,6 +82,12 @@ const CATALOG: &[DependencySpec] = &[
         name: "Core and CJK macOS Font Replacements",
         description: "Maps common Windows Latin and Korean/Japanese/Chinese font names to macOS system fonts in the Wine registry.",
         action: DependencyAction::FontReplacements,
+    },
+    DependencySpec {
+        id: "digicert-assured-root",
+        name: "DigiCert Assured ID Root CA + Cross-Signed G4 (Prefix HKCU Root Store)",
+        description: "Installs the pinned public DigiCert Assured ID Root CA and cross-signed Trusted Root G4 into the Wine prefix's HKCU Root store (fixes Korean Battle.net Overwatch 0xE01300B0; never touches macOS Keychain).",
+        action: DependencyAction::DigiCertAssuredRoot,
     },
     DependencySpec {
         id: "vcredist-2013-x86",
@@ -480,6 +487,26 @@ pub(crate) fn provision_dependencies_with_downloader(
                     MACOS_FONT_REPLACEMENTS.len().to_string(),
                 );
             }
+            DependencyAction::DigiCertAssuredRoot => {
+                let blobs = digicert_assured_root_blobs()?;
+                let owned: Vec<(String, String)> = blobs
+                    .into_iter()
+                    .map(|(sha1_key, hex_blob)| {
+                        (
+                            format!(
+                                "HKCU\\Software\\Microsoft\\SystemCertificates\\Root\\Certificates\\{sha1_key}"
+                            ),
+                            hex_blob,
+                        )
+                    })
+                    .collect();
+                let entries: Vec<(&str, &str, &str, &str)> = owned
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), "Blob", "REG_BINARY", v.as_str()))
+                    .collect();
+                installation.apply_typed_registry_entries(&entries, Duration::from_secs(60))?;
+                receipt.insert("certificates".to_owned(), entries.len().to_string());
+            }
             DependencyAction::Installer {
                 file,
                 url,
@@ -658,9 +685,155 @@ pub(crate) fn download_https(url: &str, max_bytes: u64, output: &Path) -> Result
     Ok(())
 }
 
+// Pinned official public DigiCert certificates for Wine prefix HKCU Root store
+// (adapted from Recall's portable_korea.h, Apache-2.0). Never touches macOS Keychain.
+const DIGICERT_ASSURED_ROOT_B64: &str = concat!(
+    "MIIDtzCCAp+gAwIBAgIQDOfg5RfYRv6P5WD8G/AwOTANBgkqhkiG9w0BAQUFADBlMQswCQYDVQQG",
+    "EwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3d3cuZGlnaWNlcnQuY29tMSQw",
+    "IgYDVQQDExtEaWdpQ2VydCBBc3N1cmVkIElEIFJvb3QgQ0EwHhcNMDYxMTEwMDAwMDAwWhcNMzEx",
+    "MTEwMDAwMDAwWjBlMQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQL",
+    "ExB3d3cuZGlnaWNlcnQuY29tMSQwIgYDVQQDExtEaWdpQ2VydCBBc3N1cmVkIElEIFJvb3QgQ0Ew",
+    "ggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCtDhXO5EOAXLGH87dg+XESpa7cJpSIqvTO",
+    "9SA5KFhgDPiA2qkVlTJhPLWxKISKityfCgyDF3qPkKyK53lTXDGEKvYPmDI2dsze3Tyoou9q+yHy",
+    "UmHfnyDXH+Kx2f4YZNISW1/5WBg1vEfNoTb5a3/UsDg+wRvDjDPZ2C8Y/igPs6eD1sNuRMBhNZYW",
+    "/lmci3Zt1/GiSw0r/wty2p5g0I6QNcZ4VYcgoc/lbQrISXwxmDNsIumH0DJaoroTghHtORedmTpy",
+    "oeb6pNnVFzF1roV9Iq4/AUaG9ih5yLHa5FcXxH4cDrC0kqZWs72yl+2qp/C3xag/lRbQ/6GW6whf",
+    "GHdPAgMBAAGjYzBhMA4GA1UdDwEB/wQEAwIBhjAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBRF",
+    "66Kv9JLLgjEtUYunpyGd823IDzAfBgNVHSMEGDAWgBRF66Kv9JLLgjEtUYunpyGd823IDzANBgkq",
+    "hkiG9w0BAQUFAAOCAQEAog683+Lt8ONyc3pklL/3cmbYMuRCdWKuh+vy1dneVrOfzM4UKLkNl2Bc",
+    "EkxY5NM9g0lFWJc1aRqoR+pWxnmrEthngYTffwk8lOa4JiwgvT2zKIn3X/8i4peEH+ll74fg38Fn",
+    "SbNd67IJKusm7Xi+fT8r87cmNW1fiQG2SVufAQWbqz0lwcy2f8Lxb4bG+mRo64EtlOtCt/qMHt1i",
+    "8b5QZ7dsvfPxH2sMNgcWfzd8qVttevESRmCD1ycEvkvOl77DZypoEd+A5wwzZr8TDRRu838fYxAe",
+    "+o0bJW1sj6W3YQGx0qMmoRBxna3iw/nDmVG3KwcIzi7mULKn+gpFL6Lw8g=="
+);
+const DIGICERT_ASSURED_ROOT_SHA256: &str =
+    "3e9099b5015e8f486c00bcea9d111ee721faba355a89bcf1df69561e3dc6325c";
+const DIGICERT_ASSURED_ROOT_SHA1: &str = "0563B8630D62D75ABBC8AB1E4BDFB5A899B24D43";
+
+const DIGICERT_CROSS_SIGNED_G4_B64: &str = concat!(
+    "MIIFjTCCBHWgAwIBAgIQDpsYjvnQLefv21DiCEAYWjANBgkqhkiG9w0BAQwFADBlMQswCQYDVQQG",
+    "EwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3d3cuZGlnaWNlcnQuY29tMSQw",
+    "IgYDVQQDExtEaWdpQ2VydCBBc3N1cmVkIElEIFJvb3QgQ0EwHhcNMjIwODAxMDAwMDAwWhcNMzEx",
+    "MTA5MjM1OTU5WjBiMQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQL",
+    "ExB3d3cuZGlnaWNlcnQuY29tMSEwHwYDVQQDExhEaWdpQ2VydCBUcnVzdGVkIFJvb3QgRzQwggIi",
+    "MA0GCSqGSIb3DQEBAQUAA4ICDwAwggIKAoICAQC/5pBzaN675F1KPDAiMGkz7MKnJS7JIT3yithZ",
+    "wuEppz1Yq3aaza57G4QNxDAf8xukOBbrVsaXbR2rsnnyyhHS5F/WBTxSD1Ifxp4VpX6+n6lXFllV",
+    "cq9ok3DCsrp1mWpzMpTREEQQLt+C8weE5nQ7bXHiLQwb7iDVySAdYyktzuxeTsiT+CFhmzTrBcZe",
+    "7FsavOvJz82sNEBfsXpm7nfISKhmV1efVFiODCu3T6cw2Vbuyntd463JT17lNecxy9qTXtyOj4Da",
+    "tpGYQJB5w3jHtrHEtWoYOAMQjdjUN6QuBX2I9YI+EJFwq1WCQTLX2wRzKm6RAXwhTNS8rhsDdV14",
+    "Ztk6MUSaM0C/CNdaSaTC5qmgZ92kJ7yhTzm1EVgX9yRcRo9k98FpiHaYdj1ZXUJ2h4mXaXpI8OCi",
+    "EhtmmnTK3kse5w5jrubU75KSOp493ADkRSWJtppEGSt+wJS00mFt6zPZxd9LBADMfRyVw4/3IbKy",
+    "Ebe7f/LVjHAsQWCqsWMYRJUadmJ+9oCw++hkpjPRiQfhvbfmQ6QYuKZ3AeEPlAwhHbJUKSWJbOUO",
+    "UlFHdL4mrLZBdd56rF+NP8m800ERElvlEFDrMcXKchYiCd98THU/Y+whX8QgUWtvsauGi0/C1kVf",
+    "nSD8oR7FwI+isX4KJpn15GkvmB0t9dmpsh3lGwIDAQABo4IBOjCCATYwDwYDVR0TAQH/BAUwAwEB",
+    "/zAdBgNVHQ4EFgQU7NfjgtJxXWRM3y5nP+e6mK4cD08wHwYDVR0jBBgwFoAUReuir/SSy4IxLVGL",
+    "p6chnfNtyA8wDgYDVR0PAQH/BAQDAgGGMHkGCCsGAQUFBwEBBG0wazAkBggrBgEFBQcwAYYYaHR0",
+    "cDovL29jc3AuZGlnaWNlcnQuY29tMEMGCCsGAQUFBzAChjdodHRwOi8vY2FjZXJ0cy5kaWdpY2Vy",
+    "dC5jb20vRGlnaUNlcnRBc3N1cmVkSURSb290Q0EuY3J0MEUGA1UdHwQ+MDwwOqA4oDaGNGh0dHA6",
+    "Ly9jcmwzLmRpZ2ljZXJ0LmNvbS9EaWdpQ2VydEFzc3VyZWRJRFJvb3RDQS5jcmwwEQYDVR0gBAow",
+    "CDAGBgRVHSAAMA0GCSqGSIb3DQEBDAUAA4IBAQBwoL9DXFXnOF+go3QbPbYW1/e/Vwe9mqyhhyzs",
+    "hV6pGrsi+IcaaVQi7aSId229GhT0E0p6Ly23OO/0/4C5+KH38nLeJLxSA8hO0Cre+i1Wz/n096ww",
+    "epqLsl7Uz9FDRJtDIeuWcqFItJnLnU+nBgMTdydE1Od/6Fmo8L8vC6bp8jQ87PcDx4eo0kxAGTVG",
+    "amlUsLihVo7spNU96LHc/RzY9HdaXFSMb++hUD38dglohJ9vytsgjTVgHAIDyyCwrFigDkBjxZgi",
+    "wbJZ9VVrzyerbHbObyMt9H5xaiNrIv8SuFQtJ37YOtnwtoeW/VvRXKwYw02fc7cBqZ9Xql4o4rmU"
+);
+const DIGICERT_CROSS_SIGNED_G4_SHA256: &str =
+    "33846b545a49c9be4903c60e01713c1bd4e4ef31ea65cd95d69e62794f30b941";
+const DIGICERT_CROSS_SIGNED_G4_SHA1: &str = "A99D5B79E9F1CDA59CDAB6373169D5353F5874C6";
+
+fn digicert_assured_root_blobs() -> Result<Vec<(&'static str, String)>> {
+    let certs = [
+        (
+            DIGICERT_ASSURED_ROOT_SHA1,
+            DIGICERT_ASSURED_ROOT_SHA256,
+            DIGICERT_ASSURED_ROOT_B64,
+        ),
+        (
+            DIGICERT_CROSS_SIGNED_G4_SHA1,
+            DIGICERT_CROSS_SIGNED_G4_SHA256,
+            DIGICERT_CROSS_SIGNED_G4_B64,
+        ),
+    ];
+    let mut out = Vec::with_capacity(certs.len());
+    for (sha1_hex, expected_sha256, b64) in certs {
+        let der = decode_base64(b64)?;
+        let actual_sha256 = super::managed_files::sha256_bytes(&der)?;
+        if actual_sha256 != expected_sha256 {
+            return Err(invalid("embedded DigiCert certificate SHA-256 mismatch"));
+        }
+        let sha1_bytes = decode_hex_20(sha1_hex)?;
+        let mut blob = Vec::with_capacity(12 + 20 + 12 + der.len());
+        for word in [3u32, 1u32, 20u32] {
+            blob.extend_from_slice(&word.to_le_bytes());
+        }
+        blob.extend_from_slice(&sha1_bytes);
+        for word in [32u32, 1u32, der.len() as u32] {
+            blob.extend_from_slice(&word.to_le_bytes());
+        }
+        blob.extend_from_slice(&der);
+        let hex: String = blob.iter().map(|b| format!("{b:02x}")).collect();
+        out.push((sha1_hex, hex));
+    }
+    Ok(out)
+}
+
+fn decode_base64(input: &str) -> Result<Vec<u8>> {
+    let val = |c: u8| -> Option<u8> {
+        match c {
+            b'A'..=b'Z' => Some(c - b'A'),
+            b'a'..=b'z' => Some(c - b'a' + 26),
+            b'0'..=b'9' => Some(c - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let clean: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if clean.len() % 4 != 0 {
+        return Err(invalid("invalid base64 length"));
+    }
+    let mut out = Vec::with_capacity(clean.len() / 4 * 3);
+    for chunk in clean.chunks_exact(4) {
+        let a = val(chunk[0]).ok_or_else(|| invalid("invalid base64 byte"))?;
+        let b = val(chunk[1]).ok_or_else(|| invalid("invalid base64 byte"))?;
+        out.push((a << 2) | (b >> 4));
+        if chunk[2] != b'=' {
+            let c = val(chunk[2]).ok_or_else(|| invalid("invalid base64 byte"))?;
+            out.push((b << 4) | (c >> 2));
+            if chunk[3] != b'=' {
+                let d = val(chunk[3]).ok_or_else(|| invalid("invalid base64 byte"))?;
+                out.push((c << 6) | d);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn decode_hex_20(hex: &str) -> Result<[u8; 20]> {
+    if hex.len() != 40 {
+        return Err(invalid("expected 40-char SHA-1 hex string"));
+    }
+    let mut out = [0u8; 20];
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16)
+            .map_err(|_| invalid("invalid SHA-1 hex"))?;
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builds_verified_digicert_assured_root_blobs() {
+        let blobs = digicert_assured_root_blobs().unwrap();
+        assert_eq!(blobs.len(), 2);
+        assert_eq!(blobs[0].0, DIGICERT_ASSURED_ROOT_SHA1);
+        assert_eq!(blobs[1].0, DIGICERT_CROSS_SIGNED_G4_SHA1);
+        assert!(blobs[0].1.starts_with("030000000100000014000000"));
+        assert!(blobs[1].1.starts_with("030000000100000014000000"));
+    }
 
     #[test]
     fn expands_composite_dependencies_in_order_and_rejects_unknown() {

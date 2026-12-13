@@ -218,6 +218,17 @@ pub(crate) fn wine_reg_add_plan(
     name: &str,
     value: &str,
 ) -> CommandPlan {
+    wine_reg_add_typed_plan(wine, runtime, key, name, "REG_SZ", value)
+}
+
+pub(crate) fn wine_reg_add_typed_plan(
+    wine: &Path,
+    runtime: &WineSteamRuntime,
+    key: &str,
+    name: &str,
+    reg_type: &str,
+    value: &str,
+) -> CommandPlan {
     CommandPlan {
         program: wine.to_path_buf(),
         args: vec![
@@ -227,7 +238,7 @@ pub(crate) fn wine_reg_add_plan(
             OsString::from("/v"),
             OsString::from(name),
             OsString::from("/t"),
-            OsString::from("REG_SZ"),
+            OsString::from(reg_type),
             OsString::from("/d"),
             OsString::from(value),
             OsString::from("/f"),

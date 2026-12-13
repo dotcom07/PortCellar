@@ -195,3 +195,19 @@ store_id = "4000"
 title = "Garry's Mod"
 args_append = ["-nochromium"]
 notes = "Pass -nochromium to bypass embedded Chromium menu hangs under Wine on macOS (unverified by PortCellar)."
+
+[[entries]]
+store = "steam"
+store_id = "2357570"
+title = "Overwatch 2"
+recommended_backend = "dxmt"
+env = { ROSETTA_ADVERTISE_AVX = "1", WINEMAC_MOUSELOOK = "Overwatch.exe", WINEMAC_INPUT_VARIANT = "precise", DXMT_PREPARE_SHADERS = "1", DXMT_GPU_ERROR_DETAIL = "1", DXMT_GPU_LOST_EXIT = "Overwatch.exe", DXMT_METALFX_GPU_AFTER_HANG = "1" }
+notes = "DirectX 11 under DXMT with raw mouse input and Recall WineCX patches. For Korean Battle.net accounts, set PORTCELLAR_KOREAN_OVERWATCH=1 (enables WINEMAC_SCREEN_READBACK=1 and installs the prefix-only DigiCert Assured ID Root CA chain)."
+
+[[entries]]
+store = "battlenet"
+store_id = "overwatch"
+title = "Overwatch 2 (Battle.net)"
+recommended_backend = "dxmt"
+env = { ROSETTA_ADVERTISE_AVX = "1", WINEMAC_MOUSELOOK = "Overwatch.exe", WINEMAC_INPUT_VARIANT = "precise", DXMT_PREPARE_SHADERS = "1", DXMT_GPU_ERROR_DETAIL = "1", DXMT_GPU_LOST_EXIT = "Overwatch.exe", DXMT_METALFX_GPU_AFTER_HANG = "1" }
+notes = "Battle.net recipe provisions 4 GB LAA, direct WinHTTP proxy, clean WineBrowser env, Retina 192 DPI for Battle.net, and LeftOptionIsAlt for Overwatch. Set PORTCELLAR_KOREAN_OVERWATCH=1 for Korean accounts."
