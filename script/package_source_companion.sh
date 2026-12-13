@@ -35,7 +35,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 STAGE="$TMP_DIR/$NAME"
 mkdir -p "$STAGE"
 
-# 2. Extract ONLY the verified LGPL sources/wine subtree from crossover-sources-26.3.0.tar.gz.
+# 2. Extract ONLY the verified LGPL sources/wine and sources/vkd3d subtrees from crossover-sources-26.3.0.tar.gz.
 python3 "$REPO_ROOT/script/wine_sources.py" fetch-winecx "$CELLAR_ROOT" "$STAGE" core >/dev/null
 
 # 3. Verify that the WineCX core patch queue applies cleanly to a disposable copy.

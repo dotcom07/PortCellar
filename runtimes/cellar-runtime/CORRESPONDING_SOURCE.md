@@ -25,6 +25,8 @@ CrossOver GUI binaries) and no Apple D3DMetal files are included.
 | Component | Version | License | Upstream source |
 | --- | --- | --- | --- |
 | CodeWeavers LGPL Wine (`sources/wine`) | 26.3.0 (Wine 11.0) | LGPL-2.1-or-later | <https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz> (SHA-256 `ac99c8ca4b3848f3e81784135f023df266b61c2345726ea55a50b3e030dd6872`) |
+| CodeWeavers LGPL vkd3d (`sources/vkd3d`) | 1.18 (from 26.3.0 archive) | LGPL-2.1-or-later | <https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz> (SHA-256 `ac99c8ca4b3848f3e81784135f023df266b61c2345726ea55a50b3e030dd6872`) |
+| Liberation Fonts | 2.1.5 | OFL-1.1 | <https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz> (SHA-256 `7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0`) |
 | DXMT | v0.81 | LGPL-2.1-or-later (with embedded Zlib/MIT/LLVM Apache-2.0-with-LLVM-exception notices) | <https://github.com/3Shain/dxmt/tree/v0.81> |
 | DXVK-macOS | v1.10.3-20230507-repack | Zlib | <https://github.com/Gcenx/DXVK-macOS/releases/tag/v1.10.3-20230507-repack> |
 | Wine Mono | 10.4.1 | Mixed (MIT / GPL / LGPL; see `licenses/WineMono.txt`) | <https://github.com/wine-mono/wine-mono/releases/tag/wine-mono-10.4.1> |
@@ -40,6 +42,6 @@ Wine loader, server, or Windows libraries are installed.
 The installed `licenses/` directory contains Wine's `AUTHORS`, `LICENSE`, and
 `COPYING.LIB`, `LGPL-3.0.txt`, `GPL-3.0.txt`, `MPL-2.0.txt`, `FreeType.txt`,
 `Libpng.txt`, `MoltenVK.txt`, `LLVM-Apache-2.0-Exception.txt`, `DXMT.txt`,
-`DXVK.txt`, `GStreamer.txt`, `SDL2.txt`, `WineMono.txt`, `WineGecko.txt`,
-`SupportLibraries.md`, and the exact per-file SHA-256 inventory in
-`licenses/libraries.tsv`.
+`DXVK.txt`, `vkd3d.txt`, `LiberationFonts.txt`, `GStreamer.txt`, `SDL2.txt`,
+`WineMono.txt`, `WineGecko.txt`, `SupportLibraries.md`, and the exact per-file
+SHA-256 inventory in `licenses/libraries.tsv`.

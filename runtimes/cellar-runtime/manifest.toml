@@ -8,7 +8,7 @@
 
 format_version = "cellar-runtime-manifest-v1"
 id = "cellar-wine-11.0-cx26"
-display_name = "Cellar Runtime (LGPL Wine 11.0 + DXMT + DXVK + MoltenVK)"
+display_name = "Cellar Runtime (LGPL Wine 11.0 + DXMT + DXVK + vkd3d + MoltenVK)"
 target_arch = "macos-arm64-rosetta"
 
 
@@ -45,6 +45,10 @@ sha256 = "476e59eccd974c3dc74510ea8a9d8d923684414ff1a67c3c76d919cc05eccbe3"
 url = "https://github.com/Gcenx/DXVK-macOS/releases/download/v1.10.3-20230507-repack/dxvk-macOS-async-v1.10.3-20230507-repack-builtin.tar.gz"
 sha256 = "810b1e5caf8ce975b784fae866a130ad23fa0ea233b0e5609cbc4a45f3ef6f00"
 
+[inputs.fonts]
+url = "https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz"
+sha256 = "7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0"
+
 [components.dxmt]
 name = "DXMT"
 role = "Direct3D 10/11 to Apple Metal"
@@ -66,11 +70,17 @@ license = "Apache-2.0"
 repository = "https://github.com/KhronosGroup/MoltenVK"
 
 [components.vkd3d]
-name = "vkd3d"
-role = "Direct3D 12 to Vulkan"
+name = "vkd3d 1.18 (from CodeWeavers LGPL source archive)"
+role = "Direct3D 12 to Vulkan (libvkd3d-1, libvkd3d-shader-1, libvkd3d-utils-1)"
 license = "LGPL-2.1-or-later"
 repository = "https://gitlab.winehq.org/wine/vkd3d"
 default_backend_for = ["d3d12-open-source"]
+
+[components.fonts]
+name = "Liberation Fonts 2.1.5"
+role = "Open-source metric-compatible TrueType replacements for Arial, Times New Roman, and Courier New"
+license = "OFL-1.1"
+repository = "https://github.com/liberationfonts/liberation-fonts"
 
 [components.wine_mono]
 name = "Wine Mono"

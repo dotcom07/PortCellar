@@ -80,9 +80,9 @@ def apply(tree, queue, tier):
 def extract(cache, dest):
     archive = fetch(cache, WINE)
     dest.mkdir(parents=True, exist_ok=True)
-    if (dest / 'sources/wine').exists():
+    if (dest / 'sources/wine').exists() or (dest / 'sources/vkd3d').exists():
         raise ValueError(f'Refusing to overlay existing sources in {dest}')
-    subprocess.run(['tar', '-xf', archive, '-C', dest, 'sources/wine'], check=True)
+    subprocess.run(['tar', '-xf', archive, '-C', dest, 'sources/wine', 'sources/vkd3d'], check=True)
     return dest / 'sources/wine'
 
 

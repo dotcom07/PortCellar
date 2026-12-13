@@ -47,7 +47,8 @@ and corresponding-source obligations apply:
 | DXMT (`v0.81`, excluding `nvapi`/`nvngx`) | LGPL-2.1-or-later (includes Zlib DXVK util, MIT DXBCParser, and statically linked LLVM under Apache-2.0 WITH LLVM-exception) | <https://github.com/3Shain/dxmt/tree/v0.81> |
 | DXVK / DXVK-macOS (`v1.10.3-20230507-repack`) | Zlib | <https://github.com/doitsujin/dxvk> / <https://github.com/Gcenx/DXVK-macOS> |
 | MoltenVK | Apache-2.0 | <https://github.com/KhronosGroup/MoltenVK> |
-| vkd3d (optional source build) | LGPL-2.1-or-later | <https://gitlab.winehq.org/wine/vkd3d> |
+| vkd3d (`1.18`, built from `sources/vkd3d` in `crossover-sources-26.3.0.tar.gz`) | LGPL-2.1-or-later | <https://www.codeweavers.com/crossover/source> / <https://gitlab.winehq.org/wine/vkd3d> |
+| Liberation Fonts (`2.1.5`) | OFL-1.1 | <https://github.com/liberationfonts/liberation-fonts> |
 | GStreamer (`1.28.1`, 21 LGPL plugins + deps via Cerbero) | LGPL-2.1-or-later (plus BSD/MIT/Zlib deps; see `licenses/libraries.tsv`) | <https://gstreamer.freedesktop.org/> / <https://gstreamer.freedesktop.org/pkg/src/1.28.1/cerbero-1.28.1.tar.gz> |
 | SDL2 | Zlib | <https://www.libsdl.org/> |
 | Wine Mono (`10.4.1`) | MIT / GPL / LGPL (mixed upstream; see `licenses/WineMono.txt`) | <https://github.com/wine-mono/wine-mono/releases/tag/wine-mono-10.4.1> |

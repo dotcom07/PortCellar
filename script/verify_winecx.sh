@@ -20,6 +20,7 @@ for arch in i686 x86_64; do
 done
 x86_64-w64-mingw32-gcc -O2 "$testsrc/gecko.c" -o gecko.exe -lole32 -loleaut32 -luuid
 x86_64-w64-mingw32-gcc -O2 -I"$opt/vulkan-headers/include" "$testsrc/vulkan.c" -o vulkan.exe
+x86_64-w64-mingw32-gcc -O2 "$testsrc/d3d12.c" -o d3d12.exe -ldxguid -luuid
 clang -arch x86_64 -I"$opt/gstreamer/include/gstreamer-1.0" -I"$opt/glib/include/glib-2.0" -I"$opt/glib/lib/glib-2.0/include" "$testsrc/media.c" "$rt/lib/gst/libgstapp-1.0.0.dylib" "$rt/lib/gst/libgstreamer-1.0.0.dylib" "$rt/lib/gst/libglib-2.0.0.dylib" "$rt/lib/gst/libgobject-2.0.0.dylib" -Wl,-rpath,"$rt/lib/gst" -o media-probe
 DYLD_FALLBACK_LIBRARY_PATH="$rt/lib" ./media-probe "$rt/lib/gst/gstreamer-1.0/"*.dylib > media.log 2>&1
 cat media.log
@@ -40,6 +41,12 @@ grep -i 'wine-gecko.*xul.dll' gecko.log >/dev/null
 grep 'MSHTML document title passed' gecko.log
 for test in sound network; do "$rt/bin/wine" "$PWD/x86_64.exe" "$test"; done
 "$rt/bin/wine" "$PWD/vulkan.exe"
+"$rt/bin/wineserver" -w
+WINEDEBUG=+loaddll WINEDLLOVERRIDES="$WINEDLLOVERRIDES;d3d12=b" \
+  "$rt/bin/wine" "$PWD/d3d12.exe" > d3d12.log 2>&1
+grep -i 'Loaded .*libvkd3d-1.dll' d3d12.log
+grep 'D3D12 vkd3d device created' d3d12.log
+test -f "$rt/share/wine/fonts/LiberationSans-Regular.ttf"
 "$rt/bin/wineserver" -w
 for layer in dxmt dxvk; do
   PORTCELLAR_WINE_GRAPHICS="$layer" WINEDEBUG=+loaddll \

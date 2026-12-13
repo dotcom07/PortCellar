@@ -45,6 +45,18 @@ pub(crate) enum DependencyAction {
         max_bytes: u64,
         args: &'static [&'static str],
     },
+    /// Self-extracting archive whose first invocation unpacks into `extract_subdir`
+    /// below `drive_c`, followed by running `setup_exe` inside that extracted folder.
+    SelfExtractingInstaller {
+        file: &'static str,
+        url: &'static str,
+        max_bytes: u64,
+        extract_subdir: &'static str,
+        extract_args_prefix: &'static [&'static str],
+        target_flag_prefix: &'static str,
+        setup_exe: &'static str,
+        setup_args: &'static [&'static str],
+    },
     SystemDllCopy {
         file: &'static str,
         url: &'static str,
@@ -69,6 +81,34 @@ const CATALOG: &[DependencySpec] = &[
         name: "Core and CJK macOS Font Replacements",
         description: "Maps common Windows Latin and Korean/Japanese/Chinese font names to macOS system fonts in the Wine registry.",
         action: DependencyAction::FontReplacements,
+    },
+    DependencySpec {
+        id: "vcredist-2013-x86",
+        name: "Microsoft Visual C++ 2013 Redistributable (32-bit)",
+        description: "Official Microsoft VC++ 2013 (msvcr120/msvcp120) 32-bit runtime installer.",
+        action: DependencyAction::Installer {
+            file: "vcredist_2013_x86.exe",
+            url: "https://aka.ms/highdpimfc2013x86enu",
+            max_bytes: 32 * 1024 * 1024,
+            args: &["/install", "/quiet", "/norestart"],
+        },
+    },
+    DependencySpec {
+        id: "vcredist-2013-x64",
+        name: "Microsoft Visual C++ 2013 Redistributable (64-bit)",
+        description: "Official Microsoft VC++ 2013 (msvcr120/msvcp120) 64-bit runtime installer.",
+        action: DependencyAction::Installer {
+            file: "vcredist_2013_x64.exe",
+            url: "https://aka.ms/highdpimfc2013x64enu",
+            max_bytes: 32 * 1024 * 1024,
+            args: &["/install", "/quiet", "/norestart"],
+        },
+    },
+    DependencySpec {
+        id: "vcredist-2013",
+        name: "Microsoft Visual C++ 2013 Redistributable (x86 + x64)",
+        description: "Installs both 32-bit and 64-bit official Microsoft VC++ 2013 runtimes.",
+        action: DependencyAction::Meta(&["vcredist-2013-x86", "vcredist-2013-x64"]),
     },
     DependencySpec {
         id: "vcredist-x86",
@@ -97,6 +137,27 @@ const CATALOG: &[DependencySpec] = &[
         name: "Microsoft Visual C++ Redistributable (latest, x86 + x64)",
         description: "Installs both 32-bit and 64-bit official Microsoft VC++ runtimes.",
         action: DependencyAction::Meta(&["vcredist-x86", "vcredist-x64"]),
+    },
+    DependencySpec {
+        id: "vcredist-all",
+        name: "Microsoft Visual C++ Redistributables (2013 + 2015-2022, x86 + x64)",
+        description: "Installs both VC++ 2013 and VC++ 2015-2022 runtimes (32-bit and 64-bit).",
+        action: DependencyAction::Meta(&["vcredist-2013", "vcredist-latest"]),
+    },
+    DependencySpec {
+        id: "directx-june2010",
+        name: "Microsoft DirectX End-User Runtimes (June 2010)",
+        description: "Official Microsoft DirectX June 2010 redistributable providing legacy d3dx9, d3dx10, d3dx11_43, d3dcompiler_43, and xinput1_3 DLLs.",
+        action: DependencyAction::SelfExtractingInstaller {
+            file: "directx_Jun2010_redist.exe",
+            url: "https://download.microsoft.com/download/8/4/A/84A35BF1-DAFE-4AE8-82AF-AD2AE20B6B14/directx_Jun2010_redist.exe",
+            max_bytes: 128 * 1024 * 1024,
+            extract_subdir: "windows/temp/portcellar-dx2010",
+            extract_args_prefix: &["/Q"],
+            target_flag_prefix: "/T:",
+            setup_exe: "DXSETUP.exe",
+            setup_args: &["/silent"],
+        },
     },
     DependencySpec {
         id: "d3dcompiler-47-x64",
@@ -140,23 +201,51 @@ const CATALOG: &[DependencySpec] = &[
         },
     },
     DependencySpec {
+        id: "directx-legacy",
+        name: "DirectX Legacy Runtimes + d3dcompiler_47",
+        description: "Installs Microsoft DirectX June 2010 runtimes and d3dcompiler_47 (x86 + x64).",
+        action: DependencyAction::Meta(&["directx-june2010", "d3dcompiler-47"]),
+    },
+    DependencySpec {
         id: "game-launcher-base",
         name: "Common Game Launcher Dependencies",
         description: "Installs base-fonts, vcredist-latest, and d3dcompiler-47 into a container.",
         action: DependencyAction::Meta(&["base-fonts", "vcredist-latest", "d3dcompiler-47"]),
     },
+    DependencySpec {
+        id: "game-common-runtimes",
+        name: "Common Windows Game Runtimes (Fonts + VC++ 2013-2022 + DirectX)",
+        description: "Installs base-fonts, VC++ 2013 & 2015-2022 (x86/x64), DirectX June 2010, and d3dcompiler_47.",
+        action: DependencyAction::Meta(&["base-fonts", "vcredist-all", "directx-legacy"]),
+    },
 ];
 
 /// macOS CJK and Latin font replacement pairs applied by `base-fonts`.
+/// Targets either Liberation Fonts bundled in Cellar Wine (`share/wine/fonts/`)
+/// or preinstalled macOS system fonts.
 pub(crate) const MACOS_FONT_REPLACEMENTS: &[(&str, &str)] = &[
-    ("Arial", "Bitstream Vera Sans"),
-    ("Gulim", "NanumGothic"),
+    ("Arial", "Liberation Sans"),
+    ("Times New Roman", "Liberation Serif"),
+    ("Courier New", "Liberation Mono"),
+    ("Calibri", "Liberation Sans"),
+    ("Cambria", "Liberation Serif"),
+    ("Segoe UI", "Helvetica Neue"),
+    ("Consolas", "Menlo"),
+    ("Lucida Console", "Menlo"),
     ("Malgun Gothic", "Apple SD Gothic Neo"),
-    ("MS Gothic", "ヒラギノ角ゴ Pro W3"),
-    ("MS PGothic", "ヒラギノ角ゴ Pro W3"),
-    ("MS UI Gothic", "Ume UI Gothic"),
-    ("SimSun", "STSong"),
-    ("MingLiU", "LiSong Pro"),
+    ("Gulim", "Apple SD Gothic Neo"),
+    ("Dotum", "Apple SD Gothic Neo"),
+    ("Batang", "AppleMyungjo"),
+    ("MS Gothic", "Hiragino Sans"),
+    ("MS PGothic", "Hiragino Sans"),
+    ("MS UI Gothic", "Hiragino Sans"),
+    ("Meiryo", "Hiragino Sans"),
+    ("Yu Gothic", "Hiragino Sans"),
+    ("SimSun", "Songti SC"),
+    ("SimHei", "PingFang SC"),
+    ("Microsoft YaHei", "PingFang SC"),
+    ("MingLiU", "PingFang TC"),
+    ("PMingLiU", "PingFang TC"),
 ];
 
 pub fn list_dependencies() -> Vec<DependencyInfo> {
@@ -412,6 +501,72 @@ pub(crate) fn provision_dependencies_with_downloader(
                 receipt.insert("sha256".to_owned(), digest);
                 receipt.insert("exit_code".to_owned(), code.to_string());
             }
+            DependencyAction::SelfExtractingInstaller {
+                file,
+                url,
+                max_bytes,
+                extract_subdir,
+                extract_args_prefix,
+                target_flag_prefix,
+                setup_exe,
+                setup_args,
+            } => {
+                let cached = ensure_cached(&cache_dir, file, url, max_bytes, &fetch)?;
+                let digest = sha256(&cached)?;
+                installation
+                    .ensure_prefix_ready(Duration::from_secs(300), &AtomicBool::new(false))?;
+                let extract_dir = confined(
+                    installation.root(),
+                    &format!("prefix/drive_c/{extract_subdir}"),
+                )?;
+                if extract_dir.exists() {
+                    fs::remove_dir_all(&extract_dir)?;
+                }
+                fs::create_dir_all(&extract_dir)?;
+                let win_extract = format!(r"C:\{}", extract_subdir.replace('/', r"\"));
+                let mut extract_os_args: Vec<OsString> =
+                    extract_args_prefix.iter().map(OsString::from).collect();
+                extract_os_args.push(OsString::from(format!("{target_flag_prefix}{win_extract}")));
+                let extract_result = (|| -> Result<i32> {
+                    let extract_code = installation.install(
+                        &cached,
+                        &extract_os_args,
+                        Duration::from_secs(600),
+                    )?;
+                    if extract_code != 0 {
+                        return Err(invalid(format!(
+                            "dependency {} extraction exited with code {extract_code}",
+                            spec.id
+                        )));
+                    }
+                    let setup_path = confined(&extract_dir, setup_exe)?;
+                    if !setup_path.is_file() {
+                        return Err(invalid(format!(
+                            "dependency {} did not extract expected installer {setup_exe}",
+                            spec.id
+                        )));
+                    }
+                    let setup_os_args: Vec<OsString> =
+                        setup_args.iter().map(OsString::from).collect();
+                    let code = installation.install(
+                        &setup_path,
+                        &setup_os_args,
+                        Duration::from_secs(1800),
+                    )?;
+                    if code != 0 && code != 3010 {
+                        return Err(invalid(format!(
+                            "dependency {} installer exited with code {code}",
+                            spec.id
+                        )));
+                    }
+                    Ok(code)
+                })();
+                let _ = fs::remove_dir_all(&extract_dir);
+                let code = extract_result?;
+                receipt.insert("file".to_owned(), file.to_owned());
+                receipt.insert("sha256".to_owned(), digest);
+                receipt.insert("exit_code".to_owned(), code.to_string());
+            }
             DependencyAction::SystemDllCopy {
                 file,
                 url,
@@ -522,5 +677,21 @@ mod tests {
             ]
         );
         assert!(expand_dependencies(&["does-not-exist".into()]).is_err());
+
+        let common = expand_dependencies(&["game-common-runtimes".into()]).unwrap();
+        let common_ids: Vec<&str> = common.iter().map(|s| s.id).collect();
+        assert_eq!(
+            common_ids,
+            vec![
+                "base-fonts",
+                "vcredist-2013-x86",
+                "vcredist-2013-x64",
+                "vcredist-x86",
+                "vcredist-x64",
+                "directx-june2010",
+                "d3dcompiler-47-x86",
+                "d3dcompiler-47-x64",
+            ]
+        );
     }
 }

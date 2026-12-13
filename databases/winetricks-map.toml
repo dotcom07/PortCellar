@@ -11,13 +11,21 @@ format_version = 1
 
 [native_map]
 # Visual C++ runtimes
+vcrun2013 = "vcredist-2013"
 vcrun2015 = "vcredist-latest"
 vcrun2017 = "vcredist-latest"
 vcrun2019 = "vcredist-latest"
 vcrun2022 = "vcredist-latest"
 
-# Direct3D shader compiler
+# Direct3D shader compiler and DirectX June 2010 legacy helper DLLs
 d3dcompiler_47 = "d3dcompiler-47"
+d3dcompiler_43 = "directx-june2010"
+d3dx9 = "directx-june2010"
+d3dx9_43 = "directx-june2010"
+d3dx10 = "directx-june2010"
+d3dx11_43 = "directx-june2010"
+directx9 = "directx-june2010"
+xinput = "directx-june2010"
 
 # Windows Latin & CJK base fonts (mapped to macOS system fonts)
 corefonts = "base-fonts"
@@ -51,8 +59,6 @@ xact = "Game uses Microsoft XACT audio; Wine's built-in FAudio covers most title
 xact_x64 = "Game uses 64-bit Microsoft XACT audio; Wine's built-in FAudio covers most titles."
 dotnet40 = "Game requests .NET Framework 4.0; Wine Mono in the All-in-One bundle covers many titles."
 dotnet48 = "Game requests .NET Framework 4.8; Wine Mono in the All-in-One bundle covers many titles."
-d3dx9 = "Game requests legacy DirectX 9 helper DLLs (d3dx9_*)."
-d3dx11_43 = "Game requests legacy DirectX 11 helper DLL (d3dx11_43)."
 mf = "Game uses Windows Media Foundation cutscenes; PortCellar All-in-One bundles GStreamer with 200 playback plugins."
 quartz = "Game uses DirectShow cutscenes; PortCellar All-in-One bundles GStreamer with 200 playback plugins."
 wmp11 = "Game uses Windows Media Player codecs; PortCellar All-in-One bundles GStreamer playback codecs."

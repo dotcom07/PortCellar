@@ -145,12 +145,32 @@ def assemble(work, archives):
     mono = rt / 'share/wine/mono'
     mono.mkdir()
     subprocess.run(['tar', '-xf', archives['mono'], '-C', mono], check=True)
+    if 'fonts' in archives:
+        fonts_dir = rt / 'share/wine/fonts'
+        fonts_dir.mkdir(parents=True, exist_ok=True)
+        fonts_stage = work / 'fonts-stage'
+        fonts_stage.mkdir(exist_ok=True)
+        subprocess.run(['tar', '-xf', archives['fonts'], '-C', fonts_stage], check=True)
+        installed_fonts = 0
+        for ttf in sorted(fonts_stage.rglob('*.ttf')):
+            shutil.copy2(ttf, fonts_dir / ttf.name)
+            installed_fonts += 1
+        if installed_fonts == 0:
+            raise ValueError('No .ttf files found in fonts archive')
     for layer in ['dxmt', 'dxvk']:
         dest = lib / layer
         dest.mkdir()
         subprocess.run(['tar', '-xf', archives[layer], '-C', dest, '--strip-components', '1',
                         '--exclude', '*/aarch64-*', '--exclude', '*/nvapi*', '--exclude', '*/nvngx*'], check=True)
         (dest / 'component.toml').write_text(f'id = "{layer}"\nsha256 = "{sha(archives[layer])}"\n')
+    for win_dir in ('x86_64-windows', 'i386-windows'):
+        for vkd3d_dll in ('libvkd3d-1.dll', 'libvkd3d-shader-1.dll', 'libvkd3d-utils-1.dll'):
+            dll_path = rt / 'lib/wine' / win_dir / vkd3d_dll
+            if not dll_path.is_file():
+                raise ValueError(f'Missing built vkd3d DLL: lib/wine/{win_dir}/{vkd3d_dll}')
+            with dll_path.open('rb') as f:
+                if b'Wine builtin DLL' not in f.read(4096):
+                    raise ValueError(f'Missing Wine builtin signature on lib/wine/{win_dir}/{vkd3d_dll}')
     deduplicate_winemetal(rt)
     # Keep only runtime tools. Developer tools can link build-only dependencies.
     for file in (rt / 'bin').iterdir():

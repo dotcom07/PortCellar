@@ -32,7 +32,7 @@ jobs:
 
       - name: Install macOS WineCX cross-build prerequisites
         run: |
-          brew install bison flex m4 mingw-w64 pkg-config xz gnutls freetype sdl2 gstreamer glib vulkan-headers
+          brew install autoconf automake libtool bison flex m4 mingw-w64 pkg-config xz gnutls freetype sdl2 gstreamer glib vulkan-headers spirv-headers
           if [ "$(uname -m)" = "arm64" ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
             softwareupdate --install-rosetta --agree-to-license
           fi
