@@ -186,6 +186,13 @@ a problem. You don’t need an AI account to use the results.
 
 - **Development** · [Architecture and roadmap](docs/roadmap.md) · [Runtime contracts](docs/architecture/foundation-decisions.md) · [Compatibility DBs](databases/README.md) · [Wine patches](runtimes/wine/patches/README.md)
 
+## Sister project
+
+- **[PortConduit](https://github.com/dotcom07/PortConduit)** — A separate project for running general non-gaming Windows executables and local browser-to-Wine bridges on macOS (such as legacy web certificate and document viewers).
+  - **PortCellar** remains focused on Windows games on macOS (DXMT/D3DMetal, PC game stores such as Steam and Battle.net, and the game catalog).
+  - **PortConduit** focuses on general Windows EXEs and browser communication bridges.
+  - Both repositories are currently independent; sharing common Rust `crates/` (for Wine runtime download/verification, prefix lifecycle management, and registry rules) is planned as future work rather than an implemented dependency.
+
 ---
 
 PortCellar is available under [MIT or Apache 2.0](LICENSE). It does not include
