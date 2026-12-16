@@ -198,6 +198,14 @@ notes = "Pass -nochromium to bypass embedded Chromium menu hangs under Wine on m
 
 [[entries]]
 store = "steam"
+store_id = "1943950"
+title = "Escape the Backrooms"
+recommended_backend = "dxmt"
+args_append = ["-dx11"]
+notes = "Unreal Engine 4.27 title; the default Direct3D 12 path showed a black screen through vkd3d, so -dx11 is required for DXMT. Main menu rendering observed on 2026-12-16; gameplay, multiplayer and voice chat remain unverified."
+
+[[entries]]
+store = "steam"
 store_id = "2357570"
 title = "Overwatch 2"
 recommended_backend = "dxmt"
