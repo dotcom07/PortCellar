@@ -38,6 +38,20 @@ Building the wrapper requires `x86_64-w64-mingw32-gcc` (Homebrew `mingw-w64`).
 These settings live in [`recipe.toml`](recipe.toml) and [`shim.toml`](shim.toml);
 other launchers use the same [format](../README.md).
 
+With the bundled Cellar runtime, Steam and every game started from it use DXMT
+for Direct3D 10/11. Stock Wine keeps its own default. DXMT does not provide
+Direct3D 12, so a game that only supports Direct3D 12 needs another backend:
+choose one in PortCellar's library and start the game there. That choice does
+not apply to games started from the Steam window.
+
+Before Steam starts, PortCellar also writes the launch arguments from
+[`macos-overrides.toml`](../../databases/macos-overrides.toml) into the Steam
+launch options of each signed-in account, so **Play** in the Steam window uses
+them too. It never replaces options you set, and does not restore ones you
+change or remove. The previous file is kept as
+`localconfig.vdf.portcellar-backup`. After the first sign-in, quit Steam and
+open it again once so the options can be written.
+
 Exit Steam normally when possible. To stop all Wine processes in this
 dedicated environment from the project root, run
 

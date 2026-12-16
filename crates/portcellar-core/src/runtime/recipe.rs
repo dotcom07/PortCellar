@@ -22,7 +22,8 @@ pub(crate) struct Recipe {
     pub registry: Vec<RegistryValue>,
     #[serde(default)]
     pub dependencies: Vec<String>,
-    /// Optional preferred open-source graphics backend (`auto-64`, `dxmt`, `dxvk`, `wined3d`).
+    /// Optional preferred open-source graphics backend (`auto-64`, `bundled`, `dxmt`, `dxvk`,
+    /// `wined3d`). `bundled` uses DXMT only when the runtime ships it as a Wine builtin.
     #[serde(default)]
     pub graphics_backend: Option<String>,
     /// Stale lock/cache file paths below `drive_c` (using `/`) removed before each start.
@@ -132,7 +133,7 @@ impl Recipe {
         }
         confined(Path::new("/"), &client.replace('*', "x"))?;
         if let Some(backend) = self.graphics_backend.as_deref() {
-            if !matches!(backend, "auto-64" | "dxmt" | "dxvk" | "wined3d") {
+            if !matches!(backend, "auto-64" | "bundled" | "dxmt" | "dxvk" | "wined3d") {
                 return Err(invalid(format!(
                     "{} has unsupported graphics_backend: {backend}",
                     self.id

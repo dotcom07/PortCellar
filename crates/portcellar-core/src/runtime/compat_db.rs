@@ -760,6 +760,18 @@ fn normalize_store(store: &str) -> &str {
     }
 }
 
+/// Launch arguments PortCellar's own macOS overrides add, by Steam App ID.
+pub(crate) fn macos_steam_launch_args() -> Result<Vec<(String, String)>> {
+    let macos: MacosOverridesDoc = toml::from_str(MACOS_OVERRIDES_TOML)
+        .map_err(|e| invalid(format!("invalid macos-overrides.toml: {e}")))?;
+    Ok(macos
+        .entries
+        .into_iter()
+        .filter(|e| e.store == "steam" && !e.args_append.is_empty())
+        .map(|e| (e.store_id, e.args_append.join(" ")))
+        .collect())
+}
+
 /// Summary statistics for all statically embedded open-source compatibility databases.
 pub fn compat_db_stats() -> Result<CompatDbStats> {
     let db = LoadedCompatDb::load()?;

@@ -4,12 +4,13 @@
 use super::super::{
     bundle::{discover_graphics_layers, discover_runtime_bundles},
     cellar::CellarSpace,
-    compat_db::lookup_compat_fix,
+    compat_db::{lookup_compat_fix, macos_steam_launch_args},
     provision::provision_dependencies,
     recipe::{Recipe, RegistryValue},
     shim::{self, ShimDatabase},
 };
 use super::*;
+mod steam_options;
 use crate::{app_roots, state_root, EngineKind};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -241,14 +242,17 @@ fn set_steam_game_backend_in(state: &Path, app_id: &str, backend: Option<&str>) 
             )));
         }
     }
-    let path = steam_overrides_path(state);
+    replace_record(&steam_overrides_path(state), &record)
+}
+
+fn replace_record<T: Serialize>(path: &Path, record: &T) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let tmp = path.with_extension(format!("toml.{}", std::process::id()));
     let _ = fs::remove_file(&tmp);
-    write_record(&tmp, &record)?;
-    fs::rename(&tmp, &path)?;
+    write_record(&tmp, record)?;
+    fs::rename(&tmp, path)?;
     Ok(())
 }
 
@@ -368,6 +372,14 @@ fn open_with_extra_args_and_env(
     provision_registry(&installation, wine, app)?;
     let drive_c = confined(&installation.root, "prefix/drive_c")?;
     apply_recipe_prelaunch(&drive_c, recipe)?;
+    if recipe.id == "steam" {
+        // Missing launch options must not keep Steam from opening.
+        let written = macos_steam_launch_args()
+            .and_then(|wanted| steam_options::apply(state, &drive_c, &wanted));
+        if let Err(error) = written {
+            eprintln!("Could not update Steam launch options: {error}");
+        }
+    }
     let effective_graphics = backend_override.or(recipe.graphics_backend.as_deref());
     let graphics_plan = provision_launcher_graphics(state, wine, &client, effective_graphics)?;
     // The bootstrapper can replace itself twice (Steam: bootstrap, then x64).
@@ -574,7 +586,7 @@ pub(crate) fn provision_launcher_graphics(
     let has_winemetal = bundle.as_ref().is_some_and(|rt| rt.supports_dxmt_macdrv);
     if has_winemetal
         && bundle.as_ref().is_some_and(|rt| rt.id == CELLAR_WINE)
-        && matches!(mode, "auto-64" | "dxmt" | "dxvk")
+        && matches!(mode, "auto-64" | "bundled" | "dxmt" | "dxvk")
     {
         let layer = if mode == "dxvk" { "dxvk" } else { "dxmt" };
         return Ok(LauncherGraphicsPlan {
@@ -1009,6 +1021,23 @@ mod tests {
         let ov = plan.dll_overrides.expect("DXMT override");
         assert!(ov.contains("winemetal=b"));
         assert_eq!(fs::read(client_dir.join("d3d11.dll")).unwrap(), b"dxmt");
+
+        // Games never load DLLs from Steam's folder, so `bundled` copies nothing there.
+        fs::remove_file(client_dir.join("d3d11.dll")).unwrap();
+        let bundled = |wine: &Path| {
+            provision_launcher_graphics(&state, wine, &client_exe, Some("bundled")).unwrap()
+        };
+        assert_eq!(
+            bundled(&rt.join("bin/wine")),
+            LauncherGraphicsPlan::default()
+        );
+        assert!(!client_dir.join("d3d11.dll").exists());
+        let cellar = state.join("runtimes").join(CELLAR_WINE);
+        fs::create_dir_all(cellar.join("bin")).unwrap();
+        fs::write(cellar.join("bin/wine"), b"wine").unwrap();
+        fs::write(cellar.join("bin/wineserver"), b"WINEMSYNC").unwrap();
+        fs::write(cellar.join("runtime.toml"), "supports_dxmt_macdrv = true\n").unwrap();
+        assert_eq!(bundled(&cellar.join("bin/wine")).builtin, Some("dxmt"));
 
         // Without winemetal (stock Wine), auto-64 falls back to standalone DXVK.
         let stock = tmp.join("stock-wine/bin");

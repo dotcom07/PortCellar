@@ -1,6 +1,8 @@
 # Cellar Recipe: how PortCellar provisions Steam's dedicated prefix.
 id = "steam"
 name = "Steam"
+# Games started from the Steam window inherit this layer.
+graphics_backend = "bundled"
 
 [installer]
 url = "https://cdn.fastly.steamstatic.com/client/installer/SteamSetup.exe"

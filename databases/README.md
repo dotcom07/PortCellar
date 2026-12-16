@@ -11,6 +11,8 @@ and inspectable.
    edition-specific macOS profiles and observed evidence.
 2. **PortCellar macOS Overrides (`databases/macos-overrides.toml`)** — first-party
    macOS/Apple Silicon backend recommendations and Rosetta hints (MIT / Apache-2.0).
+   `args_append` of a Steam entry is also written to that game's
+   [Steam launch options](../components/steam/README.md#install-with-cellar).
 3. **External Community Reference Databases** (strictly separated from PortCellar
    verification; never proof of macOS playability alone):
    - **`databases/umu-protonfixes/index.toml`** — statically extracted via AST
