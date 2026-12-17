@@ -1,8 +1,6 @@
 use std::fs;
 use std::path::Path;
 
-const PE_READ_SIZE_CEILING: u64 = 256 * 1024 * 1024;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PeSummary {
     pub machine: Option<String>,
@@ -13,7 +11,7 @@ pub struct PeSummary {
 
 pub(crate) fn summarize_pe(path: &Path) -> Option<PeSummary> {
     let metadata = fs::metadata(path).ok()?;
-    if metadata.len() > PE_READ_SIZE_CEILING {
+    if metadata.len() > super::static_bin::pe_deep::MAX_PE_BYTES {
         return None;
     }
 

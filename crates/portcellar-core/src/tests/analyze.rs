@@ -17,6 +17,21 @@ fn pe_summary_detects_machine_subsystem_and_layers() {
 }
 
 #[test]
+fn reads_executables_over_256_mib() {
+    let path = std::env::temp_dir().join(format!("portcellar-large-pe-{}.exe", std::process::id()));
+    std::fs::write(&path, synthetic_pe_with_imports(&["d3d12.dll"])).unwrap();
+    // Sparse, so the test writes no real data.
+    let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    file.set_len(300 * 1024 * 1024).unwrap();
+
+    let backend = recommend_graphics_backend(&path);
+    let node = analyze_binary_file(&path, false);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(backend, GraphicsBackend::D3dMetal);
+    assert!(node.is_some());
+}
+
+#[test]
 fn slugify_keeps_analysis_paths_stable() {
     assert_eq!(
         slugify("The Binding of Isaac: Rebirth"),

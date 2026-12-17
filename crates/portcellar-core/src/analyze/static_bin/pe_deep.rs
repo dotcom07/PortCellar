@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-const MAX_PE_BYTES: u64 = 512 * 1024 * 1024;
+/// Some Unreal shipping executables are close to 500 MiB.
+pub(crate) const MAX_PE_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_IMPORT_MODULES: usize = 512;
 const MAX_IMPORTS_PER_MODULE: usize = 4096;
 const MAX_EXPORT_SAMPLE: usize = 64;

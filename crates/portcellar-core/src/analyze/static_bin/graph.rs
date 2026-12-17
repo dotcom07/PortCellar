@@ -1,5 +1,5 @@
 use super::disasm::{scan_pe_file_isa_hazards, IsaHazardSummary};
-use super::pe_deep::{parse_pe_bytes, DeepPeReport};
+use super::pe_deep::{parse_pe_bytes, DeepPeReport, MAX_PE_BYTES};
 use super::strings::{scan_bytes_strings, ExtractedStrings};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 
 const MAX_DLLS_ANALYZED: usize = 48;
 const MAX_SCAN_DEPTH: usize = 5;
-const MAX_FILE_READ: u64 = 256 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BinaryNode {
@@ -46,7 +45,7 @@ pub struct StaticGameReport {
 
 pub fn analyze_binary_file(path: &Path, include_strings: bool) -> Option<BinaryNode> {
     let meta = fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_FILE_READ {
+    if !meta.is_file() || meta.len() > MAX_PE_BYTES {
         return None;
     }
     let bytes = fs::read(path).ok()?;
