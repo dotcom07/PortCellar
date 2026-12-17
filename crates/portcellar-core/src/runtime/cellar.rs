@@ -2,6 +2,7 @@
 //! user-profile isolation, save backup, and post-install game detection.
 
 use super::managed_files::{confined, invalid, sha256, write_record};
+use super::ManagedInstallation;
 use crate::{analyze::pe, state_root, GraphicsBackend, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -73,6 +74,56 @@ impl CellarSpace {
 
     pub fn installations_dir(&self) -> PathBuf {
         self.root.join("installations")
+    }
+
+    /// List a container stored elsewhere (such as another drive) in this Cellar by linking
+    /// to it from `installations/`. Containers already stored there need no link.
+    pub fn link_installation(&self, installation: &ManagedInstallation) -> Result<()> {
+        let dir = self.installations_dir();
+        fs::create_dir_all(&dir)?;
+        let root = installation.root();
+        if root.parent() == Some(dir.canonicalize()?.as_path()) {
+            return Ok(());
+        }
+        let link = dir.join(installation.id());
+        // A container removed by hand leaves its link behind. A disconnected drive looks different:
+        // the folder that held the container is missing too.
+        if fs::read_link(&link)
+            .is_ok_and(|old| !old.exists() && old.parent().is_some_and(Path::exists))
+        {
+            fs::remove_file(&link)?;
+        }
+        match fs::symlink_metadata(&link) {
+            Ok(_) if fs::read_link(&link).is_ok_and(|target| target == root) => Ok(()),
+            Ok(_) => Err(invalid(format!(
+                "another game already uses the name {}; choose a different name",
+                installation.id()
+            ))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                Ok(std::os::unix::fs::symlink(root, &link)?)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub(crate) fn unlink_installation(&self, id: &str, root: &Path) -> Result<()> {
+        let link = self.installations_dir().join(id);
+        if fs::read_link(&link).is_ok_and(|target| target == root) {
+            fs::remove_file(link)?;
+        }
+        Ok(())
+    }
+
+    /// Targets of the links in `installations/`, including those on drives that are not connected.
+    pub(crate) fn linked_installations(&self) -> Vec<PathBuf> {
+        let mut targets: Vec<_> = fs::read_dir(self.installations_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| fs::read_link(entry.path()).ok())
+            .collect();
+        targets.sort();
+        targets
     }
 
     /// Ensure the top-level Cellar directories exist on disk.

@@ -90,6 +90,7 @@ printf 'save-v1' > "$WINEPREFIX/drive_c/users/player/Documents/MyGame/slot1.sav"
         name: "My Generic Game".into(),
         windows_exe: "MyGame.exe".into(),
         source_root: source.clone(),
+        move_source: false,
         wine: engine.join("bin/wine"),
         backend: GraphicsBackend::Auto,
         dxmt_root: None,
@@ -202,6 +203,7 @@ fn set_backend_switches_between_dxvk_d3dmetal_and_wined3d_with_pinning() {
         name: "Backend Switch App".into(),
         windows_exe: "App.exe".into(),
         source_root: source,
+        move_source: false,
         wine: engine.join("bin/wine"),
         backend: GraphicsBackend::Dxvk,
         dxmt_root: None,
@@ -285,4 +287,169 @@ fn cellar_space_discovers_runtime_bundles_d3dmetal_and_shared_steam_library() {
     let dummy_target = tmp.0.join("external");
     fs::create_dir_all(&dummy_target).unwrap();
     let _ = symlink(&dummy_target, tmp.0.join("ext-link"));
+}
+
+#[test]
+fn containers_on_another_drive_stay_listed_and_are_covered_by_uninstall() {
+    let tmp = TempDir::new("linked");
+    let source = tmp.0.join("GameSrc");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("App.exe"), synthetic_pe64()).unwrap();
+    let engine = tmp.0.join("engine/bin");
+    fs::create_dir_all(&engine).unwrap();
+    write_script(&engine.join("wine"), "exit 0\n");
+    write_script(&engine.join("wineserver"), "exit 0\n");
+    let req = GenericInstallationRequest {
+        id: "app".into(),
+        name: "App".into(),
+        windows_exe: "App.exe".into(),
+        source_root: source,
+        move_source: false,
+        wine: engine.join("wine"),
+        backend: GraphicsBackend::WineD3D,
+        dxmt_root: None,
+        dxvk_root: None,
+        d3dmetal_root: None,
+        windows_version: None,
+        launch_arguments: vec![],
+    };
+    let create = |parent: &str| {
+        fs::create_dir_all(tmp.0.join(parent)).unwrap();
+        ManagedInstallation::create_generic(&tmp.0.join(parent).join("app"), &req).unwrap()
+    };
+    let options = portcellar_core::UninstallOptions::default();
+    let cellar = CellarSpace::at(tmp.0.join("cellar"));
+    let link = cellar.installations_dir().join("app");
+
+    let first = create("drive-a/PortCellar");
+    cellar.link_installation(&first).unwrap();
+    assert_eq!(fs::read_link(&link).unwrap(), first.root());
+    let plan = portcellar_core::plan_uninstall(&cellar, &options);
+    assert!(plan.targets.iter().any(|t| t.path == first.root()));
+
+    // A disconnected drive keeps its name reserved and is never an uninstall target.
+    let second = create("drive-b/PortCellar");
+    fs::rename(tmp.0.join("drive-a"), tmp.0.join("unplugged")).unwrap();
+    assert!(cellar.link_installation(&second).is_err());
+    let plan = portcellar_core::plan_uninstall(&cellar, &options);
+    assert!(plan.preserved.contains(&first.root().to_path_buf()));
+    assert!(!plan.targets.iter().any(|t| t.path == first.root()));
+
+    // A container removed by hand frees its name once the drive is back.
+    fs::rename(tmp.0.join("unplugged"), tmp.0.join("drive-a")).unwrap();
+    fs::remove_dir_all(first.root()).unwrap();
+    cellar.link_installation(&second).unwrap();
+    assert_eq!(fs::read_link(&link).unwrap(), second.root());
+
+    // Containers already inside the Cellar need no link.
+    fs::remove_file(&link).unwrap();
+    let local = create("cellar/installations");
+    cellar.link_installation(&local).unwrap();
+    assert!(fs::symlink_metadata(&link).unwrap().is_dir());
+}
+
+#[test]
+fn a_moved_game_keeps_one_copy_and_returns_to_its_folder_on_delete() {
+    let tmp = TempDir::new("moved");
+    let source = tmp.0.join("Games/My Game");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("App.exe"), synthetic_pe64()).unwrap();
+    fs::write(source.join("d3d11.dll"), b"shipped-dll").unwrap();
+    let dxvk = tmp.0.join("dxvk");
+    for dir in ["x86_64-windows", "i386-windows"] {
+        fs::create_dir_all(dxvk.join(dir)).unwrap();
+        for dll in [
+            "d3d9.dll",
+            "d3d10.dll",
+            "d3d10_1.dll",
+            "d3d10core.dll",
+            "d3d11.dll",
+            "dxgi.dll",
+        ] {
+            fs::write(dxvk.join(dir).join(dll), format!("dxvk-{dll}")).unwrap();
+        }
+    }
+    let engine = tmp.0.join("engine/bin");
+    fs::create_dir_all(&engine).unwrap();
+    write_script(
+        &engine.join("wine"),
+        "case \"$1\" in wineboot.exe) mkdir -p \"$WINEPREFIX/drive_c\"; touch \"$WINEPREFIX/system.reg\";; reg.exe) ;; *) printf save > slot.sav;; esac\nexit 0\n",
+    );
+    write_script(&engine.join("wineserver"), "exit 0\n");
+    let mut req = GenericInstallationRequest {
+        id: "app".into(),
+        name: "App".into(),
+        windows_exe: "Missing.exe".into(),
+        source_root: source.clone(),
+        move_source: true,
+        wine: engine.join("wine"),
+        backend: GraphicsBackend::Dxvk,
+        dxmt_root: None,
+        dxvk_root: Some(dxvk),
+        d3dmetal_root: None,
+        windows_version: None,
+        launch_arguments: vec![],
+    };
+    fs::create_dir_all(tmp.0.join("PortCellar")).unwrap();
+    let root = tmp.0.join("PortCellar/app");
+    assert!(ManagedInstallation::create_generic(&root, &req).is_err());
+    req.windows_exe = "App.exe".into();
+
+    // Deleting before the first launch leaves the folder alone.
+    let unused = ManagedInstallation::create_generic(&root, &req).unwrap();
+    assert!(source.join("App.exe").is_file());
+    let report = unused.delete(false, Duration::from_secs(10)).unwrap();
+    assert!(report.returned_game.is_none());
+    assert!(source.join("App.exe").is_file());
+
+    // The folder moves on first launch and later launches do not need the original path.
+    ManagedInstallation::create_generic(&root, &req).unwrap();
+    for _ in 0..2 {
+        let game = ManagedInstallation::load(&root).unwrap();
+        assert_eq!(game.launch(Duration::from_secs(10)).unwrap(), 0);
+        assert!(!source.exists());
+        assert_eq!(
+            fs::read(root.join("stage/game/d3d11.dll")).unwrap(),
+            b"dxvk-d3d11.dll"
+        );
+    }
+
+    // Delete returns the shipped files and saves, and never overwrites a folder in the way.
+    fs::create_dir_all(&source).unwrap();
+    let game = ManagedInstallation::load(&root).unwrap();
+    let report = game.delete(false, Duration::from_secs(10)).unwrap();
+    let returned = tmp.0.join("Games/My Game 2");
+    assert_eq!(report.returned_game.as_deref(), Some(returned.as_path()));
+    assert_eq!(
+        fs::read(returned.join("d3d11.dll")).unwrap(),
+        b"shipped-dll"
+    );
+    assert!(!returned.join("dxgi.dll").exists());
+    assert_eq!(fs::read(returned.join("slot.sav")).unwrap(), b"save");
+    assert!(!root.exists());
+
+    // A copied game needs the original only until the copy is complete.
+    req.source_root = returned.clone();
+    req.move_source = false;
+    let copied = ManagedInstallation::create_generic(&root, &req).unwrap();
+    assert_eq!(copied.launch(Duration::from_secs(10)).unwrap(), 0);
+    fs::remove_dir_all(&returned).unwrap();
+    let copied = ManagedInstallation::load(&root).unwrap();
+    assert_eq!(copied.launch(Duration::from_secs(10)).unwrap(), 0);
+    copied.restore("d3d11.dll").unwrap();
+    assert_eq!(
+        fs::read(root.join("stage/game/d3d11.dll")).unwrap(),
+        b"shipped-dll"
+    );
+
+    // Copies made by earlier versions keep working.
+    let marker = root.join("stage/game/.portcellar-stage");
+    let old = fs::read_to_string(&marker).unwrap().replacen(
+        "\nsource=",
+        "\nsource_fingerprint=0123456789abcdef\nsource=",
+        1,
+    );
+    assert!(old.contains("source_fingerprint="));
+    fs::write(&marker, old).unwrap();
+    assert_eq!(copied.launch(Duration::from_secs(10)).unwrap(), 0);
 }

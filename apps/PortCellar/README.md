@@ -29,6 +29,22 @@ This build has no distribution signing, notarization or bundled runtime.
   support **Play**, per-container **Graphics Backend** switching (`Auto`,
   `WineD3D`, `DXMT`, `DXVK`, `D3DMetal`), and clean deletion with optional save
   backup.
+- **Add Game** runs its own copy of the game folder you choose. **Store In** sets
+  where that container lives. It defaults to a `PortCellar` folder on the game's
+  own drive when that is a writable local drive other than the Cellar's, and to
+  the Cellar otherwise; **Change…** picks any other folder. On the same APFS
+  drive the copy shares its blocks with the original, so it takes almost no
+  extra space. Other formats, such as exFAT, and a different drive need room for
+  a full second copy. The sheet shows how much and refuses when it does not fit.
+  When a second copy would be needed on the game's own drive, **Game Files**
+  offers **Move** instead. The folder moves into the container on first play, and
+  the game then changes its only copy. Deleting the game or uninstalling Cellar
+  puts the folder back, with its saves and without PortCellar's graphics files.
+  **Copy** needs the original folder only until the first play has copied it. You
+  can delete it afterwards, but then the container holds the last copy. Later
+  changes to the original, such as patches, do not reach the copy; add the game
+  again to use them. Games on a disconnected drive
+  leave **My Games** until the drive is connected again.
 - **Scan Folder** (⌘O) inspects a directory you choose. Search (⌘F) filters
   the current view. Refresh (⌘R) repeats the scan. Closing the app discards
   the folder selection. There is no background watcher or automatic import.
@@ -52,7 +68,8 @@ cargo run --locked -- game discover --root "/path/to/game folder"
 cargo run --locked -- game discover --modules modules
 ```
 
-The default reads managed records under the state root's `installations/`.
+The default reads managed records under the state root's `installations/`,
+including the links there to containers on other drives.
 It also reports an optional `windows_steam` array of client paths separately
 from games. The `managed_steam` flag indicates a completed Cellar setup.
 For other clients it checks `PORTCELLAR_STEAM_EXE`, then `PORTCELLAR_WINEPREFIX`,

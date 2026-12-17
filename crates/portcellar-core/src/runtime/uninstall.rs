@@ -95,6 +95,19 @@ pub(crate) fn plan_uninstall_with_home(
         }
     }
 
+    // Linked containers live on other drives. Remove only verified ones, and report the rest.
+    for root in cellar.linked_installations() {
+        if matches!(ManagedInstallation::discover(&root), Ok(Some(_))) {
+            targets.push(UninstallTarget {
+                kind: "installations".into(),
+                bytes: entry_bytes(&root),
+                path: root,
+            });
+        } else {
+            preserved.push(root);
+        }
+    }
+
     let saves_dir = cellar.saves_dir();
     if path_exists(&saves_dir) {
         if options.keep_saves {
@@ -159,29 +172,35 @@ pub(crate) fn execute_uninstall_with_home(
 
     let mut stopped_sessions = 0usize;
     let saves_dir = cellar.saves_dir();
+    let mut returned_games = Vec::new();
+    let mut containers = cellar.linked_installations();
     for container_parent in [cellar.installations_dir(), cellar.stores_dir()] {
-        if !container_parent.is_dir() {
-            continue;
-        }
         if let Ok(entries) = fs::read_dir(&container_parent) {
-            for entry in entries.flatten() {
-                let root = entry.path();
-                if !root.is_dir() {
-                    continue;
-                }
-                if let Ok(inst) = ManagedInstallation::load(&root) {
-                    if inst.stop(Duration::from_secs(10)).is_ok() {
-                        stopped_sessions += 1;
-                    }
-                    if options.keep_saves {
-                        let id = root
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or("container");
-                        let _ = backup_container_saves(&root, id, &saves_dir);
-                    }
-                }
+            containers.extend(entries.flatten().map(|entry| entry.path()));
+        }
+    }
+    for root in containers {
+        // Links themselves are refused here; their targets are listed above.
+        if let Ok(inst) = ManagedInstallation::load(&root) {
+            if inst.stop(Duration::from_secs(10)).is_ok() {
+                stopped_sessions += 1;
             }
+            if options.keep_saves {
+                let id = root
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("container");
+                let _ = backup_container_saves(&root, id, &saves_dir);
+            }
+        }
+        if let Some(game) = ManagedInstallation::return_moved_game(&root)? {
+            if game.starts_with(cellar.root()) {
+                return Err(invalid(format!(
+                    "move {} out of PortCellar's data folder first; it is the only copy of that game",
+                    game.display()
+                )));
+            }
+            returned_games.push(game);
         }
     }
 
@@ -216,6 +235,7 @@ pub(crate) fn execute_uninstall_with_home(
     }
 
     let mut preserved = plan.preserved;
+    preserved.extend(returned_games);
     if options.keep_saves && saves_dir.is_dir() && !preserved.contains(&saves_dir) {
         preserved.push(saves_dir);
     }

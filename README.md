@@ -71,7 +71,9 @@ can also run `portcellar update --confirm` or re-run the installer with
 
 **Clean uninstall:** Open **Cellar → Settings → Runtime → Uninstall Cellar…**
 to remove the app along with its runtimes, Wine prefixes, caches, preferences,
-and saved state (preserving `saves/` by default). Or run the
+and saved state (preserving `saves/` by default). This includes PortCellar's
+copies of games added with **Add Game**. Connect any external drive that holds
+them first; containers on a disconnected drive are left there. Or run the
 [uninstaller script](script/uninstall.sh) from Terminal (set
 `PORTCELLAR_KEEP_SAVES=0` to also remove save backups):
 
@@ -126,7 +128,7 @@ cargo run --locked -- runtime setup --confirm
 ```
 
 Choose **Scan Folder** (⌘O) to look for games, **Add Game** to create an isolated
-container for a standalone/GOG folder, or install a managed PC game store directly
+container for a standalone/GOG folder on any connected drive, or install a managed PC game store directly
 from Cellar. Game discovery is read-only.
 
 ## Inspect from source

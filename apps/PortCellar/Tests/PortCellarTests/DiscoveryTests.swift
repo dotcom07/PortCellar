@@ -34,6 +34,25 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertTrue(result.entries.allSatisfy(\.isGenericManaged))
     }
 
+    func testStorageStaysInTheCellarUnlessTheGameIsOnAnotherDrive() {
+        let temporary = FileManager.default.temporaryDirectory
+        let fallback = temporary.appendingPathComponent("missing/installations")
+        XCTAssertEqual(AddGameSheet.suggestedStorage(for: temporary, default: fallback), fallback)
+        XCTAssertEqual(AddGameSheet.suggestedStorage(for: temporary.appendingPathComponent("none"), default: fallback), fallback)
+    }
+
+    func testMovingNeedsNoRoomForASecondCopy() {
+        XCTAssertTrue(AddGameSheet.CopyCost.shared.fits(moving: false))
+        XCTAssertFalse(AddGameSheet.CopyCost.shared.canMove)
+        let free = AddGameSheet.CopyCost.prefix
+        let tight = AddGameSheet.CopyCost.full(game: 1, free: free, canMove: true)
+        XCTAssertFalse(tight.fits(moving: false))
+        XCTAssertTrue(tight.message(moving: false).contains("Choose Move"))
+        XCTAssertTrue(tight.fits(moving: true))
+        let otherDrive = AddGameSheet.CopyCost.full(game: 1, free: free, canMove: false)
+        XCTAssertFalse(otherDrive.message(moving: false).contains("Choose Move"))
+    }
+
     func testSteamPathsAreOptionalAndSeparateFromGames() throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase

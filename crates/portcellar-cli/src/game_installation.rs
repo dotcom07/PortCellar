@@ -1,5 +1,5 @@
 use portcellar_core::{
-    provision_compat_dependencies, provision_dependencies, GameModuleCatalog,
+    provision_compat_dependencies, provision_dependencies, CellarSpace, GameModuleCatalog,
     GenericInstallationRequest, GraphicsBackend, InstallationRequest, ManagedInstallation,
     PortCellarError, Result,
 };
@@ -10,6 +10,16 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
+
+/// Keep a new container visible in the library wherever it is stored.
+fn listed(installation: ManagedInstallation) -> Result<ManagedInstallation> {
+    if let Err(err) = CellarSpace::open_default().link_installation(&installation) {
+        // It was created just now and holds only its binding record.
+        std::fs::remove_dir_all(installation.root())?;
+        return Err(err);
+    }
+    Ok(installation)
+}
 
 pub(crate) fn installation(args: &[String]) -> Result<()> {
     let operation = args
@@ -40,6 +50,7 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             "--d3dmetal-root",
             "--windows-version",
             "--launch-arg",
+            "--move-source",
         ],
         "set-backend" => &[
             "--root",
@@ -98,7 +109,7 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
         }
         if matches!(
             key,
-            "--dry-run" | "--confirm" | "--backup-saves" | "--allow-winetricks"
+            "--dry-run" | "--confirm" | "--backup-saves" | "--allow-winetricks" | "--move-source"
         ) {
             if inline.is_some() {
                 return Err(error(format!("{key} does not take a value")));
@@ -145,6 +156,7 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             name: required("--name")?.into(),
             windows_exe: required("--exe")?.into(),
             source_root: required("--source-root")?.into(),
+            move_source: flags.contains("--move-source"),
             wine: required("--wine")?.into(),
             backend,
             dxmt_root: options.get("--dxmt-root").map(PathBuf::from),
@@ -153,7 +165,7 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             windows_version: options.get("--windows-version").cloned(),
             launch_arguments: launch_args,
         };
-        let installation = ManagedInstallation::create_generic(root, &request)?;
+        let installation = listed(ManagedInstallation::create_generic(root, &request)?)?;
         println!(
             "generic installation created: {}",
             installation.root().display()
@@ -176,7 +188,7 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             wine: required("--wine")?.into(),
             dxmt_root: options.get("--dxmt-root").map(PathBuf::from),
         };
-        let installation = ManagedInstallation::create(root, &catalog, &request)?;
+        let installation = listed(ManagedInstallation::create(root, &catalog, &request)?)?;
         println!("installation created: {}", installation.root().display());
         println!("prefix and staged game have not been prepared");
         return Ok(());
@@ -315,6 +327,9 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             }
             let report = installation.delete(flags.contains("--backup-saves"), timeout)?;
             println!("deleted: {}", report.removed_root.display());
+            if let Some(game) = report.returned_game {
+                println!("game folder returned to: {}", game.display());
+            }
             if let Some(backup) = report.save_backup {
                 println!("saves backed up to: {}", backup.display());
             }

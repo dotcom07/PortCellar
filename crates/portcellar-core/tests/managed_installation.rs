@@ -99,7 +99,7 @@ fn owned_plans_are_pure_and_execution_preserves_sources_and_saves() {
         b"original"
     );
     fs::write(f.request.source_root.join("Game.exe"), b"updated source").unwrap();
-    assert!(i.prepare().is_err());
+    i.prepare().unwrap();
     assert_eq!(
         fs::read(i.root().join("stage/game/save.dat")).unwrap(),
         b"save"

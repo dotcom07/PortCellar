@@ -280,3 +280,30 @@ pub(crate) fn restore(root: &Path, scope: &str, base: &Path, relative: &str) -> 
         }
     }
 }
+
+/// Digest of the file as the game shipped it, even after PortCellar replaced it.
+pub(crate) fn shipped_sha256(
+    root: &Path,
+    scope: &str,
+    base: &Path,
+    relative: &str,
+) -> Result<Option<String>> {
+    let (record, _) = change_paths(root, scope, relative)?;
+    if record.try_exists()? {
+        return Ok(read_record::<FileChange>(&record)?.original_sha256);
+    }
+    let target = confined(base, relative)?;
+    target.try_exists()?.then(|| sha256(&target)).transpose()
+}
+
+/// Undo every recorded replacement in `base`. Files changed since then are left as they are.
+pub(crate) fn restore_all(root: &Path, scope: &str, base: &Path) {
+    let Ok(entries) = fs::read_dir(root.join("recovery")) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if let Ok(change) = read_record::<FileChange>(&entry.path().join("change.toml")) {
+            let _ = restore(root, scope, base, &change.target);
+        }
+    }
+}

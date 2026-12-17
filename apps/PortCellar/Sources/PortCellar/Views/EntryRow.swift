@@ -107,7 +107,7 @@ struct EntryRow: View {
                         }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("Original game files stay untouched. PortCellar stops Wine and removes this container cleanly.")
+                        Text("This stops Wine and removes PortCellar's copy of the game. If you deleted the original folder, this copy is the last one. A folder that was moved here goes back to where it was.")
                     }
                 } else {
                     Button("Show in Finder", systemImage: "folder") {

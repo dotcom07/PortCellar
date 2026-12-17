@@ -103,6 +103,7 @@ fn cli_generic_create_provision_set_backend_and_clean_delete() {
             "--backend",
             "auto",
         ])
+        .env("PORTCELLAR_CELLAR_ROOT", &tmp.0)
         .status()
         .unwrap();
     assert!(status.success());

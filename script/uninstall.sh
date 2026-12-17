@@ -35,6 +35,15 @@ remove_entry() {
   fi
 }
 
+# A game moved into PortCellar has no other copy. The app and CLI return it; this script cannot.
+for container in "$CELLAR_ROOT"/installations/*; do
+  if [ -d "$container/stage/game" ] && grep -q '^moved = true$' "$container/.portcellar-installation.toml" 2>/dev/null; then
+    echo "error: $container holds a game folder that was moved into PortCellar." >&2
+    echo "Delete that game in the app first, or uninstall from Settings; both return the folder." >&2
+    exit 1
+  fi
+done
+
 if [ "$DRY_RUN" != "1" ]; then
   if pgrep -f "PortCellar.app/Contents/MacOS/PortCellar" >/dev/null 2>&1; then
     osascript -e 'tell application "PortCellar" to quit' >/dev/null 2>&1 || true
@@ -69,6 +78,16 @@ do
 done
 
 if [ -d "$CELLAR_ROOT" ]; then
+  # Games stored on other drives are linked from installations/.
+  for link in "$CELLAR_ROOT"/installations/*; do
+    [ -L "$link" ] || continue
+    container="$(readlink "$link")"
+    if [ -f "$container/.portcellar-installation.toml" ]; then
+      remove_entry "$container"
+    else
+      echo "not connected, left in place: $container"
+    fi
+  done
   for sub in runtimes cache stores installations library d3dmetal analysis drafts local; do
     remove_entry "$CELLAR_ROOT/$sub"
   done

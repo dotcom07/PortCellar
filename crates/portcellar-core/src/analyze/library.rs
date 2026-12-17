@@ -189,6 +189,16 @@ pub fn discover_games(folder: Option<&Path>) -> Result<GameDiscovery> {
         return Err(std::io::Error::from(std::io::ErrorKind::NotADirectory).into());
     }
     let mut pending = vec![(root.clone(), 0)];
+    if folder.is_none() {
+        // Containers stored on other drives; a drive that is not connected hides its games.
+        pending.extend(
+            CellarSpace::at(state_root())
+                .linked_installations()
+                .into_iter()
+                .filter(|path| path.is_dir())
+                .map(|path| (path, 1)),
+        );
+    }
     let mut remaining = 25_000;
     'scan: while let Some((dir, depth)) = pending.pop() {
         if result.entries.len() >= MAX_RESULTS {

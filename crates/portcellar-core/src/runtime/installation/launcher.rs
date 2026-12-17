@@ -842,6 +842,7 @@ fn setup(
             None,
             None,
             shared_g.as_deref(),
+            false,
         )?
     };
     let _lock = installation.acquire()?;

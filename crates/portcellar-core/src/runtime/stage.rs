@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-const STAGE_MARKER: &str = ".portcellar-stage";
+pub(crate) const STAGE_MARKER: &str = ".portcellar-stage";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameRuntimeStage {
@@ -37,11 +37,11 @@ pub(crate) fn prepare_game_runtime_stage_at(
             "source and stage must not overlap".into(),
         ));
     }
-    validate_artifacts(profile, &source_root)?;
-
+    // A finished copy stands on its own; the source may have changed or be gone.
     if stage_is_ready(&stage, profile, &source_root) && !env_flag("PORTCELLAR_STAGE_REFRESH") {
         return Ok(());
     }
+    validate_artifacts(profile, &source_root)?;
 
     if stage.game_root.try_exists()? {
         return Err(PortCellarError::Message(format!(
@@ -57,6 +57,7 @@ pub(crate) fn prepare_game_runtime_stage_at(
     let result = (|| -> Result<()> {
         let marker = stage_marker(profile, &source_root)?;
         copy_tree(&source_root, &pending.game_root)?;
+        verify_copy(&source_root, &pending.game_root)?;
         install_artifacts(profile, &pending.game_root)?;
         apply_binary_patches(profile, &pending.game_root)?;
         fs::write(pending.game_root.join(STAGE_MARKER), marker)?;
@@ -316,10 +317,14 @@ fn stage_is_ready(stage: &GameRuntimeStage, profile: &dyn GameProfile, source_ro
     let Ok(expected_marker) = stage_marker(profile, source_root) else {
         return false;
     };
-    if fs::read_to_string(stage.game_root.join(STAGE_MARKER))
-        .ok()
-        .as_deref()
-        != Some(expected_marker.as_str())
+    let Ok(marker) = fs::read_to_string(stage.game_root.join(STAGE_MARKER)) else {
+        return false;
+    };
+    // Markers written by earlier versions also recorded the source contents.
+    if !marker
+        .lines()
+        .filter(|line| !line.starts_with("source_fingerprint="))
+        .eq(expected_marker.lines())
     {
         return false;
     }
@@ -378,31 +383,40 @@ fn stage_marker(profile: &dyn GameProfile, source_root: &Path) -> Result<String>
         .collect::<Vec<_>>()
         .join("\n");
     Ok(format!(
-        "app_id={}\nprofile_version={}\nwindows_exe={}\nsource={}\nsource_fingerprint={}\n{}\n{}\n",
+        "app_id={}\nprofile_version={}\nwindows_exe={}\nsource={}\n{}\n{}\n",
         profile.app_id(),
         profile.runtime_profile_version(),
         profile.windows_exe(),
         source_root.display(),
-        tree_fingerprint(source_root)?,
         artifacts,
         patches
     ))
 }
 
-fn tree_fingerprint(root: &Path) -> Result<String> {
+/// Every source file must have arrived with its full size.
+fn verify_copy(source: &Path, copy: &Path) -> Result<()> {
     let mut files = Vec::new();
-    collect_files(root, &mut files)?;
-    files.sort();
-
-    let mut hash = 0xcbf29ce484222325_u64;
+    collect_files(source, &mut files)?;
     for path in files {
-        let relative = path.strip_prefix(root).map_err(|error| {
-            PortCellarError::Message(format!("could not fingerprint staged file: {error}"))
-        })?;
-        hash_bytes(&mut hash, relative.to_string_lossy().as_bytes());
-        hash_bytes(&mut hash, &fs::read(&path)?);
+        // macOS keeps extended attributes in `._` files on formats such as exFAT.
+        if path
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with("._"))
+        {
+            continue;
+        }
+        let relative = path
+            .strip_prefix(source)
+            .map_err(|error| PortCellarError::Message(error.to_string()))?;
+        let size = fs::metadata(&path)?.len();
+        if !fs::metadata(copy.join(relative)).is_ok_and(|copied| copied.len() == size) {
+            return Err(PortCellarError::Message(format!(
+                "game file was not copied completely: {}",
+                relative.display()
+            )));
+        }
     }
-    Ok(format!("{hash:016x}"))
+    Ok(())
 }
 
 fn file_fingerprint(path: &Path) -> Result<String> {
@@ -411,14 +425,14 @@ fn file_fingerprint(path: &Path) -> Result<String> {
     Ok(format!("{hash:016x}"))
 }
 
-fn collect_files(current: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
+pub(crate) fn collect_files(current: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
     for entry in fs::read_dir(current)? {
         let entry = entry?;
         let path = entry.path();
         let file_type = entry.file_type()?;
         if file_type.is_symlink() {
             return Err(PortCellarError::Message(format!(
-                "refusing to fingerprint symlink: {}",
+                "refusing game folder with symlink: {}",
                 path.display()
             )));
         }

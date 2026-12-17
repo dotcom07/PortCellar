@@ -208,7 +208,7 @@ struct GraphicsBackendsView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             if let plan = uninstallPlan {
-                Text("This will stop running Wine sessions and permanently remove \(plan.targets.count) paths (\(formattedBytes(plan.totalBytes))), including macOS caches and preferences." + (keepSavesOnUninstall ? " Save backups in saves/ will be preserved." : " Save backups will also be deleted."))
+                Text("This will stop running Wine sessions and permanently remove \(plan.targets.count) paths (\(formattedBytes(plan.totalBytes))), including PortCellar's copies of your games, macOS caches and preferences." + (keepSavesOnUninstall ? " Save backups in saves/ will be preserved." : " Save backups will also be deleted."))
             }
         }
         .confirmationDialog(

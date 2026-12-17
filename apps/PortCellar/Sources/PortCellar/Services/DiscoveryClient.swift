@@ -183,6 +183,7 @@ enum DiscoveryClient {
         name: String,
         exe: String,
         sourceRoot: String,
+        moveSource: Bool,
         wine: String,
         backend: String
     ) async throws {
@@ -195,7 +196,7 @@ enum DiscoveryClient {
             "--source-root", sourceRoot,
             "--wine", wine,
             "--backend", backend,
-        ])
+        ] + (moveSource ? ["--move-source"] : []))
     }
 
     private static func resolvedModulesPath() -> String {

@@ -1157,7 +1157,7 @@ fn print_help() {
     println!("  portcellar game discover [--root DIR | --modules DIR]");
     println!("  portcellar game profiles [--root PATH]");
     println!("  portcellar game installation create --root DIR --id ID --module MODULE --variant VARIANT --profile PROFILE --source-root DIR --wine FILE [--module-root DIR] [--dxmt-root DIR]");
-    println!("  portcellar game installation create-generic --root DIR --id ID --name NAME --exe REL.EXE --source-root DIR --wine FILE [--backend auto|dxmt|dxvk|vkd3d|d3dmetal|wined3d] [--dxmt-root DIR] [--dxvk-root DIR] [--d3dmetal-root DIR]");
+    println!("  portcellar game installation create-generic --root DIR --id ID --name NAME --exe REL.EXE --source-root DIR --wine FILE [--backend auto|dxmt|dxvk|vkd3d|d3dmetal|wined3d] [--dxmt-root DIR] [--dxvk-root DIR] [--d3dmetal-root DIR] [--move-source]");
     println!("  portcellar game installation set-backend --root DIR --backend BACKEND [--dxmt-root DIR] [--dxvk-root DIR] [--d3dmetal-root DIR]");
     println!(
         "  portcellar game installation provision --root DIR --dep ID [--dry-run | --confirm]"

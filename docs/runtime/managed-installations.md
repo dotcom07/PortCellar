@@ -33,6 +33,19 @@ the local payload directory. Use `--module-root` on create to select a
 different catalog. Creating a binding writes private state. Only the
 subsequent plan is read-only.
 
+`--root` can be on any connected drive. For a container outside the state root's
+`installations/`, create adds a link there so the library keeps listing it; an ID
+already in use is refused. Delete removes the link, and uninstall also removes
+linked containers on connected drives. The stage is copied with APFS clones when
+source and container share an APFS volume; otherwise it needs the full size again.
+
+`create-generic --move-source` avoids that second copy on one volume. The first
+prepare or launch renames the source folder to `stage/game/`; there is no
+untouched original afterwards. Delete and
+`portcellar uninstall` restore replaced graphics files and move the folder back,
+choosing a new name if the old path is taken. `script/uninstall.sh` refuses to
+run while a moved game remains.
+
 The parent must exist; creation refuses any existing installation directory
 and any parent already inside a managed installation.
 Wine must have a sibling `wineserver`. The source is a real local directory;
@@ -74,8 +87,9 @@ Launch runs in the foreground. To request a stop from a second shell, set
 `ROOT` there to the same absolute installation directory and run
 `cargo run -- game installation stop --root "${ROOT:?}"` from the repository root.
 
-Prepare copies the game and refuses refresh/replacement of a populated stage
-whose source fingerprint changed. Originals and saves remain intact. It does
+Prepare copies the game once and checks that every file arrived with its full
+size. A complete stage is reused without reading the source, which may since have
+changed or been deleted; it is never refreshed or replaced. Saves remain intact. It does
 not bootstrap the prefix or start the game; if a prefix exists, it can probe
 server quiescence. Launch prepares the prefix, applies typed module registry
 settings, installs architecture-selected DXMT files beside the selected

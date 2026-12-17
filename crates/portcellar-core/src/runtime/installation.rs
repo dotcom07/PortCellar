@@ -25,6 +25,7 @@ use std::{
     collections::BTreeMap,
     ffi::OsString,
     fs::{self, File, OpenOptions},
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
@@ -53,6 +54,8 @@ pub struct GenericInstallationRequest {
     pub name: String,
     pub windows_exe: String,
     pub source_root: PathBuf,
+    /// Move the game folder into the container on first use instead of copying it.
+    pub move_source: bool,
     pub wine: PathBuf,
     pub backend: GraphicsBackend,
     pub dxmt_root: Option<PathBuf>,
@@ -65,6 +68,8 @@ pub struct GenericInstallationRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeleteReport {
     pub removed_root: PathBuf,
+    /// Where a game folder that had been moved into the container was put back.
+    pub returned_game: Option<PathBuf>,
     pub save_backup: Option<PathBuf>,
 }
 
@@ -77,6 +82,9 @@ struct Binding {
     variant_id: String,
     profile_id: String,
     source_root: PathBuf,
+    /// `stage/game` is the original folder itself; `source_root` is where it came from.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    moved: bool,
     wine: PathBuf,
     wine_sha256: String,
     wineserver_sha256: String,
@@ -210,6 +218,7 @@ impl ManagedInstallation {
             dxvk,
             request.d3dmetal_root.as_deref(),
             None,
+            request.move_source,
         )
     }
 
@@ -218,7 +227,7 @@ impl ManagedInstallation {
         request: &InstallationRequest,
         profile: &GenericGameProfile,
     ) -> Result<Self> {
-        Self::create_from_profile_extended(root, request, profile, None, None, None)
+        Self::create_from_profile_extended(root, request, profile, None, None, None, false)
     }
 
     fn create_from_profile_extended(
@@ -228,6 +237,7 @@ impl ManagedInstallation {
         dxvk_root: Option<&Path>,
         d3dmetal_root: Option<&Path>,
         shared_drive_g: Option<&Path>,
+        moved: bool,
     ) -> Result<Self> {
         macos_execution()?;
         for value in [
@@ -272,6 +282,17 @@ impl ManagedInstallation {
                 "installation resources must not overlap the source or runtime",
             ));
         }
+        if moved {
+            if fs::metadata(&source)?.dev() != fs::metadata(&parent)?.dev() {
+                return Err(invalid(
+                    "a game can be moved only within one drive; store it on the game's drive or copy it",
+                ));
+            }
+            if !confined(&source, &profile.windows_exe().replace('\\', "/"))?.is_file() {
+                return Err(invalid("the game folder does not contain the executable"));
+            }
+            super::stage::collect_files(&source, &mut Vec::new())?;
+        }
         let dxmt_sha256 = dxmt_fingerprints(dxmt_root.as_deref(), profile.graphics_backend())?;
         let dxvk_sha256 = dxvk_fingerprints(dxvk_root.as_deref(), profile.graphics_backend())?;
         let d3dmetal_sha256 =
@@ -285,6 +306,7 @@ impl ManagedInstallation {
             variant_id: request.variant_id.clone(),
             profile_id: request.profile_id.clone(),
             source_root: source,
+            moved,
             wine_sha256: sha256(&wine)?,
             wineserver_sha256: sha256(&wineserver)?,
             wine,
@@ -309,7 +331,14 @@ impl ManagedInstallation {
                 .ok_or_else(|| invalid("installation has no parent"))?,
         )?;
         let (binding, profile) = Self::read_binding(&root)?;
-        let source = regular_directory(&binding.source_root)?;
+        let staged = confined(&root, "stage/game")?
+            .join(super::stage::STAGE_MARKER)
+            .is_file();
+        let source = if binding.moved || staged {
+            binding.source_root.clone()
+        } else {
+            regular_directory(&binding.source_root)?
+        };
         if source.starts_with(&root) || root.starts_with(&source) || binding.wine.starts_with(&root)
         {
             return Err(invalid("overlapping installation inputs"));
@@ -470,6 +499,7 @@ impl ManagedInstallation {
             variant_id: self.binding.variant_id.clone(),
             profile_id: self.binding.profile_id.clone(),
             source_root: self.binding.source_root.clone(),
+            moved: self.binding.moved,
             wine: self.binding.wine.clone(),
             wine_sha256: self.binding.wine_sha256.clone(),
             wineserver_sha256: self.binding.wineserver_sha256.clone(),
@@ -494,11 +524,11 @@ impl ManagedInstallation {
     /// Cleanly shut down, optionally back up saves, and delete the entire owned container
     /// with zero residue outside its root directory.
     pub fn delete(self, backup_saves: bool, timeout: Duration) -> Result<DeleteReport> {
-        self.delete_with_saves_root(
-            backup_saves,
-            &CellarSpace::open_default().saves_dir(),
-            timeout,
-        )
+        let cellar = CellarSpace::open_default();
+        let id = self.binding.id.clone();
+        let report = self.delete_with_saves_root(backup_saves, &cellar.saves_dir(), timeout)?;
+        cellar.unlink_installation(&id, &report.removed_root)?;
+        Ok(report)
     }
 
     pub(crate) fn delete_with_saves_root(
@@ -523,6 +553,7 @@ impl ManagedInstallation {
             .parent()
             .ok_or_else(|| invalid("installation has no parent"))?
             .to_path_buf();
+        let returned_game = Self::return_moved_game(&self.root)?;
         let removed_root = self.root.clone();
         let trash = parent.join(format!(
             ".portcellar-deleting-{}-{}",
@@ -537,8 +568,54 @@ impl ManagedInstallation {
         fs::remove_dir_all(&trash)?;
         Ok(DeleteReport {
             removed_root,
+            returned_game,
             save_backup,
         })
+    }
+
+    /// Put a moved game folder back where it came from, without the files PortCellar replaced.
+    /// The container holds its only copy, so this must succeed before the container is removed.
+    /// It reads only the binding: a changed Wine runtime must not strand the game.
+    pub(crate) fn return_moved_game(root: &Path) -> Result<Option<PathBuf>> {
+        #[derive(Deserialize)]
+        struct MovedSource {
+            #[serde(default)]
+            moved: bool,
+            source_root: PathBuf,
+        }
+        let Ok(record) = read_record::<MovedSource>(&root.join(BINDING)) else {
+            return Ok(None);
+        };
+        let game = confined(root, "stage/game")?;
+        if !record.moved || !game.is_dir() {
+            return Ok(None);
+        }
+        managed_files::restore_all(root, "game", &game);
+        let name = record
+            .source_root
+            .file_name()
+            .ok_or_else(|| invalid("moved game has no folder name"))?
+            .to_string_lossy()
+            .into_owned();
+        // The drive may be mounted under another name now; fall back to beside the container.
+        let mut failure = invalid("moved game has no original location");
+        for parent in [record.source_root.parent(), root.parent()]
+            .into_iter()
+            .flatten()
+        {
+            let target = (1..)
+                .map(|n| match n {
+                    1 => parent.join(&name),
+                    n => parent.join(format!("{name} {n}")),
+                })
+                .find(|path| fs::symlink_metadata(path).is_err())
+                .unwrap();
+            match fs::create_dir_all(parent).and_then(|()| fs::rename(&game, &target)) {
+                Ok(()) => return Ok(Some(target)),
+                Err(error) => failure = error.into(),
+            }
+        }
+        Err(failure)
     }
 
     /// Run an installer inside the owned prefix and return newly created Windows executables
@@ -945,6 +1022,14 @@ impl ManagedInstallation {
     }
 
     fn prepare_stage(&self) -> Result<()> {
+        if self.binding.moved {
+            let game = confined(&self.root, "stage/game")?;
+            if !game.try_exists()? {
+                fs::create_dir_all(confined(&self.root, "stage")?)?;
+                fs::rename(regular_directory(&self.binding.source_root)?, &game)?;
+            }
+            return Ok(());
+        }
         let stage = GameRuntimeStage {
             root: confined(&self.root, "stage")?,
             game_root: confined(&self.root, "stage/game")?,
@@ -1403,12 +1488,7 @@ impl ManagedInstallation {
             let relative = directory.join(name);
             let relative = utf8(&relative)?;
             let target = confined(&game, &relative)?;
-            let original = confined(&self.binding.source_root, &relative)?;
-            let original_sha = if original.try_exists()? {
-                Some(sha256(&original)?)
-            } else {
-                None
-            };
+            let original_sha = managed_files::shipped_sha256(&self.root, "game", &game, &relative)?;
             managed_files::replace(
                 &self.root,
                 "game",
@@ -1442,12 +1522,7 @@ impl ManagedInstallation {
             let source = confined(payload, &key)?;
             let relative = utf8(&directory.join(name))?;
             let target = confined(&game, &relative)?;
-            let original = confined(&self.binding.source_root, &relative)?;
-            let original_sha = if original.try_exists()? {
-                Some(sha256(&original)?)
-            } else {
-                None
-            };
+            let original_sha = managed_files::shipped_sha256(&self.root, "game", &game, &relative)?;
             managed_files::replace(
                 &self.root,
                 "game",

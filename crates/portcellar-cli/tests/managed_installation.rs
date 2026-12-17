@@ -10,6 +10,13 @@ use std::{
 fn cli(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_portcellar"))
         .args(args)
+        .env(
+            "PORTCELLAR_CELLAR_ROOT",
+            std::env::temp_dir().join(format!(
+                "portcellar-managed-cli-{}/state",
+                std::process::id()
+            )),
+        )
         .output()
         .unwrap()
 }
