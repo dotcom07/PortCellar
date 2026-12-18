@@ -768,3 +768,16 @@ target_base = "winecx-26.3.0"
 retire_when = "Upstream ntdll replaces a winetemp ntdll.so link that points at a moved runtime."
 reason = "Point the per-loader winetemp ntdll.so link at the current runtime, so a moved app or runtime does not fail with 'could not load ntdll.so'."
 test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 400
+id = "winecx-coreaudio-capture-authorization-timeout"
+path = "runtimes/wine/patches/winecx/coreaudio-capture-authorization-timeout.patch"
+sha256 = "a19a320c61695e3e3c474765cb6646580d267644600c4d332df1c7b079d6829b"
+subsystem = "audio"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "macOS answers microphone requests from Wine processes again, or upstream bounds the wait."
+reason = "Wait at most 5 seconds for a microphone permission answer. On macOS 27 the request from Wine shows no prompt and never returns, so a game that opens a capture stream at startup stays on its loading screen."
+test_record = "2026-12-19 reproduced the endless wait with a waveInOpen probe on macOS 27.3; verified clean git apply --no-index on winecx-26.3.0 after the existing queue."

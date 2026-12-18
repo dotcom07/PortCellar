@@ -1,0 +1,15 @@
+diff --git a/dlls/winecoreaudio.drv/authorization.m b/dlls/winecoreaudio.drv/authorization.m
+--- a/dlls/winecoreaudio.drv/authorization.m
++++ b/dlls/winecoreaudio.drv/authorization.m
+@@ -91,7 +91,10 @@
+             ret = granted ? 1 : 0;
+         }];
+ 
+-        dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
++        /* macOS 27 neither shows the prompt nor calls back for some hosted processes; without a
++         * bound the stream creation, and the program, waits forever. The stream works either way. */
++        if (dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)))
++            ret = -1;
+         dispatch_release(semaphore);
+         [[NSNotificationCenter defaultCenter] postNotificationName:WineDidShowPermissionDialogNotification
+                                                             object:nil];
