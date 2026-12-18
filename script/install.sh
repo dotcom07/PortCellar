@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | bash
 #
 # Environment:
-#   PORTCELLAR_VERSION      release tag or "latest" (default: v0.1.0-alpha.9)
+#   PORTCELLAR_VERSION      release tag or "latest" (default: v0.1.0-alpha.10)
 #   PORTCELLAR_VARIANT      all-in-one (bundled runtime) or lite (default: all-in-one)
 #   PORTCELLAR_INSTALL_DIR  destination folder (default: /Applications, or
 #                           ~/Applications when /Applications is not writable)
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 REPO="dotcom07/PortCellar"
-VERSION="${PORTCELLAR_VERSION:-v0.1.0-alpha.9}"
+VERSION="${PORTCELLAR_VERSION:-v0.1.0-alpha.10}"
 VARIANT="${PORTCELLAR_VARIANT:-all-in-one}"
 APP="PortCellar.app"
 BUNDLE_ID="org.portcellar.PortCellar"
@@ -31,7 +31,7 @@ if [ "$VERSION" = "latest" ]; then
     | /usr/bin/python3 -c 'import json,sys; rels=[r for r in json.load(sys.stdin) if not r.get("draft") and r.get("tag_name","").startswith("v")]; print(rels[0]["tag_name"] if rels else "")')"
   [ -n "$VERSION" ] || fail "could not resolve latest release tag from GitHub"
 fi
-case "$VERSION" in v[0-9]*) ;; *) fail "PORTCELLAR_VERSION must be a release tag such as v0.1.0-alpha.9 or 'latest'" ;; esac
+case "$VERSION" in v[0-9]*) ;; *) fail "PORTCELLAR_VERSION must be a release tag such as v0.1.0-alpha.10 or 'latest'" ;; esac
 
 if [ -n "${PORTCELLAR_INSTALL_DIR:-}" ]; then
   DEST="$PORTCELLAR_INSTALL_DIR"

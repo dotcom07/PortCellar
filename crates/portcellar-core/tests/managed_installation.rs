@@ -334,6 +334,27 @@ fn dxmt_selects_game_architecture_and_pins_every_payload_file() {
 }
 
 #[test]
+fn auto_backend_uses_dxmt_when_the_executable_shows_no_graphics_imports() {
+    let mut f = Fixture::new("dxmt-auto");
+    let payload = f.root.join("DXMT");
+    for arch in ["x32", "x64"] {
+        fs::create_dir_all(payload.join(arch)).unwrap();
+        for name in ["d3d10core.dll", "d3d11.dll", "dxgi.dll", "winemetal.dll"] {
+            fs::write(payload.join(arch).join(name), arch.as_bytes()).unwrap();
+        }
+    }
+    let mut pe = vec![0u8; 96];
+    pe[..2].copy_from_slice(b"MZ");
+    pe[60..64].copy_from_slice(&64u32.to_le_bytes());
+    pe[64..68].copy_from_slice(b"PE\0\0");
+    pe[68..70].copy_from_slice(&0x8664u16.to_le_bytes());
+    fs::write(f.request.source_root.join("Game.exe"), pe).unwrap();
+    f.request.dxmt_root = Some(payload);
+    let plan = f.create().launch_plan().unwrap();
+    assert!(plan.envs["WINEDLLOVERRIDES"].contains("d3d11,dxgi=n,b"));
+}
+
+#[test]
 fn module_registry_settings_reach_wine_as_typed_arguments() {
     let mut f = Fixture::new("registry");
     let path = f.root.join("modules/example/profiles/game.toml");

@@ -447,6 +447,9 @@ impl ManagedInstallation {
             GraphicsBackend::Dxmt if self.binding.dxvk_root.is_some() => GraphicsBackend::Dxvk,
             GraphicsBackend::Dxvk if self.binding.dxvk_root.is_some() => GraphicsBackend::Dxvk,
             GraphicsBackend::WineD3D => GraphicsBackend::WineD3D,
+            // No readable graphics imports (often a packed executable): DXMT replaces only the
+            // DXGI family, so Direct3D 9, DirectDraw and OpenGL games are unaffected.
+            GraphicsBackend::Auto if self.binding.dxmt_root.is_some() => GraphicsBackend::Dxmt,
             _ => GraphicsBackend::Auto,
         }
     }
