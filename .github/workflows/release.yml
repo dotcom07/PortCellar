@@ -48,6 +48,9 @@ jobs:
         with:
           components: rustfmt
 
+      - name: Install MinGW-w64 for the bundled shim wrappers
+        run: brew install mingw-w64
+
       - name: Run foundation formatting, Rust, Swift, and runtime script gates
         run: |
           cargo fmt --all -- --check

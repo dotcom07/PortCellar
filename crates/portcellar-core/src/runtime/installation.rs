@@ -18,7 +18,7 @@ pub(crate) use launcher::managed_steam_client;
 pub use launcher::{
     delete_application, get_steam_game_backend, install_application, install_windows_steam,
     launch_steam_game, managed_applications, managed_launcher_statuses, open_application,
-    open_windows_steam, set_steam_game_backend, LauncherStatus,
+    open_windows_steam, prebuild_shim_wrappers, set_steam_game_backend, LauncherStatus,
 };
 use serde::{Deserialize, Serialize};
 use std::{

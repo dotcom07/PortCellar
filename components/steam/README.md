@@ -34,7 +34,9 @@ Stock Wine draws Steam's sign-in window black. Before every start, Open wraps
 `steamwebhelper.exe` to add three flags
 (`--no-sandbox --in-process-gpu --disable-gpu`, main helper only), keeps Valve's
 binary as `steamwebhelper_real.exe`, and starts Steam with `-noverifyfiles`.
-Building the wrapper requires `x86_64-w64-mingw32-gcc` (Homebrew `mingw-w64`).
+The app build compiles the Shim wrappers into `Contents/Resources/shims`, so
+players need no compiler. Builds without them, such as `cargo run`, compile a
+wrapper at first use with `x86_64-w64-mingw32-gcc` (Homebrew `mingw-w64`).
 These settings live in [`recipe.toml`](recipe.toml) and [`shim.toml`](shim.toml);
 other launchers use the same [format](../README.md).
 

@@ -71,6 +71,9 @@ install -m 755 "$rust_bin" "$bundle/Contents/Helpers/portcellar"
 clang -arch x86_64 -arch arm64 -std=gnu2x -fblocks -O2 -Wall -Wextra -Werror -dynamiclib -mmacosx-version-min=14.0 \
     -install_name @rpath/libportcellar-metal-guard.dylib runtimes/metal-guard/metal_guard.c \
     -o "$bundle/Contents/Helpers/libportcellar-metal-guard.dylib"
+# Store-client compatibility wrappers, so players do not need MinGW-w64.
+rm -rf "$bundle/Contents/Resources/shims"
+"$rust_bin" runtime prebuild-shims "$bundle/Contents/Resources/shims" >/dev/null
 
 runtime_dest="$bundle/Contents/SharedSupport/Runtime"
 runtime_id=cellar-wine-11.0-cx26

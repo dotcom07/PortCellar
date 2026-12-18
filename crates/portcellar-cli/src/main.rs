@@ -11,7 +11,7 @@ use portcellar_core::{
 };
 use std::env;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 mod analyze_cmd;
@@ -276,6 +276,11 @@ fn run(args: Vec<OsString>) -> Result<()> {
                     );
                 }
             }
+            Ok(())
+        }
+        [area, cmd, out] if area == "runtime" && cmd == "prebuild-shims" => {
+            let count = portcellar_core::prebuild_shim_wrappers(Path::new(out))?;
+            println!("built {count} shim wrappers in {out}");
             Ok(())
         }
         [area, cmd, rest @ ..] if area == "runtime" && cmd == "setup-graphics" => {
@@ -1149,6 +1154,7 @@ fn print_help() {
     );
     println!("  portcellar runtime bind-d3dmetal --path DIR [--confirm --accept-apple-license]");
     println!("  portcellar runtime detect-d3dmetal [--json]");
+    println!("  portcellar runtime prebuild-shims <dir>");
     println!("  portcellar runtime unbind-d3dmetal --confirm");
     println!("  portcellar runtime rollback-d3dmetal --confirm");
     println!("  portcellar update [--check|--stage|--confirm] [--variant all-in-one|lite] [--app-path PATH] [--stable-only] [--force] [--json]");

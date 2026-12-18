@@ -55,6 +55,17 @@ const APPLICATIONS: [(&str, &str); 7] = [
     ),
 ];
 
+/// Compile every bundled application's shim wrappers into `directory`, for the app bundle.
+pub fn prebuild_shim_wrappers(directory: &Path) -> Result<usize> {
+    let mut built = std::collections::BTreeSet::new();
+    for (recipe, shims) in APPLICATIONS {
+        for rule in &Application::parse(recipe, shims)?.shims.rules {
+            built.insert(shim::compile_wrapper(rule, directory)?);
+        }
+    }
+    Ok(built.len())
+}
+
 struct Application {
     recipe: Recipe,
     shims: ShimDatabase,

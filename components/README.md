@@ -17,7 +17,9 @@ prefix. `open` applies the Shim before every start and holds the prefix lock
 until every Wine process in it has ended, including background services some
 launchers keep running. Stop a prefix with
 `cargo run --locked -- game installation stop --root .portcellar/stores/<id>`.
-Building Shim wrappers requires `x86_64-w64-mingw32-gcc` (Homebrew `mingw-w64`).
+The app build compiles the Shim wrappers into `Contents/Resources/shims`, so
+players need no compiler. Builds without them, such as `cargo run`, compile a
+wrapper at first use with `x86_64-w64-mingw32-gcc` (Homebrew `mingw-w64`).
 
 | ID | Launcher | Installer | Status |
 | --- | --- | --- | --- |

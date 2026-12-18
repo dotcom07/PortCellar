@@ -56,8 +56,8 @@ pub use dependencies::{
 pub use installation::{
     delete_application, get_steam_game_backend, install_application, install_windows_steam,
     launch_steam_game, managed_applications, managed_launcher_statuses, open_application,
-    open_windows_steam, set_steam_game_backend, DeleteReport, GenericInstallationRequest,
-    InstallationRequest, LauncherStatus, ManagedInstallation,
+    open_windows_steam, prebuild_shim_wrappers, set_steam_game_backend, DeleteReport,
+    GenericInstallationRequest, InstallationRequest, LauncherStatus, ManagedInstallation,
 };
 pub(crate) use installation::{managed_steam_client, reject_managed_path};
 pub use launch::{

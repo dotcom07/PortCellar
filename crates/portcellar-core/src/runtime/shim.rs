@@ -273,18 +273,41 @@ pub(crate) fn apply(
     Ok(active)
 }
 
-/// Compile the wrapper for `rule` with MinGW-w64, cached by rule digest.
+/// The wrapper for `rule`: the one compiled into the app bundle when PortCellar was built,
+/// else compiled here with MinGW-w64 and cached by rule digest.
 pub(crate) fn build_wrapper(rule: &ShimRule) -> Result<PathBuf> {
     rule.validate()?;
+    let marker = rule.marker()?;
+    let bundled = env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.parent()?.join("Resources/shims")));
+    if let Some(path) = bundled.and_then(|dir| wrapper_in(&dir, rule, &marker)) {
+        return Ok(path);
+    }
+    compile_wrapper(rule, &env::temp_dir().join("portcellar-shim"))
+}
+
+fn wrapper_in(directory: &Path, rule: &ShimRule, marker: &[u8]) -> Option<PathBuf> {
+    let path = directory.join(format!("{}.exe", rule.digest().ok()?));
+    fs::read(&path)
+        .is_ok_and(|bytes| contains_bytes(&bytes, marker))
+        .then_some(path)
+}
+
+/// Compile the wrapper for `rule` into `directory` as `<digest>.exe`, reusing a current one.
+pub(crate) fn compile_wrapper(rule: &ShimRule, directory: &Path) -> Result<PathBuf> {
+    rule.validate()?;
     let digest = rule.digest()?;
-    let directory = env::temp_dir().join("portcellar-shim");
-    fs::create_dir_all(&directory)?;
+    fs::create_dir_all(directory)?;
     let output = directory.join(format!("{digest}.exe"));
     let marker = rule.marker()?;
-    if fs::read(&output).is_ok_and(|bytes| contains_bytes(&bytes, &marker)) {
+    if wrapper_in(directory, rule, &marker).is_some() {
         return Ok(output);
     }
-    let source = directory.join("shim-wrapper.c");
+    // The source stays out of `directory`, which may be the app bundle's.
+    let scratch = env::temp_dir().join("portcellar-shim");
+    fs::create_dir_all(&scratch)?;
+    let source = scratch.join("shim-wrapper.c");
     fs::write(&source, WRAPPER_SOURCE)?;
     let append: String = rule.append.iter().map(|arg| format!(" {arg}")).collect();
     let env_encoded = rule.encoded_env();
@@ -326,6 +349,19 @@ reason = "test"
 "#
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn bundled_wrappers_are_used_only_with_the_rule_marker() {
+        let rule = &rules("--a").rules[0];
+        let dir = env::temp_dir().join(format!("portcellar-bundled-shims-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("{}.exe", rule.digest().unwrap()));
+        fs::write(&path, b"MZ stale wrapper").unwrap();
+        assert_eq!(wrapper_in(&dir, rule, &rule.marker().unwrap()), None);
+        fs::write(&path, [b"MZ ".as_slice(), &rule.marker().unwrap()].concat()).unwrap();
+        assert_eq!(wrapper_in(&dir, rule, &rule.marker().unwrap()), Some(path));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
