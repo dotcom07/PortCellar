@@ -1,0 +1,78 @@
+diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
+index 8cfc743..f6d9314 100644
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -2713,6 +2713,14 @@ - (BOOL) clippingCursor
+         return clipCursorHandler.clippingCursor;
+     }
+ 
++    /* The region the cursor is really held in while clipping. */
++    - (CGRect) effectiveCursorClipRect
++    {
++        if ([clipCursorHandler respondsToSelector:@selector(effectiveClipRect)])
++            return [clipCursorHandler effectiveClipRect];
++        return clipCursorHandler.cursorClipRect;
++    }
++
+     /*
+      * Mouselook
+      *
+@@ -3683,7 +3691,11 @@ - (void) handleMouseMove:(NSEvent*)anEvent
+ 
+                 // Assume cursor is pinned for now
+                 absolute = FALSE;
+-                if (!self.clippingCursor || CGRectContainsPoint(clipCursorHandler.cursorClipRect, computedPoint))
++                /* Test against where the cursor is really held, not the rect the game asked for: at the window's
++                   edge the next point was still inside the asked-for rect, so moves went out as absolute ones to the
++                   same place. The 1-point inset counts a cursor resting just inside the edge as pinned. */
++                if (!self.clippingCursor ||
++                    CGRectContainsPoint(CGRectInset([self effectiveCursorClipRect], 1, 1), computedPoint))
+                 {
+                     const CGRect* rects;
+                     NSUInteger count, i;
+diff --git a/dlls/winemac.drv/cocoa_cursorclipping.h b/dlls/winemac.drv/cocoa_cursorclipping.h
+index 8912714..3e41b16 100644
+--- a/dlls/winemac.drv/cocoa_cursorclipping.h
++++ b/dlls/winemac.drv/cocoa_cursorclipping.h
+@@ -41,6 +41,9 @@ - (void) setRetinaMode:(BOOL)mode;
+      */
+     - (BOOL) setCursorPosition:(CGPoint)pos;
+ 
++    /* Alloy: if provided, the region the cursor is actually held in, when that can be smaller than cursorClipRect. */
++    - (CGRect) effectiveClipRect;
++
+ @end
+ 
+ 
+diff --git a/dlls/winemac.drv/cocoa_cursorclipping.m b/dlls/winemac.drv/cocoa_cursorclipping.m
+index b6151a2..b24e1b6 100644
+--- a/dlls/winemac.drv/cocoa_cursorclipping.m
++++ b/dlls/winemac.drv/cocoa_cursorclipping.m
+@@ -494,9 +494,26 @@ - (BOOL) stopClippingCursor
+         return TRUE;
+     }
+ 
++    /* Alloy: macOS confines the cursor to the part of the game's rect that lies in the window (see
++     * rectForScreenRect:inWindow:), which is smaller than cursorClipRect when a game clips to its whole monitor or to
++     * a rect a little larger than its window. Read back from the window, so it follows the window as it moves. */
++    - (CGRect) effectiveClipRect
++    {
++        NSWindow *window = [NSApp windowWithWindowNumber:clippingWindowNumber];
++        NSRect confined = window ? [window mouseConfinementRect] : NSZeroRect;
++        CGRect effective;
++
++        if (NSIsEmptyRect(confined))
++            return cursorClipRect;
++        confined = [window convertRectToScreen:confined];
++        [[WineApplicationController sharedController] flipRect:&confined];
++        effective = CGRectIntersection(cursorClipRect, NSRectToCGRect(confined));
++        return CGRectIsEmpty(effective) ? cursorClipRect : effective;
++    }
++
+     - (void) clipCursorLocation:(CGPoint*)location
+     {
+-        clip_cursor_location(cursorClipRect, location);
++        clip_cursor_location([self effectiveClipRect], location);
+     }
+ 
+     - (void) setRetinaMode:(BOOL)mode

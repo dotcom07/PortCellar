@@ -1,0 +1,43 @@
+diff --git a/dlls/mountmgr.sys/diskarb.c b/dlls/mountmgr.sys/diskarb.c
+index 8c81d67..2811b91 100644
+--- a/dlls/mountmgr.sys/diskarb.c
++++ b/dlls/mountmgr.sys/diskarb.c
+@@ -96,6 +96,38 @@ static void appeared_callback( DADiskRef disk, void *context )
+         goto done;
+     }
+ 
++    /* Other disks are not shown to Windows programs unless asked for: looking at one (its label file, its
++     * properties) is a read of the person's external drive, which macOS asks them about in the name of the app
++     * that started the game. WINE_MOUNTED_VOLUMES: unset or empty = only the startup disk; "all" = every volume, as
++     * Wine does by itself; else mount points separated by ':'. A game on another disk is still reached through Z:. */
++    if (strcmp( mount_point, "/" ))
++    {
++        const char *shown = getenv( "WINE_MOUNTED_VOLUMES" );
++        BOOL show = FALSE;
++
++        if (shown && !strcmp( shown, "all" )) show = TRUE;
++        else if (shown)
++        {
++            size_t len = strlen( mount_point );
++            const char *p = shown;
++
++            while (*p)
++            {
++                const char *end = strchr( p, ':' );
++                size_t n = end ? (size_t)(end - p) : strlen( p );
++
++                if (n == len && !memcmp( p, mount_point, len )) { show = TRUE; break; }
++                p += n;
++                if (*p == ':') p++;
++            }
++        }
++        if (!show)
++        {
++            TRACE( "ignoring volume %s: not in WINE_MOUNTED_VOLUMES\n", device );
++            goto done;
++        }
++    }
++
+     if (CFURLCopyResourcePropertyForKey( volume_url, kCFURLVolumeIsBrowsableKey, &ref, NULL ))
+     {
+         Boolean is_browsable = CFBooleanGetValue( ref );

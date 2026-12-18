@@ -79,6 +79,11 @@ archive and PortCellar patch queue.
   text is retained in `runtimes/cellar-runtime/licenses/Recall-NOTICE.txt` and
   MIT Media Lab KEMAR HRTF attribution in
   `runtimes/cellar-runtime/licenses/MIT-KEMAR-HRTF.txt`.
+- The WineCX patches `runtimes/wine/patches/winecx/alloy-*.patch` are adapted
+  from the Wine changes in [Alloy](https://github.com/FlakeIdea/alloy) by Flake,
+  published under Wine's LGPL-2.1-or-later. Some were merged by hand with the
+  existing PortCellar and Recall patches; they keep LGPL-2.1-or-later terms.
+  No other Alloy code (GPL-3.0) is included.
 - Upstream DXMT bundles `nvapi64.dll` and `nvngx.dll` built against MIT-licensed
   NVIDIA NVAPI headers for MetalFX upscaling (`DXMT_ENABLE_NVEXT=1`).
 - The optional patched DXMT source-build queue (`runtimes/dxmt/patches/*.patch`,

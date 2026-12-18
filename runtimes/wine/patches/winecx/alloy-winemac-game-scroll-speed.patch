@@ -1,0 +1,164 @@
+diff --git a/dlls/winemac.drv/cocoa_app.h b/dlls/winemac.drv/cocoa_app.h
+index dab6639..c9e36b5 100644
+--- a/dlls/winemac.drv/cocoa_app.h
++++ b/dlls/winemac.drv/cocoa_app.h
+@@ -71,6 +71,8 @@ @interface WineApplicationController : NSObject <NSApplicationDelegate>
+     double accumScrollX, accumScrollY;
+     double gameScrollX, gameScrollY;
+     NSTimeInterval lastGameWheelTime;
++    double gameWheelAccX, gameWheelAccY;
++    int gameWheelDirX, gameWheelDirY;
+ 
+     NSMutableDictionary* originalDisplayModes;
+     NSMutableDictionary* latentDisplayModes;
+diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
+index 1f1b9c4..921d81a 100644
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -1298,6 +1298,21 @@ static TISInputSourceRef CopyKeyboardLayoutForKeyTables(void)
+     return layout;
+ }
+ 
++/* Alloy: wheel steps for one wheel click at the game's scroll speed. The fraction carries over to the next click
++   in the same direction; starting at a half rounds to the nearest step, so at 50% the first click scrolls. */
++static int game_wheel_steps(double *acc, int *last_dir, int dir, BOOL restart)
++{
++    int steps;
++
++    if (!dir) return 0;
++    if (restart || dir != *last_dir) *acc = 0.5;
++    *last_dir = dir;
++    *acc += game_scroll_speed_percent / 100.0;
++    steps = (int)floor(*acc);
++    *acc -= steps;
++    return steps * dir * 120;
++}
++
+ @implementation WineApplicationController
+ 
+     @synthesize keyboardType, lastFlagsChanged;
+@@ -3974,12 +3989,21 @@ - (void) handleScrollWheel:(NSEvent*)theEvent
+                 {
+                     /* A mouse wheel. macOS smooths each click (or each accelerated group of clicks) into a burst
+                        of up to about 20 events, all with the click's timestamp; only the first one counts. */
+-                    gameWheelX = [theEvent deltaX] < 0 ? 120 : [theEvent deltaX] > 0 ? -120 : 0;
+-                    gameWheelY = [theEvent deltaY] > 0 ? 120 : [theEvent deltaY] < 0 ? -120 : 0;
+-                    if ((!gameWheelX && !gameWheelY) || [theEvent timestamp] == lastGameWheelTime)
++                    int dirX = [theEvent deltaX] < 0 ? 1 : [theEvent deltaX] > 0 ? -1 : 0;
++                    int dirY = [theEvent deltaY] > 0 ? 1 : [theEvent deltaY] < 0 ? -1 : 0;
++
++                    if ((!dirX && !dirY) || [theEvent timestamp] == lastGameWheelTime)
+                         process = FALSE;
+                     else
++                    {
++                        BOOL restart = [theEvent timestamp] - lastGameWheelTime > 1;
++
+                         lastGameWheelTime = [theEvent timestamp];
++                        gameWheelX = game_wheel_steps(&gameWheelAccX, &gameWheelDirX, dirX, restart);
++                        gameWheelY = game_wheel_steps(&gameWheelAccY, &gameWheelDirY, dirY, restart);
++                        if (!gameWheelX && !gameWheelY)
++                            process = FALSE;
++                    }
+                 }
+             }
+ 
+@@ -4045,12 +4069,12 @@ - (void) handleScrollWheel:(NSEvent*)theEvent
+                     }
+                     else
+                     {
+-                        /* A trackpad or Magic Mouse swipe gives one WHEEL_DELTA per 20 points, so resting or
++                        /* A trackpad or Magic Mouse swipe gives one WHEEL_DELTA per 20 points (at 100%), so resting or
+                            brushing a finger on it doesn't scroll. Reversing direction starts over. */
+                         if ((gameScrollX < 0 && x > 0) || (gameScrollX > 0 && x < 0)) gameScrollX = 0;
+                         if ((gameScrollY < 0 && y > 0) || (gameScrollY > 0 && y < 0)) gameScrollY = 0;
+-                        gameScrollX += x;
+-                        gameScrollY += y;
++                        gameScrollX += x * game_scroll_speed_percent / 100.0;
++                        gameScrollY += y * game_scroll_speed_percent / 100.0;
+                         event->mouse_scroll.x_scroll = 120 * (int)trunc(gameScrollX / 120);
+                         event->mouse_scroll.y_scroll = 120 * (int)trunc(gameScrollY / 120);
+                         gameScrollX -= event->mouse_scroll.x_scroll;
+diff --git a/dlls/winemac.drv/macdrv_cocoa.h b/dlls/winemac.drv/macdrv_cocoa.h
+index 4303679..c514a0d 100644
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -142,6 +142,7 @@
+ extern bool use_confinement_cursor_clipping;
+ extern bool cursor_clipping_locks_windows;
+ extern bool use_precise_scrolling;
++extern int game_scroll_speed_percent;
+ extern int gl_surface_mode;
+ extern CFDictionaryRef localized_strings;
+ /* Set once from the PEB executable basename before the Cocoa thread starts. */
+diff --git a/dlls/winemac.drv/macdrv_main.c b/dlls/winemac.drv/macdrv_main.c
+index 32f1dc5..27ed574 100644
+--- a/dlls/winemac.drv/macdrv_main.c
++++ b/dlls/winemac.drv/macdrv_main.c
+@@ -26,6 +26,8 @@
+ 
+ #include "config.h"
+ 
++#include <stdlib.h>
++
+ #include <Security/AuthSession.h>
+ #include <IOKit/pwr_mgt/IOPMLib.h>
+ 
+@@ -61,6 +63,7 @@ bool mouselook_allowed = false;
+ char mouselook_process[64];
+ struct macdrv_input_stats macdrv_input_stats;
+ bool macdrv_input_stats_on = false;
++int game_scroll_speed_percent = 100;
+ int gl_surface_mode = GL_SURFACE_IN_FRONT_OPAQUE;
+ bool diablo_eager_initial_mode = false;
+ bool retina_enabled = false;
+@@ -434,6 +437,14 @@ static void setup_options(void)
+ 
+     retina_on = retina_enabled;
+ 
++    /* Alloy: how far scrolling goes while a game holds the cursor (see cocoa_app.m), as a percentage: 100 is one
++       wheel step per wheel click. Set per game in its environment. A whole number, so no decimal separator to misread. */
++    {
++        const char *percent_text = getenv("PORTCELLAR_SCROLL_SPEED_PERCENT");
++        long percent = percent_text ? strtol(percent_text, NULL, 10) : 0;
++        if (percent >= 25 && percent <= 800) game_scroll_speed_percent = percent;
++    }
++
+     if (appkey) NtClose(appkey);
+     if (hkey) NtClose(hkey);
+ }
+diff --git a/dlls/winemac.drv/mouse.c b/dlls/winemac.drv/mouse.c
+index 40d60d1..4e6727c 100644
+--- a/dlls/winemac.drv/mouse.c
++++ b/dlls/winemac.drv/mouse.c
+@@ -989,6 +989,17 @@ void macdrv_mouse_moved(HWND hwnd, const macdrv_event *event)
+  *
+  * Handler for MOUSE_SCROLL events.
+  */
++/* Alloy: one message per WHEEL_DELTA, as a Windows mouse sends for each click: many games count the messages,
++   not their size. */
++static void send_wheel_steps(HWND hwnd, const macdrv_event *event, UINT flags, int amount)
++{
++    int step = amount > 0 ? 120 : -120, count = min(abs(amount) / 120, 16);
++
++    while (count--)
++        send_mouse_input(hwnd, event->window, flags, event->mouse_scroll.x, event->mouse_scroll.y, step, FALSE,
++                         event->mouse_scroll.time_ms);
++}
++
+ void macdrv_mouse_scroll(HWND hwnd, const macdrv_event *event)
+ {
+     UINT position = event->mouse_scroll.no_move ? 0 : MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE;
+@@ -998,6 +1009,13 @@ void macdrv_mouse_scroll(HWND hwnd, const macdrv_event *event)
+           event->mouse_scroll.x, event->mouse_scroll.y,
+           event->mouse_scroll.time_ms, (NtGetTickCount() - event->mouse_scroll.time_ms));
+ 
++    if (event->mouse_scroll.no_move)
++    {
++        send_wheel_steps(hwnd, event, MOUSEEVENTF_WHEEL, event->mouse_scroll.y_scroll);
++        send_wheel_steps(hwnd, event, MOUSEEVENTF_HWHEEL, event->mouse_scroll.x_scroll);
++        return;
++    }
++
+     if (event->mouse_scroll.y_scroll)
+         send_mouse_input(hwnd, event->window, MOUSEEVENTF_WHEEL | position,
+                          event->mouse_scroll.x, event->mouse_scroll.y,

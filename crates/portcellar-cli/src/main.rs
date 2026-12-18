@@ -1154,7 +1154,7 @@ fn print_help() {
     println!("  portcellar update [--check|--stage|--confirm] [--variant all-in-one|lite] [--app-path PATH] [--stable-only] [--force] [--json]");
     println!("  portcellar uninstall [--keep-saves|--delete-saves] [--remove-app] [--app-path PATH] [--confirm] [--json]");
     println!("  portcellar gog inspect [--root DIR] [--json]");
-    println!("  portcellar game discover [--root DIR | --modules DIR]");
+    println!("  portcellar game discover [--skip-linked | --root DIR | --modules DIR]");
     println!("  portcellar game profiles [--root PATH]");
     println!("  portcellar game installation create --root DIR --id ID --module MODULE --variant VARIANT --profile PROFILE --source-root DIR --wine FILE [--module-root DIR] [--dxmt-root DIR]");
     println!("  portcellar game installation create-generic --root DIR --id ID --name NAME --exe REL.EXE --source-root DIR --wine FILE [--backend auto|dxmt|dxvk|vkd3d|d3dmetal|wined3d] [--dxmt-root DIR] [--dxvk-root DIR] [--d3dmetal-root DIR] [--move-source]");

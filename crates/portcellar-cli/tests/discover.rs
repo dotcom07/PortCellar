@@ -109,3 +109,18 @@ fn windows_steam_is_separate_from_games_and_needs_no_managed_installation() {
     assert!(!root.join("installations").exists());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn skip_linked_leaves_containers_on_other_drives_unread() {
+    let root = std::env::temp_dir().join(format!("pc-linked-{}", std::process::id()));
+    let game = root.join("drive/PortCellar/game");
+    fs::create_dir_all(&game).unwrap();
+    fs::write(game.join(".portcellar-installation.toml"), "bad").unwrap();
+    let state = root.join("state");
+    fs::create_dir_all(state.join("installations")).unwrap();
+    std::os::unix::fs::symlink(&game, state.join("installations/game")).unwrap();
+    assert_eq!(discover(&state, &[])["skipped"], 1);
+    assert_eq!(discover(&state, &["--skip-linked"])["skipped"], 0);
+    fs::remove_dir_all(root).unwrap();
+}

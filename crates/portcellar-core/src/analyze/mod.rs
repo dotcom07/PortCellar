@@ -1,6 +1,6 @@
 pub mod dynamic;
 mod library;
-pub use library::{discover_games, DiscoveryEntry, GameDiscovery};
+pub use library::{discover_games, discover_local_games, DiscoveryEntry, GameDiscovery};
 mod discovery;
 mod local;
 pub(crate) mod pe;

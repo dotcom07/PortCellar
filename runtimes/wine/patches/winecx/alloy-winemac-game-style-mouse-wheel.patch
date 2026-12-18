@@ -1,0 +1,95 @@
+diff --git a/dlls/winemac.drv/cocoa_app.h b/dlls/winemac.drv/cocoa_app.h
+index 49a6d47..dab6639 100644
+--- a/dlls/winemac.drv/cocoa_app.h
++++ b/dlls/winemac.drv/cocoa_app.h
+@@ -69,6 +69,8 @@ @interface WineApplicationController : NSObject <NSApplicationDelegate>
+ 
+     NSTimeInterval lastScrollTime;
+     double accumScrollX, accumScrollY;
++    double gameScrollX, gameScrollY;
++    NSTimeInterval lastGameWheelTime;
+ 
+     NSMutableDictionary* originalDisplayModes;
+     NSMutableDictionary* latentDisplayModes;
+diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
+index f6d9314..1f1b9c4 100644
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -3954,6 +3954,35 @@ - (void) handleScrollWheel:(NSEvent*)theEvent
+                 process = NSMouseInRect(nspoint, contentRect, NO);
+             }
+ 
++            /* Alloy: while a game holds the cursor (clipped or hidden, as in mouse-look), scrolling behaves like a
++               Windows mouse wheel: one WHEEL_DELTA per wheel click, no inertia after a trackpad or Magic Mouse
++               swipe, nothing for a finger resting on them, and the cursor stays where the game put it. */
++            BOOL game = self.clippingCursor || clientWantsCursorHidden;
++            BOOL gesture = [theEvent phase] != NSEventPhaseNone || [theEvent momentumPhase] != NSEventPhaseNone;
++            int gameWheelX = 0, gameWheelY = 0;
++
++            if (process && game)
++            {
++                if ([theEvent momentumPhase] != NSEventPhaseNone)
++                    process = FALSE;
++                else if (gesture)
++                {
++                    if ([theEvent phase] & (NSEventPhaseMayBegin | NSEventPhaseBegan | NSEventPhaseEnded | NSEventPhaseCancelled))
++                        gameScrollX = gameScrollY = 0;
++                }
++                else
++                {
++                    /* A mouse wheel. macOS smooths each click (or each accelerated group of clicks) into a burst
++                       of up to about 20 events, all with the click's timestamp; only the first one counts. */
++                    gameWheelX = [theEvent deltaX] < 0 ? 120 : [theEvent deltaX] > 0 ? -120 : 0;
++                    gameWheelY = [theEvent deltaY] > 0 ? 120 : [theEvent deltaY] < 0 ? -120 : 0;
++                    if ((!gameWheelX && !gameWheelY) || [theEvent timestamp] == lastGameWheelTime)
++                        process = FALSE;
++                    else
++                        lastGameWheelTime = [theEvent timestamp];
++                }
++            }
++
+             if (process)
+             {
+                 macdrv_event* event;
+@@ -4006,7 +4035,29 @@ - (void) handleScrollWheel:(NSEvent*)theEvent
+                 x *= 6;
+                 y *= 6;
+ 
+-                if (use_precise_scrolling)
++                if (game)
++                {
++                    event->mouse_scroll.no_move = TRUE;
++                    if (!gesture)
++                    {
++                        event->mouse_scroll.x_scroll = gameWheelX;
++                        event->mouse_scroll.y_scroll = gameWheelY;
++                    }
++                    else
++                    {
++                        /* A trackpad or Magic Mouse swipe gives one WHEEL_DELTA per 20 points, so resting or
++                           brushing a finger on it doesn't scroll. Reversing direction starts over. */
++                        if ((gameScrollX < 0 && x > 0) || (gameScrollX > 0 && x < 0)) gameScrollX = 0;
++                        if ((gameScrollY < 0 && y > 0) || (gameScrollY > 0 && y < 0)) gameScrollY = 0;
++                        gameScrollX += x;
++                        gameScrollY += y;
++                        event->mouse_scroll.x_scroll = 120 * (int)trunc(gameScrollX / 120);
++                        event->mouse_scroll.y_scroll = 120 * (int)trunc(gameScrollY / 120);
++                        gameScrollX -= event->mouse_scroll.x_scroll;
++                        gameScrollY -= event->mouse_scroll.y_scroll;
++                    }
++                }
++                else if (use_precise_scrolling)
+                 {
+                     event->mouse_scroll.x_scroll = x;
+                     event->mouse_scroll.y_scroll = y;
+@@ -4076,7 +4127,9 @@ - (void) handleScrollWheel:(NSEvent*)theEvent
+                 // Since scroll wheel events deliver absolute cursor position, the
+                 // accumulating delta from move events is invalidated.  Make sure next
+                 // mouse move event starts over from an absolute baseline.
+-                forceNextMouseMoveAbsolute = TRUE;
++                // Alloy: in a game the scroll doesn't move the cursor, so mouse movement stays relative.
++                if (!game)
++                    forceNextMouseMoveAbsolute = TRUE;
+             }
+         }
+     }

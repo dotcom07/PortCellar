@@ -1,0 +1,74 @@
+diff --git a/dlls/winegstreamer/wg_media_type.c b/dlls/winegstreamer/wg_media_type.c
+index b5ce04e..50f5e43 100644
+--- a/dlls/winegstreamer/wg_media_type.c
++++ b/dlls/winegstreamer/wg_media_type.c
+@@ -98,15 +98,58 @@ static void init_caps_from_wave_format_mp3(GstCaps *caps, const MPEGLAYER3WAVEFO
+     gst_caps_set_simple(caps, "parsed", G_TYPE_BOOLEAN, TRUE, NULL);
+ }
+ 
++/* Raw AAC frames carry no description of themselves, so GStreamer's parser refuses them without an
++ * AudioSpecificConfig ("Need codec_data for raw AAC"). Some programs give only the wave format; for those, write
++ * the two-byte config for plain AAC-LC from the sample rate and channel count, which is all the wave format says. */
++static BOOL aac_config_from_wave_format(const WAVEFORMATEX *format, BYTE config[2])
++{
++    static const UINT32 rates[] = {96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350};
++    UINT32 i, channels = format->nChannels;
++
++    for (i = 0; i < ARRAY_SIZE(rates); i++)
++        if (rates[i] == format->nSamplesPerSec)
++            break;
++    /* channel configurations 1-6 are that many channels, 7 is 7.1 */
++    if (i == ARRAY_SIZE(rates) || !channels || channels == 7 || channels > 8)
++        return FALSE;
++    if (channels == 8)
++        channels = 7;
++
++    config[0] = (2 /* AAC-LC */ << 3) | (i >> 1);
++    config[1] = ((i & 1) << 7) | (channels << 3);
++    return TRUE;
++}
++
++static void init_caps_raw_aac_codec_data(GstCaps *caps, const WAVEFORMATEX *format,
++        const void *config, int config_size)
++{
++    BYTE made[2];
++
++    if (config_size > 0)
++        init_caps_codec_data(caps, config, config_size);
++    else if (aac_config_from_wave_format(format, made))
++    {
++        GST_INFO("No AudioSpecificConfig given for raw AAC, assuming AAC-LC, %u Hz, %u channels.",
++                (unsigned int)format->nSamplesPerSec, (unsigned int)format->nChannels);
++        init_caps_codec_data(caps, made, sizeof(made));
++    }
++}
++
+ static void init_caps_from_wave_format_aac(GstCaps *caps, const HEAACWAVEFORMAT *format, UINT32 format_size)
+ {
+-    init_caps_codec_data(caps, format->pbAudioSpecificConfig, format_size - sizeof(format->wfInfo));
++    int config_size = (int)format_size - (int)sizeof(format->wfInfo);
++    WORD payload_type = config_size >= 0 ? format->wfInfo.wPayloadType : 0;
++
++    if (payload_type == 0)
++        init_caps_raw_aac_codec_data(caps, &format->wfInfo.wfx, format->pbAudioSpecificConfig, config_size);
++    else
++        init_caps_codec_data(caps, format->pbAudioSpecificConfig, config_size);
+ 
+     gst_structure_remove_field(gst_caps_get_structure(caps, 0), "format");
+     gst_structure_set_name(gst_caps_get_structure(caps, 0), "audio/mpeg");
+     gst_caps_set_simple(caps, "mpegversion", G_TYPE_INT, 4, NULL);
+ 
+-    switch (format->wfInfo.wPayloadType)
++    switch (payload_type)
+     {
+     case 0: gst_caps_set_simple(caps, "stream-format", G_TYPE_STRING, "raw", NULL); break;
+     case 1: gst_caps_set_simple(caps, "stream-format", G_TYPE_STRING, "adts", NULL); break;
+@@ -119,7 +162,7 @@ static void init_caps_from_wave_format_aac(GstCaps *caps, const HEAACWAVEFORMAT
+ 
+ static void init_caps_from_wave_format_aac_raw(GstCaps *caps, const WAVEFORMATEX *format, UINT32 format_size)
+ {
+-    init_caps_codec_data(caps, format + 1, format->cbSize);
++    init_caps_raw_aac_codec_data(caps, format, format + 1, format->cbSize);
+ 
+     gst_structure_remove_field(gst_caps_get_structure(caps, 0), "format");
+     gst_structure_set_name(gst_caps_get_structure(caps, 0), "audio/mpeg");

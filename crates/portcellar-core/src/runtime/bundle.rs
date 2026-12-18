@@ -1187,6 +1187,23 @@ pub fn validate_local_d3dmetal(path: &Path) -> Result<LocalD3dMetalBinding> {
     })
 }
 
+/// Load the Metal guard next to this executable into a D3DMetal game. Apple's driver crashes on an
+/// empty entry in a resource list on concurrent compute encoders; the guard leaves such entries out.
+pub(crate) fn insert_metal_guard(environment: &mut BTreeMap<String, String>) {
+    metal_guard_beside(std::env::current_exe().ok().as_deref(), environment);
+}
+
+fn metal_guard_beside(exe: Option<&Path>, environment: &mut BTreeMap<String, String>) {
+    let guard = exe
+        .and_then(Path::parent)
+        .map(|dir| dir.join("libportcellar-metal-guard.dylib"));
+    if let Some(guard) = guard.filter(|path| path.is_file()) {
+        if let Some(path) = guard.to_str().filter(|path| !path.contains(':')) {
+            environment.insert("DYLD_INSERT_LIBRARIES".into(), path.into());
+        }
+    }
+}
+
 /// Prepare Apple's D3DMetal MetalFX-on-DLSS bridge (`nvngx.dll` + `nvngx.so`)
 /// inside `<d3dmetal_root>/wine/` and optionally mirror `nvngx.dll` into a
 /// Wine prefix's `drive_c/windows/system32/` so NVIDIA's NGX loader finds it.
@@ -1665,5 +1682,25 @@ mod tests {
         );
 
         fs::remove_dir_all(&tmp).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod metal_guard_tests {
+    use super::*;
+
+    #[test]
+    fn metal_guard_is_inserted_only_when_present() {
+        let dir = std::env::temp_dir().join(format!("pc-guard-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("portcellar");
+        let mut env = BTreeMap::new();
+        metal_guard_beside(Some(&exe), &mut env);
+        assert!(env.is_empty());
+        let guard = dir.join("libportcellar-metal-guard.dylib");
+        fs::write(&guard, b"").unwrap();
+        metal_guard_beside(Some(&exe), &mut env);
+        assert_eq!(env["DYLD_INSERT_LIBRARIES"], guard.to_str().unwrap());
+        fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -5,10 +5,11 @@ enum Source: Hashable {
 }
 
 enum DiscoveryClient {
-    static func scan(_ source: Source) async throws -> Discovery {
+    /// `skipLinked` leaves out games stored on other drives, whose reads can wait on a macOS prompt.
+    static func scan(_ source: Source, skipLinked: Bool = false) async throws -> Discovery {
         var arguments = ["game", "discover"]
         switch source {
-        case .library: break
+        case .library: if skipLinked { arguments.append("--skip-linked") }
         case .profiles: arguments += ["--modules", resolvedModulesPath()]
         case .folder(let url): arguments += ["--root", url.path]
         }

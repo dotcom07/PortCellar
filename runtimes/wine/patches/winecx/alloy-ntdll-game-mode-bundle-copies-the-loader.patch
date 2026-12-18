@@ -1,0 +1,54 @@
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index aded96a..f8d1267 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -71,6 +71,8 @@
+ # include <mach/mach_error.h>
+ # include <mach/mach_time.h>
+ # include <mach-o/getsect.h>
++# include <sys/clonefile.h>
++# include <copyfile.h>
+ # include <crt_externs.h>
+ # ifndef _POSIX_SPAWN_DISABLE_ASLR
+ #  define _POSIX_SPAWN_DISABLE_ASLR 0x0100
+@@ -706,6 +708,29 @@ static BOOL write_game_info_plist(const char *path, const char *exe_name)
+     return TRUE;
+ }
+ 
++/* Alloy: the loader inside the bundle is a copy of its own (a clone where the file system has them), not a hard
++ * link. macOS finds a process's bundle from the path of its executable, and for a file with several names it may
++ * come back with any of them: with a hard link, a game starting while other Windows programs start through their
++ * own links to the same loader was taken for one of those, and Game Mode stayed off for it (seen in gamepolicyd's
++ * log: 3 starts in 10 recognised with the processor busy, 15 in 15 with copies). Written next to its final name and
++ * renamed, so a process never starts from half a file; a link left by an older build is replaced the same way. */
++static BOOL copy_loader_into_bundle(const char *wineloader_path, const char *path)
++{
++    struct stat st;
++    char *tmp;
++    BOOL ok;
++
++    if (!stat(path, &st) && st.st_nlink == 1) return TRUE;
++    if (asprintf(&tmp, "%s.%d", path, (int)getpid()) < 0) return FALSE;
++    unlink(tmp);
++    ok = !clonefile(wineloader_path, tmp, 0) || !copyfile(wineloader_path, tmp, NULL, COPYFILE_ALL);
++    if (ok) ok = !rename(tmp, path);
++    if (!ok) unlink(tmp);
++    free(tmp);
++    /* Better a link than no bundle at all. */
++    return ok || !stat(path, &st) || !link(wineloader_path, path);
++}
++
+ static char *create_game_bundle_link(const char *wineloader_path, const char *exe_name)
+ {
+     char *tempdir, *bundle = NULL, *contents = NULL, *macos = NULL, *plist = NULL, *ntdll = NULL, *ntdll_target = NULL;
+@@ -732,8 +757,8 @@ static char *create_game_bundle_link(const char *wineloader_path, const char *ex
+     if (stat(plist, &st) && !write_game_info_plist(plist, exe_name))
+         goto done;
+     symlink(ntdll_target, ntdll);
+-    /* A hard link: through a symlink macOS would see the loader outside the bundle. */
+-    ok = !stat(linkpath, &st) || !link(wineloader_path, linkpath);
++    /* Not a symlink: through one macOS would see the loader outside the bundle. */
++    ok = copy_loader_into_bundle(wineloader_path, linkpath);
+ 
+ done:
+     free(tempdir);

@@ -508,3 +508,263 @@ target_base = "winecx-26.3.0"
 retire_when = "Upstream winecoreaudio distinguishes headphone outputs from speakers for binaural surround."
 reason = "Apply headphone surround only on headphone outputs while keeping speakers stereo (from Recall / SteamDriver, Apache-2.0 / LGPL-2.1+)."
 test_record = "2026-12-13 verified clean git apply --no-index on winecx-26.3.0."
+
+[[patches]]
+queue = "winecx"
+order = 200
+id = "winecx-alloy-winemac-keep-fastest-refresh-rate"
+path = "runtimes/wine/patches/winecx/alloy-winemac-keep-fastest-refresh-rate.patch"
+sha256 = "0b00073fce0a8b8a0e4e6f2c6d99ec9ef820cb067ecab4278c673d992f4692da"
+subsystem = "windowing"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winemac.drv keeps the fastest refresh rate when a mode change matches size, flags and depth."
+reason = "Keep ProMotion displays at their fastest refresh rate when a game switches to a fullscreen mode of the same size. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 210
+id = "winecx-alloy-ntdll-game-mode-app-bundle"
+path = "runtimes/wine/patches/winecx/alloy-ntdll-game-mode-app-bundle.patch"
+sha256 = "1c5bde2c78af33c010dd94cdf495447bc90f020a5d8e91ecdc8814243feab73e"
+subsystem = "process"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "macOS enables Game Mode for Wine processes without a games-category app bundle."
+reason = "Start Windows programs from a small app bundle in the games category so macOS turns on Game Mode. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 220
+id = "winecx-alloy-winegstreamer-wait-for-samples-per-stream"
+path = "runtimes/wine/patches/winecx/alloy-winegstreamer-wait-for-samples-per-stream.patch"
+sha256 = "97412d357dca2ca397ff792a0ed10a3abce1736f1f4c49abd8ee6a8220b47fce"
+subsystem = "media"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winegstreamer serves each stream's sample requests on its own queue."
+reason = "Wait for each stream's samples on its own queue so a large interleaved video does not freeze playback. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 230
+id = "winecx-alloy-winegstreamer-decode-to-memory-without-nv12-textures"
+path = "runtimes/wine/patches/winecx/alloy-winegstreamer-decode-to-memory-without-nv12-textures.patch"
+sha256 = "d249b3351ef3803a07dcfaab136aebc532c4dc9a0d8d1731e0829fef61c4434f"
+subsystem = "media"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "DXMT creates NV12 textures and upstream lists NV12 output on macOS."
+reason = "Decode H.264 to system memory when the Direct3D device has no NV12 textures, and list NV12 last instead of hiding it. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 240
+id = "winecx-alloy-opengl32-reuse-low-buffer-mapping"
+path = "runtimes/wine/patches/winecx/alloy-opengl32-reuse-low-buffer-mapping.patch"
+sha256 = "1d81fb1bd7e1d2c636529c07959fb7b71924d7ac9ead0e4430ead0fbf0b1cc04"
+subsystem = "graphics"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream wow64 opengl32 reuses low mappings of driver buffers on macOS."
+reason = "Reuse a buffer's low mapping when the macOS OpenGL driver maps the same memory again (32-bit games). (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 250
+id = "winecx-alloy-ntdll-wineboot-apple-silicon-clock-speed"
+path = "runtimes/wine/patches/winecx/alloy-ntdll-wineboot-apple-silicon-clock-speed.patch"
+sha256 = "a8b224be537b427f1f80df0c9048dea80c6aeffafd805c07f31a8c43489243ec"
+subsystem = "ntdll"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream reports the real Apple silicon processor speed under Rosetta 2."
+reason = "Report the Mac's real processor speed in the registry and power information on Apple silicon. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 260
+id = "winecx-alloy-winemac-smooth-scaling-at-in-between-sizes"
+path = "runtimes/wine/patches/winecx/alloy-winemac-smooth-scaling-at-in-between-sizes.patch"
+sha256 = "270508e455bb7ceda80bdd98d5b76e94c3836fe2c4f495594c3a004bcaec74d1"
+subsystem = "graphics"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winemac.drv picks a linear filter for uneven Metal layer scale ratios."
+reason = "Use linear filtering when a game's Metal drawable is stretched by an uneven ratio, nearest for whole ratios. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 270
+id = "winecx-alloy-opengl32-skip-region-check-for-unsynchronized-maps"
+path = "runtimes/wine/patches/winecx/alloy-opengl32-skip-region-check-for-unsynchronized-maps.patch"
+sha256 = "449fbd0b5d53d76e64a583726103391d45e8b5db199a6cd865f6bd6467ae28a9"
+subsystem = "graphics"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream wow64 opengl32 avoids per-map kernel queries for unsynchronized maps."
+reason = "Skip the per-map VM region query for unsynchronized buffer maps that cannot have new memory (32-bit games). (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 280
+id = "winecx-alloy-msync-take-back-waits-after-early-return"
+path = "runtimes/wine/patches/winecx/alloy-msync-take-back-waits-after-early-return.patch"
+sha256 = "a31111821bdcb962a693a0f3f24919506b308e5b38fae134b877f0cd251f933a"
+subsystem = "ntdll"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream msync removes a wait registration when the wait returns early."
+reason = "Remove a thread's wait from the server lists when it stops waiting early, so msync wait pools stop growing. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 290
+id = "winecx-alloy-mountmgr-only-the-startup-disk-unless-asked"
+path = "runtimes/wine/patches/winecx/alloy-mountmgr-only-the-startup-disk-unless-asked.patch"
+sha256 = "6cb3a7b83675f30246c9411f2c64a0170f08a73ac47d9e7d9c8f94ae08f053c6"
+subsystem = "process"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Wine stops scanning every mounted volume at prefix start."
+reason = "Give only the startup disk a drive letter unless WINE_MOUNTED_VOLUMES asks for more, so external drives are not read at start. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 300
+id = "winecx-alloy-winebus-sdl-background-controller-events-on-macos"
+path = "runtimes/wine/patches/winecx/alloy-winebus-sdl-background-controller-events-on-macos.patch"
+sha256 = "752c8954851b4c32780655ef7da5b97eab5733eec8af5ec0290986cd9ef2d733"
+subsystem = "input"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winebus enables SDL background joystick events on macOS."
+reason = "Let SDL deliver Game Controller framework input to winedevice, which is never the frontmost app. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 310
+id = "winecx-alloy-ntdll-ip-tos-and-ttl-control-messages-on-macos"
+path = "runtimes/wine/patches/winecx/alloy-ntdll-ip-tos-and-ttl-control-messages-on-macos.patch"
+sha256 = "8c23ebe71e2745ea4eb0009f0f5d9d7c02cfc7e66ff6a3631c738725400ea4eb"
+subsystem = "network"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream ntdll converts macOS IP_RECVTOS and IP_RECVTTL control messages."
+reason = "Pass a datagram's TOS and TTL control messages to Windows programs on macOS. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 320
+id = "winecx-alloy-winegstreamer-raw-aac-without-audio-specific-config"
+path = "runtimes/wine/patches/winecx/alloy-winegstreamer-raw-aac-without-audio-specific-config.patch"
+sha256 = "b19103a7fd10f89e0b6da0bde88fcbb17aca1bf138605ae6fee155fee6622616"
+subsystem = "media"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winegstreamer builds an AudioSpecificConfig for raw AAC without one."
+reason = "Describe raw AAC input that has no AudioSpecificConfig so GStreamer can decode it. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 330
+id = "winecx-alloy-winemac-keep-hidden-cursor-hidden"
+path = "runtimes/wine/patches/winecx/alloy-winemac-keep-hidden-cursor-hidden.patch"
+sha256 = "542799ea66c0fc926980d4b0b536ed6a469e1c80ed288a9b5ded713ac2cc75a2"
+subsystem = "windowing"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winemac.drv re-hides a cursor macOS shows by itself."
+reason = "Hide the macOS cursor again when macOS shows it by itself while a game keeps it hidden. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 340
+id = "winecx-alloy-ntdll-game-mode-bundle-copies-the-loader"
+path = "runtimes/wine/patches/winecx/alloy-ntdll-game-mode-bundle-copies-the-loader.patch"
+sha256 = "cb3e8e5c1b4d00dda0734c6e403f56862f4a49bc289a263fd811d64888d95bc1"
+subsystem = "process"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream starts programs from a games-category bundle with its own loader copy."
+reason = "Put a clone of the loader, not a hard link, in each Game Mode bundle so macOS identifies the game reliably. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 350
+id = "winecx-alloy-winemac-merge-only-moves-of-the-same-kind"
+path = "runtimes/wine/patches/winecx/alloy-winemac-merge-only-moves-of-the-same-kind.patch"
+sha256 = "630d3da1adf170d76b4dfb3d3e83287d6d9e2240fc56566e063120d6fecd76ee"
+subsystem = "windowing"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winemac.drv merges only queued mouse moves of the same kind."
+reason = "Merge queued relative and absolute mouse moves only with moves of the same kind, so edge-pinned motion is not lost. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 360
+id = "winecx-alloy-winemac-pinned-cursor-at-window-edge"
+path = "runtimes/wine/patches/winecx/alloy-winemac-pinned-cursor-at-window-edge.patch"
+sha256 = "329a166e0741d19b11ce0da3e6449a207abab9d121ebf07b293a418c52d0c924"
+subsystem = "windowing"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winemac.drv tests pinning against the effective cursor confinement."
+reason = "Treat the cursor as pinned at the edge of the region it is really confined to, so mouselook continues at window edges. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 370
+id = "winecx-alloy-winemac-game-style-mouse-wheel"
+path = "runtimes/wine/patches/winecx/alloy-winemac-game-style-mouse-wheel.patch"
+sha256 = "2cbd2563fab9dd8f8edddf1d80ccddd57b06d20969c4168140de8fbb8b5bcfe4"
+subsystem = "input"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winemac.drv scrolls like a Windows wheel while a game holds the cursor."
+reason = "Send one WHEEL_DELTA per wheel click, ignore momentum and keep the cursor still while a game holds the cursor. (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 380
+id = "winecx-alloy-winemac-game-scroll-speed"
+path = "runtimes/wine/patches/winecx/alloy-winemac-game-scroll-speed.patch"
+sha256 = "b5be9b4542f27154b1becd789224b38923dea0e24ade79d21f7fac989ab63f02"
+subsystem = "input"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream winemac.drv offers a game scroll speed setting."
+reason = "Send one wheel message per step and scale game scrolling by PORTCELLAR_SCROLL_SPEED_PERCENT (25-800, default 100). (from Alloy, LGPL-2.1-or-later)."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."
+
+[[patches]]
+queue = "winecx"
+order = 390
+id = "winecx-winetemp-ntdll-link-refresh"
+path = "runtimes/wine/patches/winecx/winetemp-ntdll-link-refresh.patch"
+sha256 = "ee951034d184ccbdafbe8428d1e41cab54812f9adb3875f3939f05712d8ef3a5"
+subsystem = "process"
+tier = "core"
+target_base = "winecx-26.3.0"
+retire_when = "Upstream ntdll replaces a winetemp ntdll.so link that points at a moved runtime."
+reason = "Point the per-loader winetemp ntdll.so link at the current runtime, so a moved app or runtime does not fail with 'could not load ntdll.so'."
+test_record = "2026-12-18 verified clean git apply --no-index on winecx-26.3.0 after the existing queue."

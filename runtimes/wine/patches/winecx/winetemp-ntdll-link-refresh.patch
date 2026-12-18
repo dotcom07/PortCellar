@@ -1,0 +1,26 @@
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index f8d1267..9cab059 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -609,7 +609,20 @@ static char *create_tempdir(const char *wineloader_path)
+     if ((p = strrchr( ntdll, '/' ))) *p = 0;
+     strcat( ntdll, "/ntdll.so" );
+     asprintf( &str, "%s/ntdll.so", tempdir );
+-    symlink( ntdll, str );
++    if (symlink( ntdll, str ) && errno == EEXIST)
++    {
++        /* The folder is named after the loader file's inode, size and time, which stay the same when the
++         * runtime is moved: point a link left by the old location at this ntdll.so. */
++        char target[MAX_PATH], *tmp;
++        ssize_t len = readlink( str, target, sizeof(target) - 1 );
++
++        if ((len < 0 || (target[len] = 0, strcmp( target, ntdll ))) &&
++            asprintf( &tmp, "%s.%d", str, (int)getpid() ) >= 0)
++        {
++            if (symlink( ntdll, tmp ) || rename( tmp, str )) unlink( tmp );
++            free( tmp );
++        }
++    }
+     free( str );
+     free( ntdll);
+     return tempdir;

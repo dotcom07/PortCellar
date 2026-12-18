@@ -434,6 +434,7 @@ fn open_with_extra_args_and_env(
             );
         }
         if let Some(d3d_root) = &graphics_plan.d3dmetal_root {
+            super::super::bundle::insert_metal_guard(&mut envs);
             let external = if d3d_root.join("external").is_dir() {
                 d3d_root.join("external")
             } else {

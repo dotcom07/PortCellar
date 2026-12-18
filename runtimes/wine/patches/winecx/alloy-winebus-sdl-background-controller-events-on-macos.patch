@@ -1,0 +1,14 @@
+diff --git a/dlls/winebus.sys/bus_sdl.c b/dlls/winebus.sys/bus_sdl.c
+index f274d54..b54574b 100644
+--- a/dlls/winebus.sys/bus_sdl.c
++++ b/dlls/winebus.sys/bus_sdl.c
+@@ -1154,6 +1154,9 @@ NTSTATUS sdl_bus_init(void *args)
+     /* CW HACK 19629: Enable rumble over BT for PS4/PS5 controllers. */
+     pSDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
+     pSDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
++    /* winedevice is never the frontmost app, and controllers that macOS's Game Controller framework handles send
++     * their input only to the frontmost app unless background events are allowed. */
++    pSDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+ #endif
+ 
+     if (pSDL_Init(SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC) < 0)

@@ -1,0 +1,34 @@
+diff --git a/dlls/ntdll/unix/socket.c b/dlls/ntdll/unix/socket.c
+index 62b5f3a..c106acd 100644
+--- a/dlls/ntdll/unix/socket.c
++++ b/dlls/ntdll/unix/socket.c
+@@ -448,6 +448,29 @@ static int convert_control_headers(struct msghdr *hdr, WSABUF *control)
+                     }
+ #endif /* IP_TTL */
+ 
++#if defined(__APPLE__) && defined(IP_RECVTOS)
++                    /* macOS labels the control message with the option that asked for it, and its data is one byte */
++                    case IP_RECVTOS:
++                    {
++                        INT tos = *(unsigned char *)CMSG_DATA(cmsg_unix);
++                        ptr = fill_control_message( WS_IPPROTO_IP, WS_IP_TOS, ptr, &ctlsize,
++                                                    &tos, sizeof(INT) );
++                        if (!ptr) goto error;
++                        break;
++                    }
++#endif /* IP_RECVTOS */
++
++#if defined(__APPLE__) && defined(IP_RECVTTL)
++                    case IP_RECVTTL:
++                    {
++                        INT ttl = *(unsigned char *)CMSG_DATA(cmsg_unix);
++                        ptr = fill_control_message( WS_IPPROTO_IP, WS_IP_TTL, ptr, &ctlsize,
++                                                    &ttl, sizeof(INT) );
++                        if (!ptr) goto error;
++                        break;
++                    }
++#endif /* IP_RECVTTL */
++
+                     default:
+                         FIXME("Unhandled IPPROTO_IP message header type %d\n", cmsg_unix->cmsg_type);
+                         break;

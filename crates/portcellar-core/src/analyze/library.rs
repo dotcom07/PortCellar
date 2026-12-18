@@ -143,6 +143,16 @@ fn discover_steam(result: &mut GameDiscovery) {
 
 /// Without a selected folder, inspect managed bindings and Windows store clients.
 pub fn discover_games(folder: Option<&Path>) -> Result<GameDiscovery> {
+    discover(folder, true)
+}
+
+/// The library without containers on other drives. Reading those can wait on a macOS
+/// access prompt, so a caller can show this first.
+pub fn discover_local_games() -> Result<GameDiscovery> {
+    discover(None, false)
+}
+
+fn discover(folder: Option<&Path>, linked: bool) -> Result<GameDiscovery> {
     let mut result = GameDiscovery::empty();
     let root = folder
         .map(Path::to_path_buf)
@@ -189,7 +199,7 @@ pub fn discover_games(folder: Option<&Path>) -> Result<GameDiscovery> {
         return Err(std::io::Error::from(std::io::ErrorKind::NotADirectory).into());
     }
     let mut pending = vec![(root.clone(), 0)];
-    if folder.is_none() {
+    if folder.is_none() && linked {
         // Containers stored on other drives; a drive that is not connected hides its games.
         pending.extend(
             CellarSpace::at(state_root())

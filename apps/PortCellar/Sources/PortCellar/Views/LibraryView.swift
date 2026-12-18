@@ -516,13 +516,19 @@ struct LibraryView: View {
     private func load() async {
         result = nil
         error = nil
-        do {
-            var response = try await DiscoveryClient.scan(source)
+        // Games on another drive can wait on macOS asking for access to it; show the rest first.
+        if source == .library, let local = try? await DiscoveryClient.scan(.library, skipLinked: true) {
+            let grouped = await grouped(local)
+            let rt = try? await DiscoveryClient.runtimes()
+            let cs = try? await DiscoveryClient.compatStats()
             guard !Task.isCancelled else { return }
-            if !developer, response.entries.contains(where: { $0.kind == .managed }) {
-                let profiles = try? await DiscoveryClient.scan(.profiles)
-                response.groupGames(profiles: profiles?.entries ?? [])
-            }
+            result = grouped
+            runtimeStatus = rt
+            compatStats = cs
+        }
+        do {
+            let response = await grouped(try await DiscoveryClient.scan(source))
+            guard !Task.isCancelled else { return }
             let rt = try? await DiscoveryClient.runtimes()
             let cs = try? await DiscoveryClient.compatStats()
             if !Task.isCancelled {
@@ -533,6 +539,15 @@ struct LibraryView: View {
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
+    }
+
+    private func grouped(_ response: Discovery) async -> Discovery {
+        var response = response
+        if !developer, response.entries.contains(where: { $0.kind == .managed }) {
+            let profiles = try? await DiscoveryClient.scan(.profiles)
+            response.groupGames(profiles: profiles?.entries ?? [])
+        }
+        return response
     }
 
     private func chooseFolder() {

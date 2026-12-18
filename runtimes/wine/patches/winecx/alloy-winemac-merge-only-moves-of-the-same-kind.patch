@@ -1,0 +1,25 @@
+diff --git a/dlls/winemac.drv/cocoa_event.m b/dlls/winemac.drv/cocoa_event.m
+index 96c4a8d..ce61329 100644
+--- a/dlls/winemac.drv/cocoa_event.m
++++ b/dlls/winemac.drv/cocoa_event.m
+@@ -214,9 +214,9 @@ - (void) postEventObject:(MacDrvEvent*)event
+              lastEvent->event->type == MOUSE_MOVED_ABSOLUTE) &&
+             lastEvent->event->deliver == INT_MAX &&
+             lastEvent->event->window == event->event->window &&
+-            (!macdrv_v1_canvas_active((WineWindow *)event->event->window) ||
+-             lastEvent->event->type == event->event->type) &&
+-            lastEvent->event->mouse_moved.drag == event->event->mouse_moved.drag)
++            lastEvent->event->mouse_moved.drag == event->event->mouse_moved.drag &&
++            /* Merge only moves of the same kind: a relative move merged with an absolute one loses its motion. */
++            lastEvent->event->type == event->event->type)
+         {
+             if (event->event->type == MOUSE_MOVED_RELATIVE)
+             {
+@@ -225,7 +225,6 @@ - (void) postEventObject:(MacDrvEvent*)event
+             }
+             else
+             {
+-                lastEvent->event->type = MOUSE_MOVED_ABSOLUTE;
+                 lastEvent->event->mouse_moved.x = event->event->mouse_moved.x;
+                 lastEvent->event->mouse_moved.y = event->event->mouse_moved.y;
+             }

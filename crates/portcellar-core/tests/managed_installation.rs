@@ -581,3 +581,28 @@ fn discovery_uses_only_local_records_and_confined_staged_icons() {
     assert!(result.entries[0].icon_source.is_none());
     assert!(portcellar_core::discover_games(Some(&f.request.wine)).is_err());
 }
+
+#[test]
+fn only_portcellar_runtime_updates_keep_existing_games_usable() {
+    let mut f = Fixture::new("runtime-update");
+    let i = f.create();
+    write_script(&f.root.join("engine/bin/wineserver"), "exit 1\n");
+    let error = ManagedInstallation::load(i.root()).unwrap_err().to_string();
+    assert!(error.contains("Wine runtime changed"), "{error}");
+
+    let bin = f.root.join("cellar-wine-11.0-cx26/bin");
+    fs::create_dir_all(&bin).unwrap();
+    fs::copy(f.root.join("engine/bin/wine"), bin.join("wine")).unwrap();
+    write_script(&bin.join("wineserver"), "exit 0\n");
+    f.request.id = "install-b".into();
+    f.request.wine = bin.join("wine");
+    let root = f.root.join("install-b");
+    ManagedInstallation::create(&root, &f.catalog, &f.request).unwrap();
+    write_script(&bin.join("wineserver"), "# updated\nexit 0\n");
+    assert!(
+        ManagedInstallation::load(&root).is_err(),
+        "no manifest: not a release runtime"
+    );
+    fs::write(f.root.join("cellar-wine-11.0-cx26/manifest.toml"), "").unwrap();
+    ManagedInstallation::load(&root).unwrap();
+}

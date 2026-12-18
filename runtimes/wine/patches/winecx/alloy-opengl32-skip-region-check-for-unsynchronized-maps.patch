@@ -1,0 +1,231 @@
+diff --git a/dlls/opengl32/make_opengl b/dlls/opengl32/make_opengl
+index e44e729..644cbca 100755
+--- a/dlls/opengl32/make_opengl
++++ b/dlls/opengl32/make_opengl
+@@ -324,6 +324,18 @@ my %wow64_invalidate_buffer =
+      "glNamedBufferStorageExternalEXT" => 1,
+      "glNamedBufferStorageMemEXT" => 1,
+     );
++my %wow64_recheck_buffer =
++    (
++     "glBufferSubData" => "target",
++     "glBufferSubDataARB" => "target",
++     "glCopyBufferSubData" => "writeTarget",
++     "glCopyNamedBufferSubData" => "writeBuffer",
++     "glInvalidateBufferData" => "buffer",
++     "glInvalidateBufferSubData" => "buffer",
++     "glNamedBufferSubData" => "buffer",
++     "glNamedBufferSubDataEXT" => "buffer",
++     "glNamedCopyBufferSubDataEXT" => "writeBuffer",
++    );
+ my %pointer_array_count =
+     (
+      "glCompileShaderIncludeARB" => "count",
+@@ -554,6 +566,14 @@ sub generate_unix_thunk($$$$)
+                 : "    buffer = invalidate_buffer_target( $teb, params->target );\n";
+             $output_conv .= "    if (buffer) free_buffer( funcs, buffer );\n";
+         }
++        if (defined $wow64_recheck_buffer{$name})
++        {
++            my $param = $wow64_recheck_buffer{$name};
++            $need_lock = 1;
++            $invalidation .= $param =~ /Target$|^target$/
++                ? "    recheck_buffer_target( $teb, params->$param );\n"
++                : "    recheck_buffer_name( $teb, params->$param );\n";
++        }
+         $ret .= "    TEB *teb = get_teb64( params->teb );\n" if $need_wrap || !$use_dc;
+     }
+     else
+diff --git a/dlls/opengl32/unix_private.h b/dlls/opengl32/unix_private.h
+index ffae783..a587759 100644
+--- a/dlls/opengl32/unix_private.h
++++ b/dlls/opengl32/unix_private.h
+@@ -77,6 +77,8 @@ static inline TEB *get_teb64( ULONG teb32 )
+ 
+ extern struct buffer *invalidate_buffer_name( TEB *teb, GLuint name );
+ extern struct buffer *invalidate_buffer_target( TEB *teb, GLenum target );
++extern void recheck_buffer_name( TEB *teb, GLuint name );
++extern void recheck_buffer_target( TEB *teb, GLenum target );
+ extern void free_buffer( const struct opengl_funcs *funcs, struct buffer *buffer );
+ extern NTSTATUS return_wow64_string( const void *str, PTR32 *wow64_str );
+ 
+diff --git a/dlls/opengl32/unix_thunks.c b/dlls/opengl32/unix_thunks.c
+index cac9ef8..cf0517c 100644
+--- a/dlls/opengl32/unix_thunks.c
++++ b/dlls/opengl32/unix_thunks.c
+@@ -41719,7 +41719,10 @@ static NTSTATUS wow64_ext_glBufferSubData( void *args )
+     TEB *teb = get_teb64( params->teb );
+     const struct opengl_funcs *funcs = teb->glTable;
+     if (!funcs->p_glBufferSubData) return STATUS_NOT_IMPLEMENTED;
++    pthread_mutex_lock( &wgl_lock );
++    recheck_buffer_target( teb, params->target );
+     funcs->p_glBufferSubData( params->target, (GLintptr)ULongToPtr(params->offset), (GLsizeiptr)ULongToPtr(params->size), ULongToPtr(params->data) );
++    pthread_mutex_unlock( &wgl_lock );
+     set_context_attribute( teb, -1 /* unsupported */, NULL, 0 );
+     return STATUS_SUCCESS;
+ }
+@@ -41737,7 +41740,10 @@ static NTSTATUS wow64_ext_glBufferSubDataARB( void *args )
+     TEB *teb = get_teb64( params->teb );
+     const struct opengl_funcs *funcs = teb->glTable;
+     if (!funcs->p_glBufferSubDataARB) return STATUS_NOT_IMPLEMENTED;
++    pthread_mutex_lock( &wgl_lock );
++    recheck_buffer_target( teb, params->target );
+     funcs->p_glBufferSubDataARB( params->target, (GLintptrARB)ULongToPtr(params->offset), (GLsizeiptrARB)ULongToPtr(params->size), ULongToPtr(params->data) );
++    pthread_mutex_unlock( &wgl_lock );
+     set_context_attribute( teb, -1 /* unsupported */, NULL, 0 );
+     return STATUS_SUCCESS;
+ }
+@@ -44339,7 +44345,10 @@ static NTSTATUS wow64_ext_glCopyBufferSubData( void *args )
+     TEB *teb = get_teb64( params->teb );
+     const struct opengl_funcs *funcs = teb->glTable;
+     if (!funcs->p_glCopyBufferSubData) return STATUS_NOT_IMPLEMENTED;
++    pthread_mutex_lock( &wgl_lock );
++    recheck_buffer_target( teb, params->writeTarget );
+     funcs->p_glCopyBufferSubData( params->readTarget, params->writeTarget, (GLintptr)ULongToPtr(params->readOffset), (GLintptr)ULongToPtr(params->writeOffset), (GLsizeiptr)ULongToPtr(params->size) );
++    pthread_mutex_unlock( &wgl_lock );
+     set_context_attribute( teb, -1 /* unsupported */, NULL, 0 );
+     return STATUS_SUCCESS;
+ }
+@@ -44684,7 +44693,10 @@ static NTSTATUS wow64_ext_glCopyNamedBufferSubData( void *args )
+     TEB *teb = get_teb64( params->teb );
+     const struct opengl_funcs *funcs = teb->glTable;
+     if (!funcs->p_glCopyNamedBufferSubData) return STATUS_NOT_IMPLEMENTED;
++    pthread_mutex_lock( &wgl_lock );
++    recheck_buffer_name( teb, params->writeBuffer );
+     funcs->p_glCopyNamedBufferSubData( params->readBuffer, params->writeBuffer, (GLintptr)ULongToPtr(params->readOffset), (GLintptr)ULongToPtr(params->writeOffset), (GLsizeiptr)ULongToPtr(params->size) );
++    pthread_mutex_unlock( &wgl_lock );
+     set_context_attribute( teb, -1 /* unsupported */, NULL, 0 );
+     return STATUS_SUCCESS;
+ }
+@@ -57979,7 +57991,10 @@ static NTSTATUS wow64_ext_glInvalidateBufferData( void *args )
+     TEB *teb = get_teb64( params->teb );
+     const struct opengl_funcs *funcs = teb->glTable;
+     if (!funcs->p_glInvalidateBufferData) return STATUS_NOT_IMPLEMENTED;
++    pthread_mutex_lock( &wgl_lock );
++    recheck_buffer_name( teb, params->buffer );
+     funcs->p_glInvalidateBufferData( params->buffer );
++    pthread_mutex_unlock( &wgl_lock );
+     set_context_attribute( teb, -1 /* unsupported */, NULL, 0 );
+     return STATUS_SUCCESS;
+ }
+@@ -57996,7 +58011,10 @@ static NTSTATUS wow64_ext_glInvalidateBufferSubData( void *args )
+     TEB *teb = get_teb64( params->teb );
+     const struct opengl_funcs *funcs = teb->glTable;
+     if (!funcs->p_glInvalidateBufferSubData) return STATUS_NOT_IMPLEMENTED;
++    pthread_mutex_lock( &wgl_lock );
++    recheck_buffer_name( teb, params->buffer );
+     funcs->p_glInvalidateBufferSubData( params->buffer, (GLintptr)ULongToPtr(params->offset), (GLsizeiptr)ULongToPtr(params->length) );
++    pthread_mutex_unlock( &wgl_lock );
+     set_context_attribute( teb, -1 /* unsupported */, NULL, 0 );
+     return STATUS_SUCCESS;
+ }
+@@ -64398,7 +64416,10 @@ static NTSTATUS wow64_ext_glNamedBufferSubData( void *args )
+     TEB *teb = get_teb64( params->teb );
+     const struct opengl_funcs *funcs = teb->glTable;
+     if (!funcs->p_glNamedBufferSubData) return STATUS_NOT_IMPLEMENTED;
++    pthread_mutex_lock( &wgl_lock );
++    recheck_buffer_name( teb, params->buffer );
+     funcs->p_glNamedBufferSubData( params->buffer, (GLintptr)ULongToPtr(params->offset), (GLsizeiptr)ULongToPtr(params->size), ULongToPtr(params->data) );
++    pthread_mutex_unlock( &wgl_lock );
+     set_context_attribute( teb, -1 /* unsupported */, NULL, 0 );
+     return STATUS_SUCCESS;
+ }
+@@ -64416,7 +64437,10 @@ static NTSTATUS wow64_ext_glNamedBufferSubDataEXT( void *args )
+     TEB *teb = get_teb64( params->teb );
+     const struct opengl_funcs *funcs = teb->glTable;
+     if (!funcs->p_glNamedBufferSubDataEXT) return STATUS_NOT_IMPLEMENTED;
++    pthread_mutex_lock( &wgl_lock );
++    recheck_buffer_name( teb, params->buffer );
+     funcs->p_glNamedBufferSubDataEXT( params->buffer, (GLintptr)ULongToPtr(params->offset), (GLsizeiptr)ULongToPtr(params->size), ULongToPtr(params->data) );
++    pthread_mutex_unlock( &wgl_lock );
+     set_context_attribute( teb, -1 /* unsupported */, NULL, 0 );
+     return STATUS_SUCCESS;
+ }
+@@ -64435,7 +64459,10 @@ static NTSTATUS wow64_ext_glNamedCopyBufferSubDataEXT( void *args )
+     TEB *teb = get_teb64( params->teb );
+     const struct opengl_funcs *funcs = teb->glTable;
+     if (!funcs->p_glNamedCopyBufferSubDataEXT) return STATUS_NOT_IMPLEMENTED;
++    pthread_mutex_lock( &wgl_lock );
++    recheck_buffer_name( teb, params->writeBuffer );
+     funcs->p_glNamedCopyBufferSubDataEXT( params->readBuffer, params->writeBuffer, (GLintptr)ULongToPtr(params->readOffset), (GLintptr)ULongToPtr(params->writeOffset), (GLsizeiptr)ULongToPtr(params->size) );
++    pthread_mutex_unlock( &wgl_lock );
+     set_context_attribute( teb, -1 /* unsupported */, NULL, 0 );
+     return STATUS_SUCCESS;
+ }
+diff --git a/dlls/opengl32/unix_wgl.c b/dlls/opengl32/unix_wgl.c
+index 2006ff6..b7f8800 100644
+--- a/dlls/opengl32/unix_wgl.c
++++ b/dlls/opengl32/unix_wgl.c
+@@ -187,6 +187,7 @@ struct buffer
+     unsigned int remap_object;     /* VM object backing the host memory then */
+     UINT64 remap_region;           /* and the host region holding it, start and size */
+     UINT64 remap_region_size;
++    BOOL remap_current;            /* nothing since the remap or last check can have moved the host memory */
+ #endif
+ 
+     /* members of Vulkan-backed buffer storages */
+@@ -2384,6 +2385,26 @@ static struct buffer *get_target_buffer( TEB *teb, GLenum target )
+     return name ? get_named_buffer( teb, name ) : NULL;
+ }
+ 
++/* GL wrote into a buffer (glBufferSubData, glCopyBufferSubData) or invalidated it. The driver may have given it new
++ * memory to avoid waiting for the GPU, so its next map checks the host memory again. Called with wgl_lock held. */
++void recheck_buffer_name( TEB *teb, GLuint name )
++{
++#ifdef __APPLE__
++    struct buffer *buffer;
++    if (name && (buffer = get_named_buffer( teb, name ))) buffer->remap_current = FALSE;
++#endif
++}
++
++void recheck_buffer_target( TEB *teb, GLenum target )
++{
++#ifdef __APPLE__
++    struct context *ctx = get_current_context( teb, NULL, NULL );
++    struct buffer *buffer;
++    if (!ctx || !ctx->buffers->map.root) return; /* no buffer mapped yet: skip the binding query */
++    if ((buffer = get_target_buffer( teb, target ))) buffer->remap_current = FALSE;
++#endif
++}
++
+ static BOOL use_driver_buffer_map( struct buffer *buffer )
+ {
+     return !buffer || (!buffer->vk_memory && !buffer->pinned);
+@@ -2678,15 +2699,29 @@ static void *wow64_map_buffer( TEB *teb, struct buffer *buffer, GLenum target, G
+             mach_vm_size_t region_size;
+             unsigned int object;
+ 
++            /* Asking the kernel takes about 0.75 us under Rosetta 2, and WineD3D maps a whole buffer for each draw.
++             * An unsynchronized map that keeps the contents must return the memory the GPU reads from, which the
++             * driver can't replace without waiting for the GPU. What can replace it is re-specifying the buffer
++             * (which drops this record), invalidating it, or a GL write into it (which clear remap_current), and
++             * other kinds of map, which check below. */
++            if (buffer->remap_current && (access & GL_MAP_UNSYNCHRONIZED_BIT)
++                && !(access & (GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_INVALIDATE_RANGE_BIT)))
++            {
++                buffer->map_ptr = (void *)(lowaddr + ((vm_map_offset_t)ptr - base));
++                TRACE( "    reusing remapped pointer %p for %p, unchecked\n", buffer->map_ptr, ptr );
++                return buffer->map_ptr;
++            }
+             if (host_region( base, mapping_size, &region, &region_size, &object ) && object == buffer->remap_object
+                 && region == buffer->remap_region && region_size == buffer->remap_region_size)
+             {
++                buffer->remap_current = TRUE;
+                 buffer->map_ptr = (void *)(lowaddr + ((vm_map_offset_t)ptr - base));
+                 TRACE( "    reusing remapped pointer %p for %p\n", buffer->map_ptr, ptr );
+                 return buffer->map_ptr;
+             }
+         }
+         buffer->remap_object = 0;
++        buffer->remap_current = FALSE;
+         if ((kr = mach_vm_remap( mach_task_self(), &lowaddr, mapping_size, 0, VM_FLAGS_FIXED|VM_FLAGS_OVERWRITE,
+                                  mach_task_self(), base, FALSE, &cur_protection, &max_protection,
+                                  VM_INHERIT_DEFAULT )) != KERN_SUCCESS)
+@@ -2708,6 +2743,7 @@ static void *wow64_map_buffer( TEB *teb, struct buffer *buffer, GLenum target, G
+                 buffer->remap_object = object;
+                 buffer->remap_region = region;
+                 buffer->remap_region_size = region_size;
++                buffer->remap_current = TRUE;
+             }
+         }
+         buffer->map_ptr = (void *)(lowaddr + ((vm_map_offset_t)ptr - base));

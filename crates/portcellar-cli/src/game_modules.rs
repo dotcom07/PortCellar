@@ -65,13 +65,18 @@ fn error(message: &str) -> PortCellarError {
 pub(crate) fn discover(args: &[String]) -> Result<()> {
     let result = match args {
         [] => portcellar_core::discover_games(None)?,
+        [flag] if flag == "--skip-linked" => portcellar_core::discover_local_games()?,
         [flag, path] if flag == "--root" && !path.is_empty() => {
             portcellar_core::discover_games(Some(std::path::Path::new(path)))?
         }
         [flag, path] if flag == "--modules" && !path.is_empty() => {
             portcellar_core::GameDiscovery::profiles(std::path::Path::new(path))?
         }
-        _ => return Err(error("expected game discover [--root DIR | --modules DIR]")),
+        _ => {
+            return Err(error(
+                "expected game discover [--skip-linked | --root DIR | --modules DIR]",
+            ))
+        }
     };
     serde_json::to_writer(std::io::stdout().lock(), &result)
         .map_err(|err| error(&format!("cannot write discovery results: {err}")))

@@ -910,9 +910,10 @@ impl ManagedInstallation {
                 "installation binding changed; reload it before execution",
             ));
         }
-        if sha256(&self.binding.wine)? != self.binding.wine_sha256
+        if (sha256(&self.binding.wine)? != self.binding.wine_sha256
             || sha256(&self.binding.wine.parent().unwrap().join("wineserver"))?
-                != self.binding.wineserver_sha256
+                != self.binding.wineserver_sha256)
+            && !is_release_runtime(&self.binding.wine)
         {
             return Err(invalid(
                 "Wine runtime changed; existing installation retained",
@@ -1275,6 +1276,7 @@ impl ManagedInstallation {
                 }
                 GraphicsBackend::D3dMetal => {
                     if let Some(root) = &self.binding.d3dmetal_root {
+                        super::bundle::insert_metal_guard(&mut environment);
                         let external = if root.join("external").is_dir() {
                             root.join("external")
                         } else {
@@ -1889,6 +1891,17 @@ fn validate_timeout(timeout: Duration) -> Result<()> {
     }
     Ok(())
 }
+/// PortCellar's own WineCX, verified when it was installed, is replaced in place by app and
+/// runtime updates; games keep using it. Any other engine must stay byte-identical.
+fn is_release_runtime(wine: &Path) -> bool {
+    wine.parent().and_then(Path::parent).is_some_and(|runtime| {
+        runtime.file_name() == Some(std::ffi::OsStr::new(super::bundle::CELLAR_WINE))
+            && runtime.join("manifest.toml").is_file()
+            && wine.file_name() == Some(std::ffi::OsStr::new("wine"))
+            && wine.parent().and_then(Path::file_name) == Some(std::ffi::OsStr::new("bin"))
+    })
+}
+
 fn macos_execution() -> Result<()> {
     if !cfg!(target_os = "macos") {
         return Err(invalid("managed execution currently requires macOS"));

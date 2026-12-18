@@ -18,7 +18,7 @@ done
 id=org.portcellar.PortCellar
 bundle="$PWD/dist/PortCellar.app"
 if [[ "$profile" == release ]]; then
-    bundle="$PWD/dist/alpha.6/PortCellar.app"
+    bundle="$PWD/dist/alpha.7/PortCellar.app"
     : "${PORTCELLAR_RUNTIME_ARCHIVE:?Use the verified archive from script/package_winecx.sh}"
     : "${PORTCELLAR_RUNTIME_SHA256:?Missing WineCX SHA-256}"
     [[ "$(shasum -a 256 "$PORTCELLAR_RUNTIME_ARCHIVE" | awk '{print $1}')" == "$PORTCELLAR_RUNTIME_SHA256" ]]
@@ -67,6 +67,10 @@ if [[ "$mode" != --bundle-only ]]; then
 fi
 install -m 755 "$swift_bin/PortCellar" "$binary"
 install -m 755 "$rust_bin" "$bundle/Contents/Helpers/portcellar"
+# Loaded into D3DMetal games (runtimes/metal-guard); Wine runs as x86_64 under Rosetta 2.
+clang -arch x86_64 -arch arm64 -std=gnu2x -fblocks -O2 -Wall -Wextra -Werror -dynamiclib -mmacosx-version-min=14.0 \
+    -install_name @rpath/libportcellar-metal-guard.dylib runtimes/metal-guard/metal_guard.c \
+    -o "$bundle/Contents/Helpers/libportcellar-metal-guard.dylib"
 
 runtime_dest="$bundle/Contents/SharedSupport/Runtime"
 runtime_id=cellar-wine-11.0-cx26
@@ -93,8 +97,8 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>PortCellar</string>
   <key>CFBundleDisplayName</key><string>Cellar</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0-alpha.6</string>
-  <key>CFBundleVersion</key><string>6</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0-alpha.7</string>
+  <key>CFBundleVersion</key><string>7</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>
@@ -103,6 +107,7 @@ PLIST
 
 if [[ "$profile" == "release" ]]; then
     codesign --force --sign - "$bundle/Contents/Helpers/portcellar"
+    codesign --force --sign - "$bundle/Contents/Helpers/libportcellar-metal-guard.dylib"
     codesign --force --sign - "$binary"
     codesign --force --sign - "$bundle"
 fi
