@@ -796,7 +796,8 @@ pub fn recommend_graphics_backend(exe: &Path) -> GraphicsBackend {
     };
     if has("d3d12") {
         GraphicsBackend::D3dMetal
-    } else if has("d3d11") || has("d3d10") {
+    } else if has("d3d11") || has("d3d10") || has("dxgi") {
+        // dxgi alone means Direct3D 10+ loaded at run time (Unreal Engine), even beside opengl32.
         GraphicsBackend::Dxmt
     } else if has("d3d9") {
         GraphicsBackend::Dxvk

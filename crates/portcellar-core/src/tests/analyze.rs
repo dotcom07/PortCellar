@@ -32,6 +32,22 @@ fn reads_executables_over_256_mib() {
 }
 
 #[test]
+fn dxgi_import_selects_dxmt_over_opengl() {
+    let path = std::env::temp_dir().join(format!("portcellar-dxgi-pe-{}.exe", std::process::id()));
+    std::fs::write(
+        &path,
+        synthetic_pe_with_imports(&["dxgi.dll", "opengl32.dll"]),
+    )
+    .unwrap();
+    let backend = recommend_graphics_backend(&path);
+    std::fs::write(&path, synthetic_pe_with_imports(&["opengl32.dll"])).unwrap();
+    let opengl = recommend_graphics_backend(&path);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(backend, GraphicsBackend::Dxmt);
+    assert_eq!(opengl, GraphicsBackend::WineD3D);
+}
+
+#[test]
 fn slugify_keeps_analysis_paths_stable() {
     assert_eq!(
         slugify("The Binding of Isaac: Rebirth"),
