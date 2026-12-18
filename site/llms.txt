@@ -4,7 +4,7 @@
 
 ## Scope and limitations
 
-- Status: Early preview (`v0.1.0-alpha.6`) open-source release. Install the unsigned macOS 14+ All-in-One or Lite app from Terminal with `curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | bash`; the script fetches it from GitHub Releases (`https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.6`) and verifies its checksum and signature.
+- Status: Early preview (`v0.1.0-alpha.7`) open-source release. Install the unsigned macOS 14+ All-in-One or Lite app from Terminal with `curl -fsSL https://raw.githubusercontent.com/dotcom07/PortCellar/main/script/install.sh | bash`; the script fetches it from GitHub Releases (`https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.7`) and verifies its checksum and signature.
 - Runtime: The All-in-One preview bundles the verified open-source WineCX 26.3.0 runtime (Wine 11.0 with MSync, vkd3d 1.18, MoltenVK, GStreamer, SDL2, Wine Mono, Wine Gecko, Liberation Fonts), DXVK-macOS (zlib), and DXMT (LGPL-2.1-or-later) inside `PortCellar.app/Contents/SharedSupport/Runtime/`. The Lite build can download and SHA-256-verify the same open-source runtime in-app. Apple D3DMetal and proprietary CrossOver binaries are never redistributed.
 - Requirements: macOS 14 or later (Apple Silicon requires Rosetta 2) and the user's own legally obtained Windows game files. Building from source requires Xcode and Rust 1.89 or newer.
 - Safety: Wine does not sandbox Windows programs. Keep original game installations and saves backed up separately.
