@@ -59,6 +59,8 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
             "--dxvk-root",
             "--d3dmetal-root",
         ],
+        "set-env" => &["--root", "--key", "--value", "--unset"],
+        "set-dll-overrides" => &["--root", "--value", "--unset"],
         "provision" => &["--root", "--dep", "--dry-run", "--confirm"],
         "provision-compat" => &[
             "--root",
@@ -109,7 +111,12 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
         }
         if matches!(
             key,
-            "--dry-run" | "--confirm" | "--backup-saves" | "--allow-winetricks" | "--move-source"
+            "--dry-run"
+                | "--confirm"
+                | "--backup-saves"
+                | "--allow-winetricks"
+                | "--move-source"
+                | "--unset"
         ) {
             if inline.is_some() {
                 return Err(error(format!("{key} does not take a value")));
@@ -276,6 +283,50 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
                 updated.graphics_backend(),
                 updated.root().display()
             );
+        }
+        "set-env" => {
+            let key = required("--key")?;
+            let unset = flags.contains("--unset");
+            let value = options.get("--value").map(String::as_str);
+            if unset && value.is_some() {
+                return Err(error("set-env accepts either --value or --unset, not both"));
+            }
+            if !unset && value.is_none() {
+                return Err(error("set-env requires --value or --unset"));
+            }
+            let updated = installation.set_runtime_env(key, if unset { None } else { value })?;
+            if unset {
+                println!("unset {key} for {}", updated.root().display());
+            } else {
+                println!(
+                    "set {key}={} for {}",
+                    value.unwrap_or_default(),
+                    updated.root().display()
+                );
+            }
+        }
+        "set-dll-overrides" => {
+            let unset = flags.contains("--unset");
+            let value = options.get("--value").map(String::as_str);
+            if unset && value.is_some() {
+                return Err(error(
+                    "set-dll-overrides accepts either --value or --unset, not both",
+                ));
+            }
+            if !unset && value.is_none() {
+                return Err(error("set-dll-overrides requires --value or --unset"));
+            }
+            let updated = installation
+                .set_runtime_env("WINEDLLOVERRIDES", if unset { None } else { value })?;
+            if unset {
+                println!("unset WINEDLLOVERRIDES for {}", updated.root().display());
+            } else {
+                println!(
+                    "set WINEDLLOVERRIDES={} for {}",
+                    value.unwrap_or_default(),
+                    updated.root().display()
+                );
+            }
         }
         "provision" => {
             if deps.is_empty() {

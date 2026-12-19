@@ -1166,6 +1166,12 @@ fn print_help() {
     println!("  portcellar game installation create-generic --root DIR --id ID --name NAME --exe REL.EXE --source-root DIR --wine FILE [--backend auto|dxmt|dxvk|vkd3d|d3dmetal|wined3d] [--dxmt-root DIR] [--dxvk-root DIR] [--d3dmetal-root DIR] [--move-source]");
     println!("  portcellar game installation set-backend --root DIR --backend BACKEND [--dxmt-root DIR] [--dxvk-root DIR] [--d3dmetal-root DIR]");
     println!(
+        "  portcellar game installation set-env --root DIR --key KEY (--value VALUE | --unset)"
+    );
+    println!(
+        "  portcellar game installation set-dll-overrides --root DIR (--value VALUE | --unset)"
+    );
+    println!(
         "  portcellar game installation provision --root DIR --dep ID [--dry-run | --confirm]"
     );
     println!("  portcellar game installation install-detect --root DIR --installer EXE [--installer-arg VALUE] [--timeout-seconds N]");

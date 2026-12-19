@@ -158,6 +158,96 @@ fn cli_generic_create_provision_set_backend_and_clean_delete() {
         .unwrap();
     assert!(status.success());
 
+    // Setting and unsetting per-installation environment and DLL overrides.
+    let status = Command::new(cli_bin())
+        .args([
+            "game",
+            "installation",
+            "set-env",
+            "--root",
+            inst_root.to_str().unwrap(),
+            "--key",
+            "PORTCELLAR_TEST_FLAG",
+            "--value",
+            "1",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let status = Command::new(cli_bin())
+        .args([
+            "game",
+            "installation",
+            "set-dll-overrides",
+            "--root",
+            inst_root.to_str().unwrap(),
+            "--value",
+            "dinput8=n,b",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let plan_out = Command::new(cli_bin())
+        .args([
+            "game",
+            "installation",
+            "plan",
+            "--root",
+            inst_root.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(plan_out.status.success());
+    let plan_text = String::from_utf8_lossy(&plan_out.stdout);
+    assert!(plan_text.contains("PORTCELLAR_TEST_FLAG=1"));
+    assert!(plan_text.contains("WINEDLLOVERRIDES='dinput8=n,b'"));
+
+    // Reject conflicting --value and --unset.
+    let conflict = Command::new(cli_bin())
+        .args([
+            "game",
+            "installation",
+            "set-dll-overrides",
+            "--root",
+            inst_root.to_str().unwrap(),
+            "--value",
+            "dinput8=n,b",
+            "--unset",
+        ])
+        .status()
+        .unwrap();
+    assert!(!conflict.success());
+
+    let unset_status = Command::new(cli_bin())
+        .args([
+            "game",
+            "installation",
+            "set-dll-overrides",
+            "--root",
+            inst_root.to_str().unwrap(),
+            "--unset",
+        ])
+        .status()
+        .unwrap();
+    assert!(unset_status.success());
+
+    let unset_env = Command::new(cli_bin())
+        .args([
+            "game",
+            "installation",
+            "set-env",
+            "--root",
+            inst_root.to_str().unwrap(),
+            "--key",
+            "PORTCELLAR_TEST_FLAG",
+            "--unset",
+        ])
+        .status()
+        .unwrap();
+    assert!(unset_env.success());
+
     // Delete requires --confirm.
     let no_confirm = Command::new(cli_bin())
         .args([

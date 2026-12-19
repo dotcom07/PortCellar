@@ -453,3 +453,92 @@ fn a_moved_game_keeps_one_copy_and_returns_to_its_folder_on_delete() {
     fs::write(&marker, old).unwrap();
     assert_eq!(copied.launch(Duration::from_secs(10)).unwrap(), 0);
 }
+
+#[test]
+fn auto_local_dll_overrides_and_set_runtime_env() {
+    let tmp = TempDir::new("local-dlls-env");
+    let source = tmp.0.join("GameSrc");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("Game.exe"), synthetic_pe64()).unwrap();
+    fs::write(source.join("VERSION.dll"), b"proxy").unwrap();
+    fs::write(source.join("d3dcompiler_46.dll"), b"compiler").unwrap();
+    // Graphics and core DLLs beside the exe must never be auto-overridden.
+    fs::write(source.join("d3d11.dll"), b"gfx").unwrap();
+    fs::write(source.join("kernel32.dll"), b"os").unwrap();
+
+    let engine = tmp.0.join("engine");
+    fs::create_dir_all(engine.join("bin")).unwrap();
+    write_script(
+        &engine.join("bin/wine"),
+        "if [ \"$1\" = wineboot.exe ]; then mkdir -p \"$WINEPREFIX/drive_c\"; touch \"$WINEPREFIX/system.reg\"; fi\nexit 0\n",
+    );
+    write_script(&engine.join("bin/wineserver"), "exit 0\n");
+
+    let install_root = tmp.0.join("installations/game");
+    fs::create_dir_all(install_root.parent().unwrap()).unwrap();
+    let req = GenericInstallationRequest {
+        id: "game".into(),
+        name: "Local DLL Game".into(),
+        windows_exe: "Game.exe".into(),
+        source_root: source,
+        move_source: false,
+        wine: engine.join("bin/wine"),
+        backend: GraphicsBackend::WineD3D,
+        dxmt_root: None,
+        dxvk_root: None,
+        d3dmetal_root: None,
+        windows_version: Some("win10".into()),
+        launch_arguments: vec![],
+    };
+    let inst = ManagedInstallation::create_generic(&install_root, &req).unwrap();
+
+    // Read-only launch plan automatically prefers allowlisted local DLLs before staging.
+    let plan = inst.launch_plan().unwrap();
+    assert_eq!(
+        plan.envs.get("WINEDLLOVERRIDES").map(String::as_str),
+        Some("d3dcompiler_46,version=n,b")
+    );
+
+    // Explicit WINEDLLOVERRIDES entry for version=b is respected; d3dcompiler_46 still auto-added.
+    let inst = inst
+        .set_runtime_env("WINEDLLOVERRIDES", Some("version=b"))
+        .unwrap();
+    assert_eq!(
+        inst.runtime_environment()
+            .get("WINEDLLOVERRIDES")
+            .map(String::as_str),
+        Some("version=b")
+    );
+    let plan = inst.launch_plan().unwrap();
+    assert_eq!(
+        plan.envs.get("WINEDLLOVERRIDES").map(String::as_str),
+        Some("version=b;d3dcompiler_46=n,b")
+    );
+
+    // Opting out disables automatic local DLL overrides.
+    let inst = inst
+        .set_runtime_env("PORTCELLAR_AUTO_LOCAL_DLLS", Some("0"))
+        .unwrap();
+    let plan = inst.launch_plan().unwrap();
+    assert_eq!(
+        plan.envs.get("WINEDLLOVERRIDES").map(String::as_str),
+        Some("version=b")
+    );
+
+    // Unsetting both restores automatic detection.
+    let inst = inst
+        .set_runtime_env("PORTCELLAR_AUTO_LOCAL_DLLS", None)
+        .unwrap();
+    let inst = inst.set_runtime_env("WINEDLLOVERRIDES", None).unwrap();
+    assert!(inst.runtime_environment().is_empty());
+    let plan = inst.launch_plan().unwrap();
+    assert_eq!(
+        plan.envs.get("WINEDLLOVERRIDES").map(String::as_str),
+        Some("d3dcompiler_46,version=n,b")
+    );
+
+    // Invalid environment variable names are rejected.
+    assert!(inst.set_runtime_env("", Some("1")).is_err());
+    assert!(inst.set_runtime_env("BAD=KEY", Some("1")).is_err());
+    assert!(inst.set_runtime_env("BAD KEY", Some("1")).is_err());
+}

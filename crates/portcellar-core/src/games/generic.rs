@@ -265,6 +265,11 @@ impl GenericGameProfile {
         self
     }
 
+    pub fn without_runtime_environment(mut self, key: &str) -> Self {
+        self.runtime_environment.remove(key);
+        self
+    }
+
     pub fn with_runtime_artifact(mut self, value: GameRuntimeArtifact) -> Self {
         self.runtime_artifacts.push(value);
         self

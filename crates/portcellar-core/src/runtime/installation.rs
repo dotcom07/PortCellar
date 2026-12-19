@@ -423,6 +423,10 @@ impl ManagedInstallation {
         self.profile.graphics_backend()
     }
 
+    pub fn runtime_environment(&self) -> BTreeMap<String, String> {
+        self.profile.runtime_environment()
+    }
+
     /// Resolve `Auto` to a bound graphics backend using PE imports when available.
     pub fn effective_backend(&self) -> GraphicsBackend {
         let configured = self.profile.graphics_backend();
@@ -512,6 +516,56 @@ impl ManagedInstallation {
             dxvk_sha256,
             d3dmetal_root: d3dmetal,
             d3dmetal_sha256,
+            shared_drive_g: self.binding.shared_drive_g.clone(),
+            profile: captured_profile,
+        };
+        let tmp_path = self
+            .root
+            .join(format!(".binding-update-{}", std::process::id()));
+        write_record(&tmp_path, &new_binding)?;
+        fs::rename(&tmp_path, self.root.join(BINDING))?;
+        drop(_guard);
+        Self::load(&self.root)
+    }
+
+    /// Set or unset a per-installation runtime environment variable under the installation lock.
+    pub fn set_runtime_env(&self, key: &str, value: Option<&str>) -> Result<Self> {
+        if key.is_empty() || key.contains(['=', '\0']) || key.chars().any(char::is_whitespace) {
+            return Err(invalid(format!(
+                "invalid environment variable name: {key:?}"
+            )));
+        }
+        if let Some(val) = value {
+            if val.contains('\0') {
+                return Err(invalid("environment variable value cannot contain NUL"));
+            }
+        }
+        let _guard = self.acquire()?;
+        self.ensure_idle()?;
+        let updated_profile = match value {
+            Some(val) => self.profile.clone().with_runtime_environment(key, val),
+            None => self.profile.clone().without_runtime_environment(key),
+        };
+        validate_managed_profile(&updated_profile)?;
+        let captured_profile = toml::from_str(&updated_profile.to_profile_toml()?)
+            .map_err(|error| invalid(format!("could not capture profile: {error}")))?;
+        let new_binding = Binding {
+            format_version: self.binding.format_version.clone(),
+            id: self.binding.id.clone(),
+            module_id: self.binding.module_id.clone(),
+            variant_id: self.binding.variant_id.clone(),
+            profile_id: self.binding.profile_id.clone(),
+            source_root: self.binding.source_root.clone(),
+            moved: self.binding.moved,
+            wine: self.binding.wine.clone(),
+            wine_sha256: self.binding.wine_sha256.clone(),
+            wineserver_sha256: self.binding.wineserver_sha256.clone(),
+            dxmt_root: self.binding.dxmt_root.clone(),
+            dxmt_sha256: self.binding.dxmt_sha256.clone(),
+            dxvk_root: self.binding.dxvk_root.clone(),
+            dxvk_sha256: self.binding.dxvk_sha256.clone(),
+            d3dmetal_root: self.binding.d3dmetal_root.clone(),
+            d3dmetal_sha256: self.binding.d3dmetal_sha256.clone(),
             shared_drive_g: self.binding.shared_drive_g.clone(),
             profile: captured_profile,
         };
@@ -1322,6 +1376,37 @@ impl ManagedInstallation {
                 }
                 _ => {}
             }
+            let auto_local_disabled = environment
+                .get("PORTCELLAR_AUTO_LOCAL_DLLS")
+                .is_some_and(|v| v == "0" || v.eq_ignore_ascii_case("false"))
+                || std::env::var("PORTCELLAR_AUTO_LOCAL_DLLS")
+                    .ok()
+                    .is_some_and(|v| v == "0" || v.eq_ignore_ascii_case("false"));
+            if !auto_local_disabled {
+                let rel_exe = self.profile.windows_exe().replace('\\', "/");
+                let staged_exe = self.root.join("stage/game").join(&rel_exe);
+                let source_exe = self.binding.source_root.join(&rel_exe);
+                let exe_dir = if staged_exe.parent().is_some_and(Path::is_dir) {
+                    staged_exe.parent().map(Path::to_path_buf)
+                } else {
+                    source_exe
+                        .parent()
+                        .filter(|p| p.is_dir())
+                        .map(Path::to_path_buf)
+                };
+                if let Some(dir) = exe_dir {
+                    let current = environment
+                        .get("WINEDLLOVERRIDES")
+                        .cloned()
+                        .unwrap_or_default();
+                    if let Some(auto_local) = detect_local_game_dll_overrides(&dir, &current) {
+                        environment.insert(
+                            "WINEDLLOVERRIDES".into(),
+                            append_dll_overrides(&current, &auto_local),
+                        );
+                    }
+                }
+            }
         }
         environment.insert("DYLD_FALLBACK_LIBRARY_PATH".into(), dyld_paths.join(":"));
         if let Some(user) = std::env::var_os("USER").and_then(|s| s.into_string().ok()) {
@@ -1847,6 +1932,94 @@ fn run_foreground(
     }
 }
 
+/// Non-graphics, non-core DLLs that games commonly bundle beside their executable
+/// (DirectX shader compilers/helpers, audio/input middleware, or plugin/mod proxies).
+/// Windows prefers files in the executable directory over System32, while Wine
+/// defaults to its builtin implementation unless overridden with `n,b`.
+const AUTO_LOCAL_NATIVE_DLLS: &[&str] = &[
+    "bink2w64",
+    "binkw32",
+    "d3dcompiler_42",
+    "d3dcompiler_43",
+    "d3dcompiler_46",
+    "d3dcompiler_47",
+    "d3dcsx_42",
+    "d3dcsx_43",
+    "d3dcsx_46",
+    "d3dx10_43",
+    "d3dx11_42",
+    "d3dx11_43",
+    "d3dx9_42",
+    "d3dx9_43",
+    "dinput8",
+    "dsound",
+    "dxva2",
+    "msacm32",
+    "version",
+    "winhttp",
+    "winmm",
+    "xaudio2_7",
+    "xinput1_3",
+    "xinput1_4",
+    "xinput9_1_0",
+];
+
+fn parse_dll_override_names(overrides: &str) -> std::collections::BTreeSet<String> {
+    let mut names = std::collections::BTreeSet::new();
+    for entry in overrides.split(';') {
+        let Some((lhs, _)) = entry.split_once('=') else {
+            continue;
+        };
+        for raw in lhs.split(',') {
+            let trimmed = raw.trim().trim_start_matches('*');
+            let lower = trimmed.to_ascii_lowercase();
+            let stem = lower.strip_suffix(".dll").unwrap_or(&lower);
+            if !stem.is_empty() {
+                names.insert(stem.to_string());
+            }
+        }
+    }
+    names
+}
+
+fn detect_local_game_dll_overrides(exe_dir: &Path, existing_overrides: &str) -> Option<String> {
+    let entries = fs::read_dir(exe_dir).ok()?;
+    let configured = parse_dll_override_names(existing_overrides);
+    let mut matched = std::collections::BTreeSet::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_ascii_lowercase) else {
+            continue;
+        };
+        let Some(stem) = name.strip_suffix(".dll") else {
+            continue;
+        };
+        if AUTO_LOCAL_NATIVE_DLLS.binary_search(&stem).is_ok() && !configured.contains(stem) {
+            matched.insert(stem.to_string());
+        }
+    }
+    if matched.is_empty() {
+        None
+    } else {
+        let list = matched.into_iter().collect::<Vec<_>>().join(",");
+        Some(format!("{list}=n,b"))
+    }
+}
+
+fn append_dll_overrides(base: &str, extra: &str) -> String {
+    let base = base.trim_matches(|c: char| c == ';' || c.is_ascii_whitespace());
+    let extra = extra.trim_matches(|c: char| c == ';' || c.is_ascii_whitespace());
+    match (base.is_empty(), extra.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => base.to_string(),
+        (true, false) => extra.to_string(),
+        (false, false) => format!("{base};{extra}"),
+    }
+}
+
 /// Managed installers run directly (EXE) or through msiexec (MSI).
 fn installer_extension(installer: &Path) -> Result<&'static str> {
     match installer.extension().and_then(|s| s.to_str()) {
@@ -1963,4 +2136,70 @@ pub(crate) fn reject_managed_path(path: &Path) -> Result<()> {
         resolved.push(part);
     }
     refuse_owned_ancestor(&resolved)
+}
+
+#[cfg(test)]
+mod local_dll_override_tests {
+    use super::*;
+
+    #[test]
+    fn allowlist_is_strictly_sorted_and_excludes_graphics_and_core_dlls() {
+        assert!(AUTO_LOCAL_NATIVE_DLLS.windows(2).all(|w| w[0] < w[1]));
+        for forbidden in [
+            "d3d9",
+            "d3d10",
+            "d3d10core",
+            "d3d11",
+            "d3d12",
+            "d3d12core",
+            "dxgi",
+            "kernel32",
+            "ntdll",
+            "opengl32",
+            "user32",
+            "vulkan-1",
+            "wined3d",
+            "winemetal",
+        ] {
+            assert!(
+                AUTO_LOCAL_NATIVE_DLLS.binary_search(&forbidden).is_err(),
+                "{forbidden} must never be auto-overridden"
+            );
+        }
+    }
+
+    #[test]
+    fn detect_local_game_dll_overrides_matches_allowlist_and_respects_existing() {
+        let dir =
+            std::env::temp_dir().join(format!("portcellar-local-dlls-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for file in [
+            "VERSION.dll",
+            "d3dcompiler_46.dll",
+            "D3DCSX_46.DLL",
+            "d3d11.dll",
+            "dxgi.dll",
+            "kernel32.dll",
+            "custom_game_lib.dll",
+            "readme.txt",
+        ] {
+            fs::write(dir.join(file), b"pe").unwrap();
+        }
+        assert_eq!(
+            detect_local_game_dll_overrides(&dir, "d3d10core,d3d11,dxgi,winemetal=b;"),
+            Some("d3dcompiler_46,d3dcsx_46,version=n,b".into())
+        );
+        // Existing explicit entries (including *stem or .dll suffix) are not overridden.
+        assert_eq!(
+            detect_local_game_dll_overrides(&dir, "*version=b;d3dcompiler_46.dll=n"),
+            Some("d3dcsx_46=n,b".into())
+        );
+        assert_eq!(
+            append_dll_overrides("d3d11,dxgi=b;", "version=n,b"),
+            "d3d11,dxgi=b;version=n,b"
+        );
+        assert_eq!(append_dll_overrides("", "version=n,b"), "version=n,b");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
