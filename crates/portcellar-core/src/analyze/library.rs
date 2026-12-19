@@ -166,13 +166,14 @@ fn discover(folder: Option<&Path>, linked: bool) -> Result<GameDiscovery> {
         }
         let cellar = CellarSpace::at(state_root());
         for steam_game in discover_managed_steam_games(&cellar) {
+            let icon_source = steam_game.icon_exe();
             result.entries.push(DiscoveryEntry {
                 kind: "steam",
                 name: steam_game.name,
                 detail: format!("Steam App ID {}", steam_game.app_id),
                 path: steam_game.manifest_path,
                 module_id: None,
-                icon_source: None,
+                icon_source,
             });
         }
         if let Ok(gog_games) = discover_managed_gog_games(&cellar) {

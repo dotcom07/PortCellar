@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'New release tag (e.g. v0.1.0-alpha.10; existing tags are never overwritten)'
+        description: 'New release tag (e.g. v0.1.0-alpha.11; existing tags are never overwritten)'
         required: true
       runtime_run_id:
         description: 'Successful Build Cellar Wine workflow run ID whose verified artifact will be consumed'
@@ -101,7 +101,7 @@ jobs:
           if [ "$(uname -m)" = "arm64" ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
             softwareupdate --install-rosetta --agree-to-license
           fi
-          ./script/verify_winecx.sh dist/alpha.10/PortCellar.app/Contents/SharedSupport/Runtime/cellar-wine-11.0-cx26
+          ./script/verify_winecx.sh dist/alpha.11/PortCellar.app/Contents/SharedSupport/Runtime/cellar-wine-11.0-cx26
 
       - name: Publish GitHub Pre-release (only after all gates succeed)
         env:

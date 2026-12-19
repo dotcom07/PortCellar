@@ -41,11 +41,16 @@ enum GameIcon {
         guard let dos = read(0, 64), dos.starts(with: [77, 90]) else { return nil }
         let pe = dos.dword(60)
         guard let header = read(pe, 24), header.starts(with: [80, 69, 0, 0]) else { return nil }
+        // Packers rename .rsrc, so find the resources through their data directory.
+        guard let magic = read(pe + 24, 2)?.word(0),
+              let directory = read(pe + 24 + (magic == 0x20b ? 128 : 112), 8) else { return nil }
+        let rva = directory.dword(0)
         let sections = pe + 24 + header.word(20)
         for i in 0..<min(96, header.word(6)) {
-            guard let section = read(sections + 40 * i, 40),
-                  section.starts(with: ".rsrc\0".utf8) else { continue }
-            let start = section.dword(20), size = section.dword(16), rva = section.dword(12)
+            guard let section = read(sections + 40 * i, 40) else { return nil }
+            let skipped = rva - section.dword(12), size = section.dword(16) - skipped
+            guard rva > 0, skipped >= 0, size > 0 else { continue }
+            let start = section.dword(20) + skipped
             func resource(_ offset: Int, _ count: Int) -> [UInt8]? {
                 guard offset >= 0, offset + count <= size else { return nil }
                 return read(start + offset, count)

@@ -163,6 +163,56 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(staged.targetApp, "/Applications/PortCellar.app")
     }
 
+    func testReadsIconFromRenamedResourceSection() async throws {
+        func le(_ value: Int, _ size: Int) -> [UInt8] { (0..<size).map { UInt8(value >> (8 * $0) & 255) } }
+        func directory(_ entries: [(Int, Int)]) -> [UInt8] {
+            var bytes = [UInt8](repeating: 0, count: 14)
+            bytes += le(entries.count, 2)
+            for entry in entries { bytes += le(entry.0, 4); bytes += le(entry.1, 4) }
+            return bytes
+        }
+        let rva = 0x1000, sub = 0x8000_0000
+        // A 16x16 32-bit icon: BITMAPINFOHEADER, pixels and mask.
+        var pixels: [UInt8] = [40, 0, 0, 0, 16, 0, 0, 0, 32, 0, 0, 0, 1, 0, 32, 0]
+        pixels += [UInt8](repeating: 0, count: 24)
+        pixels += [UInt8](repeating: 255, count: 16 * 16 * 4)
+        pixels += [UInt8](repeating: 0, count: 16 * 4)
+        var group: [UInt8] = [0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0]
+        group += le(pixels.count, 4)
+        group += le(1, 2)
+        var resources = directory([(3, sub + 32), (14, sub + 88)])
+        for data in [(176, pixels.count), (176 + pixels.count, group.count)] {
+            let at = resources.count
+            resources += directory([(1, sub + at + 24)])
+            resources += directory([(1033, at + 48)])
+            resources += le(rva + data.0, 4)
+            resources += le(data.1, 4)
+        }
+        resources += [UInt8](repeating: 0, count: 176 - resources.count)
+        resources += pixels
+        resources += group
+
+        var file = [UInt8](repeating: 0, count: 512)
+        func put(_ at: Int, _ bytes: [UInt8]) { file.replaceSubrange(at..<at + bytes.count, with: bytes) }
+        put(0, [77, 90])
+        put(60, le(64, 4))
+        put(64, [80, 69, 0, 0])
+        put(70, le(1, 2))
+        put(84, le(240, 2))
+        put(88, le(0x20b, 2))
+        put(88 + 128, le(rva, 4))
+        put(328, Array(".link".utf8))
+        put(340, le(rva, 4))
+        put(344, le(resources.count, 4))
+        put(348, le(512, 4))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(file + resources).write(to: url)
+        // The reader refuses symlinks, and /var is one.
+        let image = await GameIcon.thumbnail(at: "/private" + url.resolvingSymlinksInPath().path)
+        XCTAssertNotNil(image)
+    }
+
     func testTruncatedExecutableFallsBackToInitial() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }

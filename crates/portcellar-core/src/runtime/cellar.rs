@@ -659,6 +659,21 @@ fn skip_json_value(bytes: &[u8], pos: &mut usize) -> Option<()> {
     }
 }
 
+/// Name parts of executables that come with a game but are not the game.
+pub(crate) const SUPPORT_EXECUTABLES: [&str; 11] = [
+    "unins",
+    "uninstall",
+    "setup",
+    "vcredist",
+    "dxsetup",
+    "crash",
+    "report",
+    "redist",
+    "helper",
+    "updater",
+    "cef",
+];
+
 /// Candidate executable detected after running a Windows installer inside a container.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DetectedExecutable {
@@ -747,19 +762,7 @@ pub fn detect_new_executables(root: &Path, before: &BTreeSet<String>) -> Vec<Det
         {
             score += 20;
         }
-        for bad in [
-            "unins",
-            "uninstall",
-            "setup",
-            "vcredist",
-            "dxsetup",
-            "crash",
-            "report",
-            "redist",
-            "helper",
-            "updater",
-            "cef",
-        ] {
+        for bad in SUPPORT_EXECUTABLES {
             if file_name.contains(bad) {
                 score -= 50;
             }

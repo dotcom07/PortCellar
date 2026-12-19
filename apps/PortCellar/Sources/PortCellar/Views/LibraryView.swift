@@ -489,10 +489,12 @@ struct LibraryView: View {
         guard busyId == nil else { return }
         busyId = id
         Task {
-            defer { busyId = nil }
+            defer {
+                busyId = nil
+                refresh += 1
+            }
             do {
                 try await work()
-                refresh += 1
             } catch {
                 actionError = error.localizedDescription
             }

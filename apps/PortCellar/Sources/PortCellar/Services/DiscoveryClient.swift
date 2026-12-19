@@ -198,6 +198,8 @@ enum DiscoveryClient {
             "--wine", wine,
             "--backend", backend,
         ] + (moveSource ? ["--move-source"] : []))
+        // The icon is read from the staged game. Play stages it again and reports any failure.
+        _ = try? await run(["game", "installation", "prepare", "--root", root])
     }
 
     private static func resolvedModulesPath() -> String {

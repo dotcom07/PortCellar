@@ -3,7 +3,7 @@
 //! Discovers installed Windows Steam games (`appmanifest_*.acf` and `libraryfolders.vdf`)
 //! and GOG games (`goggame-*.info`) without starting Wine or reading credentials/tokens.
 
-use super::cellar::{discover_gog_games, CellarSpace, GogGameInfo};
+use super::cellar::{discover_gog_games, CellarSpace, GogGameInfo, SUPPORT_EXECUTABLES};
 use crate::{parse_key_values, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -133,6 +133,46 @@ fn parse_steam_manifest(path: &Path, steamapps: &Path) -> Option<SteamInstalledG
     })
 }
 
+impl SteamInstalledGame {
+    /// The executable whose icon stands for the game. Steam manifests do not name one, so take
+    /// the largest in the outermost folder that has any, leaving out installers and reporters.
+    pub(crate) fn icon_exe(&self) -> Option<PathBuf> {
+        let mut level = vec![self.install_dir.clone()];
+        for _ in 0..4 {
+            let mut folders = Vec::new();
+            let mut best: Option<(u64, PathBuf)> = None;
+            // shortcut: reads at most 200 folders a level, raise it if a game lists no icon.
+            for entry in level
+                .iter()
+                .take(200)
+                .filter_map(|dir| fs::read_dir(dir).ok())
+                .flat_map(|entries| entries.flatten())
+            {
+                let path = entry.path();
+                let Ok(meta) = entry.metadata() else {
+                    continue;
+                };
+                if meta.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                if meta.is_file()
+                    && name.ends_with(".exe")
+                    && !SUPPORT_EXECUTABLES.iter().any(|part| name.contains(part))
+                {
+                    best = best.max(Some((meta.len(), path)));
+                }
+            }
+            if let Some((_, path)) = best {
+                return Some(path);
+            }
+            level = folders;
+        }
+        None
+    }
+}
+
 /// Extract Windows library paths (`"path" "..."`) from Steam's `libraryfolders.vdf`.
 pub(crate) fn parse_steam_library_paths(vdf: &Path) -> Vec<String> {
     let Ok(text) = fs::read_to_string(vdf) else {
@@ -231,6 +271,30 @@ mod tests {
         assert!(games[0].ready);
         assert_eq!(games[1].name, "The Binding of Isaac: Rebirth");
         assert_eq!(games[1].app_id, "250900");
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn steam_icon_comes_from_the_outermost_game_executable() {
+        let tmp = std::env::temp_dir().join(format!("pc-steam-icon-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("Game/Binaries")).unwrap();
+        let game = SteamInstalledGame {
+            app_id: "1".into(),
+            name: "Example".into(),
+            install_dir: tmp.clone(),
+            manifest_path: tmp.join("appmanifest_1.acf"),
+            size_on_disk: 0,
+            ready: true,
+        };
+        fs::write(tmp.join("UnityCrashHandler64.exe"), [0; 90]).unwrap();
+        assert_eq!(game.icon_exe(), None);
+        let nested = tmp.join("Game/Binaries/Example-Shipping.exe");
+        fs::write(&nested, [0; 80]).unwrap();
+        assert_eq!(game.icon_exe(), Some(nested));
+        fs::write(tmp.join("tool.exe"), [0; 10]).unwrap();
+        fs::write(tmp.join("Example.EXE"), [0; 20]).unwrap();
+        assert_eq!(game.icon_exe(), Some(tmp.join("Example.EXE")));
         fs::remove_dir_all(&tmp).unwrap();
     }
 }
