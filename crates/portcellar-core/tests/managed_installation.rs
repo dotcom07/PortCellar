@@ -518,7 +518,9 @@ fn nested_windows_executable_paths_are_staged_and_addressed_consistently() {
     f.catalog = GameModuleCatalog::load(&f.root.join("modules")).unwrap();
     let i = f.create();
     i.prepare().unwrap();
-    assert_eq!(i.launch_plan().unwrap().args[0], "G:\\bin\\Game.exe");
+    let plan = i.launch_plan().unwrap();
+    assert_eq!(plan.args[0], "G:\\bin\\Game.exe");
+    assert_eq!(plan.current_dir, Some(i.root().join("stage/game/bin")));
     assert!(i.root().join("stage/game/bin/Game.exe").is_file());
 }
 

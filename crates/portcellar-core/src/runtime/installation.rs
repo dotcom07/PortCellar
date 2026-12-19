@@ -830,13 +830,17 @@ impl ManagedInstallation {
 
     pub fn launch_plan(&self) -> Result<CommandPlan> {
         self.recheck()?;
-        confined(
+        let staged_exe = confined(
             &self.root,
             &format!(
                 "stage/game/{}",
                 self.profile.windows_exe().replace('\\', "/")
             ),
         )?;
+        let work_dir = staged_exe
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or(confined(&self.root, "stage/game")?);
         let mut args = vec![OsString::from(format!(
             "G:\\{}",
             self.profile.windows_exe().replace('/', "\\")
@@ -851,7 +855,7 @@ impl ManagedInstallation {
             program: self.binding.wine.clone(),
             args,
             envs: self.environment(true)?,
-            current_dir: Some(confined(&self.root, "stage/game")?),
+            current_dir: Some(work_dir),
         })
     }
 
