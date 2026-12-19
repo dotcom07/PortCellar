@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Windows Games Compatibility Catalog for Mac | PortCellar</title>
+  <meta name="description" content="Search 455 Windows games in PortCellar’s Mac compatibility catalog: hands-on macOS tests, DXMT and DXVK presets, native Mac notices, and anti-cheat blocks.">
+  <link rel="canonical" href="https://dotcom07.github.io/PortCellar/games.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PortCellar">
+  <meta property="og:title" content="Windows Games Compatibility Catalog for Mac | PortCellar">
+  <meta property="og:description" content="Search 455 Windows games in PortCellar — tested Mac setups, macOS graphics presets, database entries, and anti-cheat status.">
+  <meta property="og:url" content="https://dotcom07.github.io/PortCellar/games.html">
+  <meta property="og:image" content="https://dotcom07.github.io/PortCellar/cellar.webp">
+  <meta property="og:image:alt" content="A retro Mac and a gamepad in a pixel art wine cellar">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortCellar", "item": "https://dotcom07.github.io/PortCellar/" },
+          { "@type": "ListItem", "position": 2, "name": "Games", "item": "https://dotcom07.github.io/PortCellar/games.html" }
+        ]
+      },
+      {
+        "@type": "CollectionPage",
+        "name": "PortCellar Mac Games Compatibility Catalog",
+        "description": "Searchable catalog of 455 Windows games covering PortCellar macOS tests, graphics presets, open-source compatibility database references, and anti-cheat blocks.",
+        "inLanguage": "en",
+        "url": "https://dotcom07.github.io/PortCellar/games.html",
+        "isPartOf": { "@id": "https://dotcom07.github.io/PortCellar/#website" }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="./"><img src="mark.svg" width="32" height="38" alt="">PortCellar</a>
+      <a href="./#download">Download</a>
+      <a href="games.html" aria-current="page">Games</a>
+      <a href="./#guides">Guides</a>
+      <a href="./#faq">FAQ</a>
+      <a class="github" href="https://github.com/dotcom07/PortCellar">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main>
+    <section class="wrap catalog-page">
+      <a href="./">← Back to PortCellar</a>
+      <h1>Games Catalog <span class="badge">455 titles</span></h1>
+      <p>Search PortCellar’s built-in compatibility catalog. Every entry keeps only the essentials: status, recommended graphics backend, and key launch note.</p>
+
+      <div class="catalog-controls" role="search">
+        <label class="sr-only" for="catalog-search">Search games</label>
+        <input id="catalog-search" class="catalog-search" type="search" placeholder="Search 455 games (e.g. Witcher, Overwatch, Skyrim, Cyberpunk, Valorant)…" autocomplete="off">
+        <div class="filter-bar" role="group" aria-label="Filter by status">
+          <button type="button" class="filter-chip is-active" data-filter="all">All (455)</button>
+          <button type="button" class="filter-chip" data-filter="tested">Tested (4)</button>
+          <button type="button" class="filter-chip" data-filter="preset">macOS Presets (20)</button>
+          <button type="button" class="filter-chip" data-filter="native">Native Mac (3)</button>
+          <button type="button" class="filter-chip" data-filter="db">In DB (377)</button>
+          <button type="button" class="filter-chip" data-filter="anticheat">Anti-Cheat (51)</button>
+        </div>
+      </div>
+
+      <p id="catalog-count" class="catalog-meta">Showing 37 curated entries of 455 total. Type above or choose a filter to search the full catalog.</p>
+
+      <div class="table-wrap">
+        <table class="catalog-table">
+          <thead>
+            <tr>
+              <th scope="col">Game</th>
+              <th scope="col">Status</th>
+              <th scope="col">Backend</th>
+              <th scope="col">Note</th>
+            </tr>
+          </thead>
+          <tbody id="catalog-body">
+          <tr data-status="tested">
+            <td><a class="game-link" href="arknights.html">Arknights</a><span class="game-stores">Standalone</span></td>
+            <td><span class="pill status-tested">Tested</span></td>
+            <td><span class="backend-tag">DXMT</span></td>
+            <td class="game-note">Candidate · launcher &amp; title screen observed</td>
+          </tr>
+          <tr data-status="tested">
+            <td><span class="game-title">Escape the Backrooms</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-tested">Tested</span></td>
+            <td><span class="backend-tag">DXMT</span></td>
+            <td class="game-note">Pass -dx11 · menu observed on macOS</td>
+          </tr>
+          <tr data-status="tested">
+            <td><a class="game-link" href="simcity-4.html">SimCity 4 Deluxe Edition</a><span class="game-stores">Standalone · GOG · Steam</span></td>
+            <td><span class="pill status-tested">Tested</span></td>
+            <td><span class="backend-tag">SCGL</span></td>
+            <td class="game-note">Early stage · region &amp; tutorial observed</td>
+          </tr>
+          <tr data-status="tested">
+            <td><a class="game-link" href="binding-of-isaac-rebirth.html">The Binding of Isaac: Rebirth</a><span class="game-stores">Steam · GOG</span></td>
+            <td><span class="pill status-tested">Tested</span></td>
+            <td><span class="backend-tag">WineD3D</span></td>
+            <td class="game-note">Tested · Windows Steam</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Cyberpunk 2077</span><span class="game-stores">Steam · GOG</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DX12</span></td>
+            <td class="game-note">DX12 · vkd3d or local D3DMetal</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">DARK SOULS III</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">ELDEN RING</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DX12</span></td>
+            <td class="game-note">DX12 · offline only (EAC blocks online)</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Outer Wilds</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Overwatch 2</span><span class="game-stores">Steam · Battle.net</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXMT</span></td>
+            <td class="game-note">DX11 · raw mouse &amp; Battle.net ready</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Phasmophobia</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">The Elder Scrolls V: Skyrim Special Edition</span><span class="game-stores">Steam · GOG</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">The Witcher 3: Wild Hunt</span><span class="game-stores">Steam · GOG · Battle.net</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXMT</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Autonauts</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Crusader Kings III</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Europa Universalis V</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Garry&#x27;s Mod</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">Auto</span></td>
+            <td class="game-note">Launch flag: -nochromium</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Ghostrunner 2</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Kingdom: New Lands</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">LEGO Star Wars: The Skywalker Saga</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Party Animals</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">PEAK</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">Schedule I</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">The Quarry</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="preset">
+            <td><span class="game-title">ULTRAKILL</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-preset">macOS Preset</span></td>
+            <td><span class="backend-tag">DXVK</span></td>
+            <td class="game-note">DirectX 11 preset</td>
+          </tr>
+          <tr data-status="native">
+            <td><span class="game-title">Hades</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-native">Native Mac</span></td>
+            <td><span class="backend-tag">Native</span></td>
+            <td class="game-note">Native macOS edition available</td>
+          </tr>
+          <tr data-status="native">
+            <td><span class="game-title">Hollow Knight</span><span class="game-stores">Steam · GOG</span></td>
+            <td><span class="pill status-native">Native Mac</span></td>
+            <td><span class="backend-tag">Native</span></td>
+            <td class="game-note">Native macOS edition available</td>
+          </tr>
+          <tr data-status="native">
+            <td><span class="game-title">Stardew Valley</span><span class="game-stores">Steam · GOG</span></td>
+            <td><span class="pill status-native">Native Mac</span></td>
+            <td><span class="backend-tag">Native</span></td>
+            <td class="game-note">Native macOS edition available</td>
+          </tr>
+          <tr data-status="anticheat">
+            <td><span class="game-title">2XKO</span><span class="game-stores">Windows</span></td>
+            <td><span class="pill status-ac">Anti-Cheat</span></td>
+            <td><span class="backend-tag">Blocked</span></td>
+            <td class="game-note">Anti-cheat: Vanguard</td>
+          </tr>
+          <tr data-status="anticheat">
+            <td><span class="game-title">Apex Legends</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-ac">Anti-Cheat</span></td>
+            <td><span class="backend-tag">Blocked</span></td>
+            <td class="game-note">Anti-cheat: Easy Anti-Cheat, Hyperion</td>
+          </tr>
+          <tr data-status="anticheat">
+            <td><span class="game-title">Arena Breakout: Infinite</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-ac">Anti-Cheat</span></td>
+            <td><span class="backend-tag">Blocked</span></td>
+            <td class="game-note">Anti-cheat: Anti-Cheat Expert</td>
+          </tr>
+          <tr data-status="anticheat">
+            <td><span class="game-title">Battlefield 1</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-ac">Anti-Cheat</span></td>
+            <td><span class="backend-tag">Blocked</span></td>
+            <td class="game-note">Anti-cheat: FairFight, EA anticheat</td>
+          </tr>
+          <tr data-status="anticheat">
+            <td><span class="game-title">Battlefield 6</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-ac">Anti-Cheat</span></td>
+            <td><span class="backend-tag">Blocked</span></td>
+            <td class="game-note">Anti-cheat: EA anticheat</td>
+          </tr>
+          <tr data-status="anticheat">
+            <td><span class="game-title">Battlefield REDSEC</span><span class="game-stores">Windows</span></td>
+            <td><span class="pill status-ac">Anti-Cheat</span></td>
+            <td><span class="backend-tag">Blocked</span></td>
+            <td class="game-note">Anti-cheat: EA anticheat</td>
+          </tr>
+          <tr data-status="anticheat">
+            <td><span class="game-title">Battlefield V</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-ac">Anti-Cheat</span></td>
+            <td><span class="backend-tag">Blocked</span></td>
+            <td class="game-note">Anti-cheat: FairFight, EA anticheat</td>
+          </tr>
+          <tr data-status="anticheat">
+            <td><span class="game-title">Battlefield™ 2042</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-ac">Anti-Cheat</span></td>
+            <td><span class="backend-tag">Blocked</span></td>
+            <td class="game-note">Anti-cheat: EA anticheat</td>
+          </tr>
+          <tr data-status="anticheat">
+            <td><span class="game-title">Breachers</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-ac">Anti-Cheat</span></td>
+            <td><span class="backend-tag">Blocked</span></td>
+            <td class="game-note">Anti-cheat: Easy Anti-Cheat</td>
+          </tr>
+          <tr data-status="anticheat">
+            <td><span class="game-title">Call of Duty: Black Ops 7</span><span class="game-stores">Steam</span></td>
+            <td><span class="pill status-ac">Anti-Cheat</span></td>
+            <td><span class="backend-tag">Blocked</span></td>
+            <td class="game-note">Anti-cheat: Ricochet</td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="catalog-legend">
+        <strong>Tested</strong> = hands-on macOS run recorded in PortCellar.
+        <strong>macOS Preset</strong> = built-in macOS graphics/launch preset (unverified unless marked Tested).
+        <strong>In DB</strong> = open-source reference from umu-protonfixes, PCGamingWiki, or ProtonDB (Linux/Windows metadata — not yet verified on macOS).
+        <strong>Anti-Cheat</strong> = kernel anti-cheat blocks Wine/macOS (from Are We Anti-Cheat Yet?).
+      </p>
+      <p class="catalog-legend">Don’t see your game? You can still add any standalone, Steam, or GOG Windows game in the <strong>Cellar</strong> app using the <code>Auto</code> backend, or <a href="./#agent">port a game with your AI agent</a>.</p>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="./"><img src="mark.svg" width="26" height="32" alt="">PortCellar</a>
+    <a href="https://github.com/dotcom07/PortCellar#readme">View on GitHub ↗</a>
+  </footer>
+  <script src="games.js" defer></script>
+</body>
+</html>

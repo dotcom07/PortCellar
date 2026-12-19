@@ -103,7 +103,7 @@
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="./"><img src="mark.svg" width="32" height="38" alt="">PortCellar</a>
       <a href="#download">Download</a>
-      <a href="#games">Games</a>
+      <a href="games.html">Games</a>
       <a href="#guides">Guides</a>
       <a href="#agent">Port a game</a>
       <a href="#faq">FAQ</a>
@@ -139,13 +139,102 @@
       <p>This early preview is not notarized by Apple yet, so macOS blocks it when it is downloaded in a browser. The <a href="https://github.com/dotcom07/PortCellar/blob/main/script/install.sh">installer script</a> downloads it from <a href="https://github.com/dotcom07/PortCellar/releases/tag/v0.1.0-alpha.14">GitHub Releases</a>, checks its SHA-256 checksum and code signature, and copies <code>PortCellar.app</code> to Applications. Developers can also <a href="https://github.com/dotcom07/PortCellar#build-from-source--open-cellar">build it from source</a>. Apple D3DMetal is never redistributed.</p>
     </section>
     <section class="wrap" id="games">
-      <h2>Games</h2>
-      <p>Every game page matches a specific Windows edition, shows what’s been tested honestly, and links straight to the setup steps.</p>
-      <ul>
-        <li><a href="simcity-4.html">SimCity 4</a></li>
-        <li><a href="binding-of-isaac-rebirth.html">The Binding of Isaac: Rebirth</a></li>
-        <li><a href="arknights.html">Arknights</a></li>
-      </ul>
+      <h2>Games <span class="badge">455 in catalog</span></h2>
+      <p>Search tested setups, macOS presets, and built-in compatibility database entries — or add any Windows game in Cellar.</p>
+      <div class="catalog-controls" role="search">
+        <label class="sr-only" for="home-game-search">Search games</label>
+        <input id="home-game-search" class="catalog-search" type="search" placeholder="Search 455 games (e.g. Witcher, Overwatch, Skyrim, Cyberpunk, Valorant)…" autocomplete="off">
+      </div>
+      <p id="home-games-count" class="catalog-meta">Showing 12 featured games of 455 in catalog. Type above to search all 455 titles.</p>
+      <div class="table-wrap">
+        <table class="catalog-table">
+          <thead>
+            <tr>
+              <th scope="col">Game</th>
+              <th scope="col">Status</th>
+              <th scope="col">Backend</th>
+              <th scope="col">Note</th>
+            </tr>
+          </thead>
+          <tbody id="home-games-body">
+            <tr data-status="tested">
+              <td><a class="game-link" href="simcity-4.html">SimCity 4 Deluxe Edition</a><span class="game-stores">Standalone · GOG · Steam</span></td>
+              <td><span class="pill status-tested">Tested</span></td>
+              <td><span class="backend-tag">SCGL</span></td>
+              <td class="game-note">Early stage · region &amp; tutorial observed</td>
+            </tr>
+            <tr data-status="tested">
+              <td><a class="game-link" href="binding-of-isaac-rebirth.html">The Binding of Isaac: Rebirth</a><span class="game-stores">Steam · GOG</span></td>
+              <td><span class="pill status-tested">Tested</span></td>
+              <td><span class="backend-tag">WineD3D</span></td>
+              <td class="game-note">Tested · Windows Steam</td>
+            </tr>
+            <tr data-status="tested">
+              <td><a class="game-link" href="arknights.html">Arknights</a><span class="game-stores">Standalone</span></td>
+              <td><span class="pill status-tested">Tested</span></td>
+              <td><span class="backend-tag">DXMT</span></td>
+              <td class="game-note">Candidate · launcher &amp; title screen observed</td>
+            </tr>
+            <tr data-status="tested">
+              <td><span class="game-title">Escape the Backrooms</span><span class="game-stores">Steam</span></td>
+              <td><span class="pill status-tested">Tested</span></td>
+              <td><span class="backend-tag">DXMT</span></td>
+              <td class="game-note">Pass -dx11 · menu observed on macOS</td>
+            </tr>
+            <tr data-status="preset">
+              <td><span class="game-title">Overwatch 2</span><span class="game-stores">Steam · Battle.net</span></td>
+              <td><span class="pill status-preset">macOS Preset</span></td>
+              <td><span class="backend-tag">DXMT</span></td>
+              <td class="game-note">DX11 · raw mouse &amp; Battle.net ready</td>
+            </tr>
+            <tr data-status="preset">
+              <td><span class="game-title">The Witcher 3: Wild Hunt</span><span class="game-stores">Steam · GOG · Battle.net</span></td>
+              <td><span class="pill status-preset">macOS Preset</span></td>
+              <td><span class="backend-tag">DXMT</span></td>
+              <td class="game-note">DirectX 11 preset</td>
+            </tr>
+            <tr data-status="preset">
+              <td><span class="game-title">Cyberpunk 2077</span><span class="game-stores">Steam · GOG</span></td>
+              <td><span class="pill status-preset">macOS Preset</span></td>
+              <td><span class="backend-tag">DX12</span></td>
+              <td class="game-note">DX12 · vkd3d or local D3DMetal</td>
+            </tr>
+            <tr data-status="preset">
+              <td><span class="game-title">ELDEN RING</span><span class="game-stores">Steam</span></td>
+              <td><span class="pill status-preset">macOS Preset</span></td>
+              <td><span class="backend-tag">DX12</span></td>
+              <td class="game-note">DX12 · offline only (EAC blocks online)</td>
+            </tr>
+            <tr data-status="preset">
+              <td><span class="game-title">The Elder Scrolls V: Skyrim Special Edition</span><span class="game-stores">Steam · GOG</span></td>
+              <td><span class="pill status-preset">macOS Preset</span></td>
+              <td><span class="backend-tag">DXVK</span></td>
+              <td class="game-note">DirectX 11 preset</td>
+            </tr>
+            <tr data-status="preset">
+              <td><span class="game-title">DARK SOULS III</span><span class="game-stores">Steam</span></td>
+              <td><span class="pill status-preset">macOS Preset</span></td>
+              <td><span class="backend-tag">DXVK</span></td>
+              <td class="game-note">DirectX 11 preset</td>
+            </tr>
+            <tr data-status="preset">
+              <td><span class="game-title">Phasmophobia</span><span class="game-stores">Steam</span></td>
+              <td><span class="pill status-preset">macOS Preset</span></td>
+              <td><span class="backend-tag">DXVK</span></td>
+              <td class="game-note">DirectX 11 preset</td>
+            </tr>
+            <tr data-status="preset">
+              <td><span class="game-title">Outer Wilds</span><span class="game-stores">Steam</span></td>
+              <td><span class="pill status-preset">macOS Preset</span></td>
+              <td><span class="backend-tag">DXVK</span></td>
+              <td class="game-note">DirectX 11 preset</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="catalog-actions">
+        <a id="home-games-more" class="button secondary" href="games.html">Browse all 455 games →</a>
+      </div>
     </section>
     <section class="wrap" id="agent">
       <h2>Port a game with your AI agent</h2>
@@ -217,5 +306,6 @@
     <a class="brand" href="./"><img src="mark.svg" width="26" height="32" alt="">PortCellar</a>
     <a href="https://github.com/dotcom07/PortCellar#readme">View on GitHub ↗</a>
   </footer>
+  <script src="games.js" defer></script>
 </body>
 </html>

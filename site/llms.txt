@@ -13,7 +13,8 @@
 
 ## Website pages
 
-- [Home](https://dotcom07.github.io/PortCellar/): Project overview, game list, Mac gaming guides, and FAQ.
+- [Home](https://dotcom07.github.io/PortCellar/): Project overview, featured searchable games, Mac gaming guides, and FAQ.
+- [Games Catalog](https://dotcom07.github.io/PortCellar/games.html): Searchable catalog of 455 Windows games separating hands-on macOS tests (`Tested`), first-party macOS backend presets (`macOS Preset`), native Mac notices (`Native Mac`), open-source Linux/PCGamingWiki reference entries (`In DB`, unverified on macOS), and kernel anti-cheat blocks (`Anti-Cheat`).
 - [How to play Windows games on Mac for free](https://dotcom07.github.io/PortCellar/windows-games-on-mac.html): Step-by-step guide to checking Mac editions, matching Windows editions, inspecting the catalog, and testing safely.
 - [A free CrossOver alternative for Mac gaming?](https://dotcom07.github.io/PortCellar/crossover-alternative.html): Comparison of PortCellar and CodeWeavers CrossOver.
 - [Whisky alternatives for Apple Silicon Macs](https://dotcom07.github.io/PortCellar/whisky-alternative.html): Guidance for Whisky users on bottle isolation, save backups, and standalone alternatives.
