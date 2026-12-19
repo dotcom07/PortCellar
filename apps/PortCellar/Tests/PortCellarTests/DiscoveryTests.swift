@@ -236,4 +236,84 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertNil(GameIcon.realExecutablePath(for: "/prefix/EpicGamesLauncher_real.exe"))
         XCTAssertNil(GameIcon.realExecutablePath(for: "/prefix/readme.txt"))
     }
+
+    func testExecutableDiscoveryRanksDx11GameOverVulkanLauncherAndHelpers() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portcellar-exe-discovery-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("bin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("Launcher"), withIntermediateDirectories: true)
+
+        func writeFile(_ rel: String, size: Int) throws {
+            let url = root.appendingPathComponent(rel)
+            try Data(repeating: 0, count: size).write(to: url)
+        }
+        try writeFile("Launcher/CrashReporter.exe", size: 510_000)
+        try writeFile("Launcher/DriverVersionChecker.exe", size: 17_000)
+        try writeFile("Launcher/LariLauncher.exe", size: 512_000)
+        try writeFile("bin/game.exe", size: 2_500_000)
+        try writeFile("bin/game_dx11.exe", size: 2_400_000)
+
+        let gogInfo = """
+        {
+          "name": "Example RPG",
+          "playTasks": [
+            { "category": "launcher", "isPrimary": true, "name": "Example RPG", "path": "Launcher/LariLauncher.exe" },
+            { "category": "game", "name": "DirectX 11", "path": "bin/game_dx11.exe" },
+            { "category": "game", "name": "Vulkan", "path": "bin/game.exe" }
+          ]
+        }
+        """
+        try Data(gogInfo.utf8).write(to: root.appendingPathComponent("goggame-12345.info"))
+
+        XCTAssertEqual(ExecutableDiscovery.suggestedGameName(for: root), "Example RPG")
+
+        let candidates = ExecutableDiscovery.scan(in: root)
+        XCTAssertEqual(candidates.first?.relativePath, "bin/game_dx11.exe")
+        XCTAssertEqual(candidates.first?.isRecommended, true)
+        XCTAssertEqual(candidates.first?.apiHint, "DirectX 11")
+        XCTAssertEqual(candidates.first(where: { $0.relativePath == "Launcher/LariLauncher.exe" })?.role, .launcher)
+        XCTAssertEqual(candidates.first(where: { $0.relativePath == "Launcher/CrashReporter.exe" })?.role, .helper)
+        XCTAssertEqual(candidates.first(where: { $0.relativePath == "Launcher/DriverVersionChecker.exe" })?.role, .helper)
+    }
+
+    func testExecutableDiscoveryFindsUnrealShippingBinaryAndDecodesInstallationInfo() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portcellar-ue-discovery-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("MyGame/Binaries/Win64"),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("Engine/Extras/Redist"),
+            withIntermediateDirectories: true
+        )
+        try Data(repeating: 0, count: 600_000).write(
+            to: root.appendingPathComponent("Engine/Extras/Redist/UEPrereqSetup_x64.exe")
+        )
+        try Data(repeating: 0, count: 3_000_000).write(
+            to: root.appendingPathComponent("MyGame/Binaries/Win64/MyGame-Win64-Shipping.exe")
+        )
+
+        let candidates = ExecutableDiscovery.scan(in: root)
+        XCTAssertEqual(candidates.first?.relativePath, "MyGame/Binaries/Win64/MyGame-Win64-Shipping.exe")
+        XCTAssertEqual(candidates.first?.isRecommended, true)
+
+        let json = """
+        {
+          "id": "bg3",
+          "name": "Baldur's Gate 3",
+          "root": "/Volumes/SSD/PortCellar/bg3",
+          "windows_exe": "bin/bg3_dx11.exe",
+          "game_dir": "/Volumes/SSD/PortCellar/bg3/stage/game",
+          "source_root": "/Volumes/SSD/game/BG3",
+          "backend": "auto",
+          "effective_backend": "dxmt"
+        }
+        """
+        let info = try JSONDecoder().decode(InstallationInfo.self, from: Data(json.utf8))
+        XCTAssertEqual(info.windowsExe, "bin/bg3_dx11.exe")
+        XCTAssertEqual(info.effectiveBackend, "dxmt")
+    }
 }

@@ -14,6 +14,8 @@ struct LibraryView: View {
     @State private var steamAction: DiscoveryClient.SteamAction?
     @State private var busyId: String?
     @State private var actionError: String?
+    @State private var failedLaunchEntry: Discovery.Entry?
+    @State private var editingExecutableEntry: Discovery.Entry?
     @State private var showingAddGame = false
     @State private var availableUpdate: UpdateCheck?
     @State private var updateDismissed = false
@@ -218,6 +220,14 @@ struct LibraryView: View {
         .sheet(isPresented: $showingAddGame) {
             AddGameSheet(runtimeStatus: runtimeStatus) { refresh += 1 }
         }
+        .sheet(item: $editingExecutableEntry) { entry in
+            ChangeExecutableSheet(entry: entry) { launchAfterSave in
+                refresh += 1
+                if launchAfterSave {
+                    runManagedLaunch(for: entry)
+                }
+            }
+        }
         .sheet(item: $inspectedCompat) { fix in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -321,8 +331,15 @@ struct LibraryView: View {
             .frame(minWidth: 500, maxWidth: 540, minHeight: 340, maxHeight: 540)
         }
         .alert("Cellar couldn’t complete the request", isPresented: Binding(
-            get: { actionError != nil }, set: { if !$0 { actionError = nil } }
+            get: { actionError != nil }, set: { if !$0 { actionError = nil; failedLaunchEntry = nil } }
         )) {
+            if let failed = failedLaunchEntry {
+                Button("Change Executable…") {
+                    actionError = nil
+                    failedLaunchEntry = nil
+                    editingExecutableEntry = failed
+                }
+            }
             Button("OK", role: .cancel) {}
         } message: {
             Text(actionError ?? "")
@@ -421,12 +438,15 @@ struct LibraryView: View {
 
     private func entryRow(for entry: Discovery.Entry) -> EntryRow {
         let playAction: (() -> Void)? = if entry.kind == .managed {
-            { runTask(id: entry.id) { try await DiscoveryClient.launchManaged(root: entry.path) } }
+            { runManagedLaunch(for: entry) }
         } else if let appId = entry.steamAppId {
             { runTask(id: entry.id) { try await DiscoveryClient.launchSteamGame(appId: appId) } }
         } else {
             nil
         }
+        let changeExeAction: (() -> Void)? = entry.kind == .managed ? {
+            editingExecutableEntry = entry
+        } : nil
         let backendAction: ((String) -> Void)? = if entry.kind == .managed {
             { backend in
                 runTask(id: entry.id) {
@@ -461,8 +481,26 @@ struct LibraryView: View {
             onPlay: playAction,
             onInspectCompat: compatAction,
             onChangeBackend: backendAction,
+            onChangeExecutable: changeExeAction,
             onDelete: deleteAction
         )
+    }
+
+    private func runManagedLaunch(for entry: Discovery.Entry) {
+        guard busyId == nil else { return }
+        busyId = entry.id
+        Task {
+            defer {
+                busyId = nil
+                refresh += 1
+            }
+            do {
+                try await DiscoveryClient.launchManaged(root: entry.path)
+            } catch {
+                failedLaunchEntry = entry
+                actionError = error.localizedDescription
+            }
+        }
     }
 
     private func runSteam(_ action: DiscoveryClient.SteamAction) {

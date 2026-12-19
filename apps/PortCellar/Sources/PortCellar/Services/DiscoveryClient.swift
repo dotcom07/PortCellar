@@ -171,6 +171,15 @@ enum DiscoveryClient {
         _ = try await run(["game", "installation", "set-backend", "--root", root, "--backend", backend])
     }
 
+    static func installationInfo(root: String) async throws -> InstallationInfo {
+        let data = try await run(["game", "installation", "info", "--root", root, "--json"])
+        return try JSONDecoder().decode(InstallationInfo.self, from: data)
+    }
+
+    static func setExecutable(root: String, exe: String) async throws {
+        _ = try await run(["game", "installation", "set-exe", "--root", root, "--exe", exe])
+    }
+
     static func deleteManaged(root: String, backupSaves: Bool) async throws {
         var args = ["game", "installation", "delete", "--root", root]
         if backupSaves { args.append("--backup-saves") }

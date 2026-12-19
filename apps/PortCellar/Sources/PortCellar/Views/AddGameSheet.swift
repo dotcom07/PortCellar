@@ -11,6 +11,8 @@ struct AddGameSheet: View {
     @State private var copyCost: CopyCost?
     @State private var movesSource = false
     @State private var executablePath = ""
+    @State private var candidates: [ExecutableCandidate] = []
+    @State private var scanningExecutables = false
     @State private var backend = "auto"
     @State private var busy = false
     @State private var error: String?
@@ -147,7 +149,16 @@ struct AddGameSheet: View {
                         Text("Move (no second copy)").tag(true)
                     }
                 }
-                TextField("Relative Executable (e.g. Game.exe)", text: $executablePath)
+                Section {
+                    ExecutablePickerSection(
+                        baseDirectory: sourceURL,
+                        candidates: candidates,
+                        scanning: scanningExecutables,
+                        selectedPath: $executablePath
+                    )
+                } header: {
+                    Text(candidates.count > 1 ? "Launch Executable (choose one — you can change this later)" : "Launch Executable")
+                }
                 Picker("Graphics Backend", selection: $backend) {
                     ForEach(backends, id: \.0) { value, label in
                         Text(label).tag(value)
@@ -179,7 +190,7 @@ struct AddGameSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 480)
+        .frame(width: 520)
         .task(id: [sourceURL, storageURL]) {
             copyCost = nil
             movesSource = false
@@ -187,6 +198,23 @@ struct AddGameSheet: View {
             let storage = storageURL ?? defaultStorage
             let cost = await Task.detached { Self.copyCost(from: source, to: storage) }.value
             if !Task.isCancelled { copyCost = cost }
+        }
+        .task(id: sourceURL) {
+            candidates = []
+            guard let source = sourceURL else {
+                scanningExecutables = false
+                return
+            }
+            scanningExecutables = true
+            let found = await Task.detached { ExecutableDiscovery.scan(in: source) }.value
+            guard !Task.isCancelled else { return }
+            candidates = found
+            scanningExecutables = false
+            if executablePath.trimmingCharacters(in: .whitespaces).isEmpty {
+                executablePath = found.first(where: \.isRecommended)?.relativePath
+                    ?? found.first?.relativePath
+                    ?? ""
+            }
         }
     }
 
@@ -196,13 +224,14 @@ struct AddGameSheet: View {
         panel.canChooseFiles = false
         panel.prompt = "Select Game Folder"
         if panel.runModal() == .OK, let url = panel.url {
+            let folderChanged = sourceURL != url
             sourceURL = url
             storageURL = Self.suggestedStorage(for: url, default: defaultStorage)
-            if name.isEmpty { name = url.lastPathComponent }
-            if executablePath.isEmpty,
-               let items = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil),
-               let exe = items.first(where: { $0.pathExtension.lowercased() == "exe" && !$0.lastPathComponent.lowercased().contains("unins") }) {
-                executablePath = exe.lastPathComponent
+            if name.trimmingCharacters(in: .whitespaces).isEmpty || folderChanged {
+                name = ExecutableDiscovery.suggestedGameName(for: url)
+            }
+            if folderChanged {
+                executablePath = ""
             }
         }
     }

@@ -1171,6 +1171,8 @@ fn print_help() {
     println!(
         "  portcellar game installation set-dll-overrides --root DIR (--value VALUE | --unset)"
     );
+    println!("  portcellar game installation set-exe --root DIR --exe REL.EXE");
+    println!("  portcellar game installation info --root DIR [--json]");
     println!(
         "  portcellar game installation provision --root DIR --dep ID [--dry-run | --confirm]"
     );

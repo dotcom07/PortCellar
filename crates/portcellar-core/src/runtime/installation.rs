@@ -419,6 +419,28 @@ impl ManagedInstallation {
         &self.binding.id
     }
 
+    pub fn name(&self) -> &str {
+        self.profile.name()
+    }
+
+    pub fn windows_exe(&self) -> &str {
+        self.profile.windows_exe()
+    }
+
+    pub fn source_root(&self) -> &Path {
+        &self.binding.source_root
+    }
+
+    /// Directory currently holding the game's files (the staged copy once prepared, or `source_root`).
+    pub fn game_dir(&self) -> PathBuf {
+        let staged = self.root.join("stage/game");
+        if staged.is_dir() {
+            staged
+        } else {
+            self.binding.source_root.clone()
+        }
+    }
+
     pub fn graphics_backend(&self) -> GraphicsBackend {
         self.profile.graphics_backend()
     }
@@ -546,6 +568,60 @@ impl ManagedInstallation {
             Some(val) => self.profile.clone().with_runtime_environment(key, val),
             None => self.profile.clone().without_runtime_environment(key),
         };
+        validate_managed_profile(&updated_profile)?;
+        let captured_profile = toml::from_str(&updated_profile.to_profile_toml()?)
+            .map_err(|error| invalid(format!("could not capture profile: {error}")))?;
+        let new_binding = Binding {
+            format_version: self.binding.format_version.clone(),
+            id: self.binding.id.clone(),
+            module_id: self.binding.module_id.clone(),
+            variant_id: self.binding.variant_id.clone(),
+            profile_id: self.binding.profile_id.clone(),
+            source_root: self.binding.source_root.clone(),
+            moved: self.binding.moved,
+            wine: self.binding.wine.clone(),
+            wine_sha256: self.binding.wine_sha256.clone(),
+            wineserver_sha256: self.binding.wineserver_sha256.clone(),
+            dxmt_root: self.binding.dxmt_root.clone(),
+            dxmt_sha256: self.binding.dxmt_sha256.clone(),
+            dxvk_root: self.binding.dxvk_root.clone(),
+            dxvk_sha256: self.binding.dxvk_sha256.clone(),
+            d3dmetal_root: self.binding.d3dmetal_root.clone(),
+            d3dmetal_sha256: self.binding.d3dmetal_sha256.clone(),
+            shared_drive_g: self.binding.shared_drive_g.clone(),
+            profile: captured_profile,
+        };
+        let tmp_path = self
+            .root
+            .join(format!(".binding-update-{}", std::process::id()));
+        write_record(&tmp_path, &new_binding)?;
+        fs::rename(&tmp_path, self.root.join(BINDING))?;
+        drop(_guard);
+        Self::load(&self.root)
+    }
+
+    /// Change the container's launch executable (relative to the game folder) under the installation lock.
+    pub fn set_executable(&self, windows_exe: &str) -> Result<Self> {
+        let relative = windows_exe.trim().replace('\\', "/");
+        if relative.is_empty() || relative.contains('\0') {
+            return Err(invalid("executable path cannot be empty"));
+        }
+        if !Path::new(&relative)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+        {
+            return Err(invalid("executable path must point to a .exe file"));
+        }
+        let _guard = self.acquire()?;
+        self.ensure_idle()?;
+        let base_dir = self.game_dir();
+        if !confined(&base_dir, &relative)?.is_file() {
+            return Err(invalid(format!(
+                "executable not found in game folder: {relative}"
+            )));
+        }
+        let updated_profile = self.profile.clone().with_windows_exe(&relative);
         validate_managed_profile(&updated_profile)?;
         let captured_profile = toml::from_str(&updated_profile.to_profile_toml()?)
             .map_err(|error| invalid(format!("could not capture profile: {error}")))?;

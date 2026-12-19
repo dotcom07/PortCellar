@@ -190,6 +190,11 @@ impl GenericGameProfile {
         self
     }
 
+    pub fn with_windows_exe(mut self, value: impl Into<String>) -> Self {
+        self.windows_exe = value.into();
+        self
+    }
+
     pub fn with_launch_argument(mut self, value: impl Into<String>) -> Self {
         self.launch_arguments.push(value.into());
         self

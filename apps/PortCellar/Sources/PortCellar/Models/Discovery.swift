@@ -346,3 +346,22 @@ struct CompatFix: Decodable, Identifiable, Equatable {
         }
     }
 }
+
+struct InstallationInfo: Decodable, Equatable {
+    let id: String
+    let name: String
+    let root: String
+    let windowsExe: String
+    let gameDir: String
+    let sourceRoot: String
+    let backend: String
+    let effectiveBackend: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, root, backend
+        case windowsExe = "windows_exe"
+        case gameDir = "game_dir"
+        case sourceRoot = "source_root"
+        case effectiveBackend = "effective_backend"
+    }
+}

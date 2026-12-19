@@ -7,6 +7,7 @@ struct EntryRow: View {
     var onPlay: (() -> Void)? = nil
     var onInspectCompat: (() -> Void)? = nil
     var onChangeBackend: ((String) -> Void)? = nil
+    var onChangeExecutable: (() -> Void)? = nil
     var onDelete: ((Bool) -> Void)? = nil
     @State private var icon: CGImage?
     @State private var confirmingDelete = false
@@ -73,7 +74,7 @@ struct EntryRow: View {
                         .labelStyle(.iconOnly).buttonStyle(.borderless)
                         .help("View open-source compatibility notes & fixes")
                 }
-                if entry.kind == .managed && (onChangeBackend != nil || onDelete != nil) {
+                if entry.kind == .managed && (onChangeBackend != nil || onChangeExecutable != nil || onDelete != nil) {
                     Menu {
                         if let onChangeBackend {
                             Menu("Graphics Backend") {
@@ -83,6 +84,9 @@ struct EntryRow: View {
                                 Button("DXVK") { onChangeBackend("dxvk") }
                                 Button("D3DMetal") { onChangeBackend("d3dmetal") }
                             }
+                        }
+                        if let onChangeExecutable {
+                            Button("Change Executable…", systemImage: "arrow.triangle.swap", action: onChangeExecutable)
                         }
                         Button("Show in Finder", systemImage: "folder") {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.path)])

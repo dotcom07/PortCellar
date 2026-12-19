@@ -541,4 +541,17 @@ fn auto_local_dll_overrides_and_set_runtime_env() {
     assert!(inst.set_runtime_env("", Some("1")).is_err());
     assert!(inst.set_runtime_env("BAD=KEY", Some("1")).is_err());
     assert!(inst.set_runtime_env("BAD KEY", Some("1")).is_err());
+
+    // Switching executables updates the launch plan and rejects missing or escaping paths.
+    let bin_dir = inst.source_root().join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    fs::write(bin_dir.join("Game_dx11.exe"), synthetic_pe64()).unwrap();
+    assert!(inst.set_executable("bin/missing.exe").is_err());
+    assert!(inst.set_executable("../escape.exe").is_err());
+    assert!(inst.set_executable("bin/not_an_exe.txt").is_err());
+
+    let inst = inst.set_executable("bin\\Game_dx11.exe").unwrap();
+    assert_eq!(inst.windows_exe(), "bin/Game_dx11.exe");
+    let plan = inst.launch_plan().unwrap();
+    assert!(plan.args.iter().any(|a| a == r"G:\bin\Game_dx11.exe"));
 }

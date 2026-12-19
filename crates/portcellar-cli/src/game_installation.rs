@@ -61,6 +61,8 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
         ],
         "set-env" => &["--root", "--key", "--value", "--unset"],
         "set-dll-overrides" => &["--root", "--value", "--unset"],
+        "set-exe" => &["--root", "--exe"],
+        "info" => &["--root", "--json"],
         "provision" => &["--root", "--dep", "--dry-run", "--confirm"],
         "provision-compat" => &[
             "--root",
@@ -117,6 +119,7 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
                 | "--allow-winetricks"
                 | "--move-source"
                 | "--unset"
+                | "--json"
         ) {
             if inline.is_some() {
                 return Err(error(format!("{key} does not take a value")));
@@ -326,6 +329,42 @@ pub(crate) fn installation(args: &[String]) -> Result<()> {
                     value.unwrap_or_default(),
                     updated.root().display()
                 );
+            }
+        }
+        "set-exe" => {
+            let exe = required("--exe")?;
+            let updated = installation.set_executable(exe)?;
+            println!(
+                "executable updated to {} for {}",
+                updated.windows_exe(),
+                updated.root().display()
+            );
+        }
+        "info" => {
+            if flags.contains("--json") {
+                let payload = serde_json::json!({
+                    "id": installation.id(),
+                    "name": installation.name(),
+                    "root": installation.root(),
+                    "windows_exe": installation.windows_exe(),
+                    "game_dir": installation.game_dir(),
+                    "source_root": installation.source_root(),
+                    "backend": format!("{:?}", installation.graphics_backend()).to_ascii_lowercase(),
+                    "effective_backend": format!("{:?}", installation.effective_backend()).to_ascii_lowercase(),
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&payload).map_err(|err| error(err.to_string()))?
+                );
+            } else {
+                println!("id: {}", installation.id());
+                println!("name: {}", installation.name());
+                println!("root: {}", installation.root().display());
+                println!("windows_exe: {}", installation.windows_exe());
+                println!("game_dir: {}", installation.game_dir().display());
+                println!("source_root: {}", installation.source_root().display());
+                println!("backend: {:?}", installation.graphics_backend());
+                println!("effective_backend: {:?}", installation.effective_backend());
             }
         }
         "provision" => {

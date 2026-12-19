@@ -248,6 +248,39 @@ fn cli_generic_create_provision_set_backend_and_clean_delete() {
         .unwrap();
     assert!(unset_env.success());
 
+    // Switching executables and reading installation info as JSON.
+    fs::create_dir_all(source.join("bin")).unwrap();
+    fs::write(source.join("bin/AltGame.exe"), b"MZ").unwrap();
+    let set_exe = Command::new(cli_bin())
+        .args([
+            "game",
+            "installation",
+            "set-exe",
+            "--root",
+            inst_root.to_str().unwrap(),
+            "--exe",
+            "bin/AltGame.exe",
+        ])
+        .status()
+        .unwrap();
+    assert!(set_exe.success());
+
+    let info_out = Command::new(cli_bin())
+        .args([
+            "game",
+            "installation",
+            "info",
+            "--root",
+            inst_root.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(info_out.status.success());
+    let info_json: serde_json::Value = serde_json::from_slice(&info_out.stdout).unwrap();
+    assert_eq!(info_json["windows_exe"], "bin/AltGame.exe");
+    assert_eq!(info_json["id"], "my-app");
+
     // Delete requires --confirm.
     let no_confirm = Command::new(cli_bin())
         .args([
