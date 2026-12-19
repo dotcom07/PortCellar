@@ -31,11 +31,11 @@ CrossOver GUI binaries) and no Apple D3DMetal files are included.
 | DXVK-macOS | v1.10.3-20230507-repack | Zlib | <https://github.com/Gcenx/DXVK-macOS/releases/tag/v1.10.3-20230507-repack> |
 | Wine Mono | 10.4.1 | Mixed (MIT / GPL / LGPL; see `licenses/WineMono.txt`) | <https://github.com/wine-mono/wine-mono/releases/tag/wine-mono-10.4.1> |
 | Wine Gecko | 2.47.4 | MPL-2.0 / LGPL-2.1-or-later (see `licenses/MPL-2.0.txt`, `licenses/WineGecko.txt`) | <https://dl.winehq.org/wine/wine-gecko/2.47.4/> |
-| GStreamer & media plugins (`lib/gst/`) | 1.28.1 (21 LGPL plugins + deps) | LGPL-2.1-or-later / BSD / MIT / Zlib | <https://gstreamer.freedesktop.org/pkg/src/1.28.1/cerbero-1.28.1.tar.gz> (SHA-256 `1825a64c035ca8b769d072160862736cc9650259e01a9137d79bc53fcbc58073`) |
+| GStreamer & media plugins (`lib/gst/`) | 1.28.1 (27 LGPL plugins + LGPL FFmpeg/libav & deps) | LGPL-2.1-or-later / BSD / MIT / Zlib | <https://gstreamer.freedesktop.org/pkg/src/1.28.1/cerbero-1.28.1.tar.gz> (SHA-256 `1825a64c035ca8b769d072160862736cc9650259e01a9137d79bc53fcbc58073`) |
 | Selected native support libraries (`lib/`) | From `Gcenx/macOS_Wine_builds` 11.0_1 | LGPL-2.1-or-later, LGPL-3.0-or-later, Apache-2.0, FTL, Libpng, Zlib, MIT, BSD | <https://github.com/Gcenx/macOS_Wine_builds> and individual upstream repositories listed in `licenses/SupportLibraries.md` |
 
 Only selected native support libraries and Wine Gecko come from the Gcenx
-Stable support archive, and only GStreamer 1.28.1 libraries and the 21 reviewed
+Stable support archive, and only GStreamer 1.28.1 libraries and the 27 reviewed
 LGPL plugins come from the Gcenx Staging media archive. No Staging or Stable
 Wine loader, server, or Windows libraries are installed.
 

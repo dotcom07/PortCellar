@@ -49,7 +49,7 @@ and corresponding-source obligations apply:
 | MoltenVK | Apache-2.0 | <https://github.com/KhronosGroup/MoltenVK> |
 | vkd3d (`1.18`, built from `sources/vkd3d` in `crossover-sources-26.3.0.tar.gz`) | LGPL-2.1-or-later | <https://www.codeweavers.com/crossover/source> / <https://gitlab.winehq.org/wine/vkd3d> |
 | Liberation Fonts (`2.1.5`) | OFL-1.1 | <https://github.com/liberationfonts/liberation-fonts> |
-| GStreamer (`1.28.1`, 21 LGPL plugins + deps via Cerbero) | LGPL-2.1-or-later (plus BSD/MIT/Zlib deps; see `licenses/libraries.tsv`) | <https://gstreamer.freedesktop.org/> / <https://gstreamer.freedesktop.org/pkg/src/1.28.1/cerbero-1.28.1.tar.gz> |
+| GStreamer (`1.28.1`, 27 LGPL plugins + LGPL FFmpeg/libav & deps via Cerbero) | LGPL-2.1-or-later (plus BSD/MIT/Zlib deps; see `licenses/libraries.tsv`) | <https://gstreamer.freedesktop.org/> / <https://gstreamer.freedesktop.org/pkg/src/1.28.1/cerbero-1.28.1.tar.gz> |
 | SDL2 | Zlib | <https://www.libsdl.org/> |
 | Wine Mono (`10.4.1`) | MIT / GPL / LGPL (mixed upstream; see `licenses/WineMono.txt`) | <https://github.com/wine-mono/wine-mono/releases/tag/wine-mono-10.4.1> |
 | Wine Gecko (`2.47.4`) | MPL-2.0 / LGPL-2.1-or-later (see `licenses/MPL-2.0.txt`, `licenses/WineGecko.txt`) | <https://dl.winehq.org/wine/wine-gecko/2.47.4/> |

@@ -7,7 +7,7 @@ its exact input SHA-256 and license family in `licenses/libraries.tsv`.
 
 | License family | Bundled libraries | License text in `licenses/` |
 | --- | --- | --- |
-| `LGPL-2.1-or-later` | Wine (`wine`, `wineserver`, `lib/wine/*`), DXMT (`winemetal.so`, `lib/dxmt/*`), `libgnutls.30.dylib`, `libtasn1.6.dylib`, `libiconv.2.dylib`, `libintl.8.dylib`, GLib (`libglib-2.0.0.dylib`, `libgio-2.0.0.dylib`, `libgmodule-2.0.0.dylib`, `libgobject-2.0.0.dylib`), GStreamer (`libgstreamer-1.0.0.dylib`, `libgst*.dylib`, and the 21 plugins in `lib/gst/gstreamer-1.0/`) | `COPYING.LIB`, `GStreamer.txt`, `DXMT.txt` |
+| `LGPL-2.1-or-later` | Wine (`wine`, `wineserver`, `lib/wine/*`), DXMT (`winemetal.so`, `lib/dxmt/*`), `libgnutls.30.dylib`, `libtasn1.6.dylib`, `libiconv.2.dylib`, `libintl.8.dylib`, GLib (`libglib-2.0.0.dylib`, `libgio-2.0.0.dylib`, `libgmodule-2.0.0.dylib`, `libgobject-2.0.0.dylib`), GStreamer (`libgstreamer-1.0.0.dylib`, `libgst*.dylib`, and the 27 plugins in `lib/gst/gstreamer-1.0/`, including `applemedia` VideoToolbox and `libav` FFmpeg LGPL decoders), FFmpeg (`libavcodec`, `libavformat`, `libavfilter`, `libavutil`, `libswresample`, `libswscale`), `libmpg123.1.dylib` | `COPYING.LIB`, `GStreamer.txt`, `DXMT.txt` |
 | `LGPL-3.0-or-later` | `libgmp.10.dylib`, `libnettle.8.dylib`, `libhogweed.6.dylib`, `libunistring.5.dylib`, `libidn2.0.dylib` | `LGPL-3.0.txt`, `GPL-3.0.txt` |
 | `Apache-2.0` | `libMoltenVK.dylib` | `MoltenVK.txt` |
 | `Apache-2.0 WITH LLVM-exception` | LLVM (statically linked inside DXMT `winemetal.so`) | `LLVM-Apache-2.0-Exception.txt` |

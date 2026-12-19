@@ -7,7 +7,7 @@ from wine_sources import ROOT, SPEC, sha
 # Files and license families for the locked input archives. Fail on new dependencies.
 LICENSES = {
     'LGPL-3.0-or-later': 'gmp nettle hogweed idn2 unistring',
-    'LGPL-2.1-or-later': 'gnutls tasn1 intl iconv glib gio gmodule gobject gstreamer gst',
+    'LGPL-2.1-or-later': 'gnutls tasn1 intl iconv glib gio gmodule gobject gstreamer gst avcodec avformat avfilter avutil swresample swscale mpg123',
     'MIT': 'MacportsLegacySupport ffi brotli p11-kit',
     'BSD': 'zstd bz2 ogg orc pcre2 theora vorbis vpx',
     'Apache-2.0': 'MoltenVK',
@@ -17,7 +17,8 @@ LICENSES = {
 }
 PLUGINS = ('app coreelements typefindfunctions playback audioconvert audioresample '
            'videoconvertscale videorate videofilter ogg theora vorbis videotestsrc '
-           'audiotestsrc wavparse isomp4 audioparsers videoparsersbad matroska vpx avi').split()
+           'audiotestsrc wavparse isomp4 audioparsers videoparsersbad matroska vpx avi '
+           'applemedia libav asf deinterlace id3demux mpg123').split()
 
 
 def copy_libraries(src, dest, pending, records):
@@ -27,6 +28,13 @@ def copy_libraries(src, dest, pending, records):
         if name in done:
             continue
         done.add(name)
+        if dest.name == 'gst' and name == 'libMoltenVK.dylib' and (dest.parent / name).is_file():
+            link = dest / name
+            link.parent.mkdir(parents=True, exist_ok=True)
+            if link.is_symlink() or link.exists():
+                link.unlink()
+            link.symlink_to(f'../{name}')
+            continue
         file = (src / name).resolve(strict=True)
         if not file.is_relative_to(src.resolve()):
             raise ValueError(f'Library escaped input: {file}')
