@@ -2,7 +2,7 @@ import SwiftUI
 
 struct StoreRow: View {
     let launcher: Discovery.Launcher
-    let busy: Bool
+    var busyLabel: String? = nil
     var onManageStorage: (() -> Void)? = nil
     let perform: (DiscoveryClient.LauncherAction) -> Void
     @State private var exeIcon: CGImage?
@@ -108,8 +108,13 @@ struct StoreRow: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
-            if busy {
-                ProgressView().controlSize(.small)
+            if let busyLabel {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(busyLabel)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             } else if !launcher.installed {
                 Button("Install") { confirmingInstall = true }
                     .buttonStyle(.borderedProminent)

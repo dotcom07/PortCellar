@@ -239,25 +239,37 @@ enum DiscoveryClient {
     }
 
     private static func run(_ arguments: [String]) async throws -> Data {
-        let bundle = Bundle.main.bundleURL
-        let project = bundle.deletingLastPathComponent().deletingLastPathComponent()
-        let isSourceCheckout = FileManager.default.fileExists(
-            atPath: project.appendingPathComponent("Cargo.toml").path
-        )
-        let process = Process()
-        process.executableURL = bundle.appendingPathComponent("Contents/Helpers/portcellar")
-        process.currentDirectoryURL = isSourceCheckout ? project : FileManager.default.homeDirectoryForCurrentUser
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        try process.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            throw NSError(domain: "Discovery", code: Int(process.terminationStatus),
-                          userInfo: [NSLocalizedDescriptionKey: String(decoding: data.prefix(500), as: UTF8.self)])
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let bundle = Bundle.main.bundleURL
+                    let project = bundle.deletingLastPathComponent().deletingLastPathComponent()
+                    let isSourceCheckout = FileManager.default.fileExists(
+                        atPath: project.appendingPathComponent("Cargo.toml").path
+                    )
+                    let process = Process()
+                    process.executableURL = bundle.appendingPathComponent("Contents/Helpers/portcellar")
+                    process.currentDirectoryURL = isSourceCheckout ? project : FileManager.default.homeDirectoryForCurrentUser
+                    process.arguments = arguments
+                    let pipe = Pipe()
+                    process.standardOutput = pipe
+                    process.standardError = pipe
+                    try process.run()
+                    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                    process.waitUntilExit()
+                    guard process.terminationStatus == 0 else {
+                        continuation.resume(throwing: NSError(
+                            domain: "Discovery",
+                            code: Int(process.terminationStatus),
+                            userInfo: [NSLocalizedDescriptionKey: String(decoding: data.prefix(500), as: UTF8.self)]
+                        ))
+                        return
+                    }
+                    continuation.resume(returning: data)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
         }
-        return data
     }
 }

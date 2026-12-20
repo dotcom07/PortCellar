@@ -3,7 +3,7 @@ import SwiftUI
 struct EntryRow: View {
     let entry: Discovery.Entry
     let developer: Bool
-    var busy: Bool = false
+    var busyLabel: String? = nil
     var onPlay: (() -> Void)? = nil
     var onInspectCompat: (() -> Void)? = nil
     var onChangeBackend: ((String) -> Void)? = nil
@@ -62,8 +62,13 @@ struct EntryRow: View {
             }
             .lineLimit(1)
             Spacer()
-            if busy {
-                ProgressView().controlSize(.small)
+            if let busyLabel {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(busyLabel)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             } else {
                 if !developer, let onPlay {
                     Button("Play", action: onPlay)

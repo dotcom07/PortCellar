@@ -12,7 +12,7 @@ struct LibraryView: View {
     @State private var query = ""
     @State private var refresh = 0
     @State private var steamAction: DiscoveryClient.SteamAction?
-    @State private var busyId: String?
+    @State private var busyLabels: [String: String] = [:]
     @State private var actionError: String?
     @State private var failedLaunchEntry: Discovery.Entry?
     @State private var editingExecutableEntry: Discovery.Entry?
@@ -88,7 +88,7 @@ struct LibraryView: View {
                     Text("PortCellar \(update.latestTag) is available (current: v\(update.currentVersion)).")
                         .font(.callout)
                     Spacer()
-                    if busyId == "app-update" {
+                    if busyLabels["app-update"] != nil {
                         ProgressView().controlSize(.small)
                     } else if update.inPlaceSupported {
                         Button("Update Now") { installAppUpdate() }
@@ -111,11 +111,11 @@ struct LibraryView: View {
                     Text("A newer verified Cellar Wine runtime is ready for this version.")
                         .font(.callout)
                     Spacer()
-                    if busyId == "setup-runtime" {
+                    if busyLabels["setup-runtime"] != nil {
                         ProgressView().controlSize(.small)
                     } else {
                         Button("Update Runtime") {
-                            runTask(id: "setup-runtime") { try await DiscoveryClient.setupRuntime() }
+                            runTask(id: "setup-runtime", label: "Updating…") { try await DiscoveryClient.setupRuntime() }
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
@@ -158,11 +158,11 @@ struct LibraryView: View {
                          : "Install open-source graphics layers (DXVK & DXMT) so Windows stores and games can render smoothly.")
                         .font(.callout)
                     Spacer()
-                    if busyId == "setup-runtime" {
+                    if busyLabels["setup-runtime"] != nil {
                         ProgressView().controlSize(.small)
                     } else {
                         Button(needsWine ? "Install Runtime" : "Install Graphics") {
-                            runTask(id: "setup-runtime") {
+                            runTask(id: "setup-runtime", label: "Installing…") {
                                 if needsWine {
                                     try await DiscoveryClient.setupRuntime()
                                 } else {
@@ -365,7 +365,7 @@ struct LibraryView: View {
             guard !developer else { return }
             checkForUpdatesManually()
         }
-        .onChange(of: source) { query = ""; refresh += 1 }
+        .onChange(of: source) { result = nil; query = ""; refresh += 1 }
     }
 
     @ViewBuilder private var results: some View {
@@ -381,7 +381,7 @@ struct LibraryView: View {
                     ForEach(launchers) { launcher in
                         StoreRow(
                             launcher: launcher,
-                            busy: busyId == "store:\(launcher.id)",
+                            busyLabel: busyLabels["store:\(launcher.id)"],
                             onManageStorage: launcher.id == "steam" ? { showingSteamStorage = true } : nil
                         ) { action in
                             runLauncher(launcher.id, action: action)
@@ -422,7 +422,7 @@ struct LibraryView: View {
     }
 
     private func installAppUpdate() {
-        runTask(id: "app-update") {
+        runTask(id: "app-update", label: "Updating…") {
             let staged = try await DiscoveryClient.stageUpdate()
             DiscoveryClient.installStagedUpdateAndRelaunch(staged)
             await MainActor.run { NSApp.terminate(nil) }
@@ -448,7 +448,7 @@ struct LibraryView: View {
         let playAction: (() -> Void)? = if entry.kind == .managed {
             { runManagedLaunch(for: entry) }
         } else if let appId = entry.steamAppId {
-            { runTask(id: entry.id) { try await DiscoveryClient.launchSteamGame(appId: appId) } }
+            { runTask(id: entry.id, label: "Launching…") { try await DiscoveryClient.launchSteamGame(appId: appId) } }
         } else {
             nil
         }
@@ -457,13 +457,13 @@ struct LibraryView: View {
         } : nil
         let backendAction: ((String) -> Void)? = if entry.kind == .managed {
             { backend in
-                runTask(id: entry.id) {
+                runTask(id: entry.id, label: "Updating…") {
                     try await DiscoveryClient.setBackend(root: entry.path, backend: backend)
                 }
             }
         } else if let appId = entry.steamAppId {
             { backend in
-                runTask(id: entry.id) {
+                runTask(id: entry.id, label: "Updating…") {
                     try await DiscoveryClient.setSteamBackend(appId: appId, backend: backend)
                 }
             }
@@ -471,7 +471,7 @@ struct LibraryView: View {
             nil
         }
         let deleteAction: ((Bool) -> Void)? = entry.kind == .managed ? { backup in
-            runTask(id: entry.id) {
+            runTask(id: entry.id, label: "Deleting…") {
                 try await DiscoveryClient.deleteManaged(root: entry.path, backupSaves: backup)
             }
         } : nil
@@ -485,7 +485,7 @@ struct LibraryView: View {
         return EntryRow(
             entry: entry,
             developer: developer,
-            busy: busyId == entry.id,
+            busyLabel: busyLabels[entry.id],
             onPlay: playAction,
             onInspectCompat: compatAction,
             onChangeBackend: backendAction,
@@ -495,11 +495,11 @@ struct LibraryView: View {
     }
 
     private func runManagedLaunch(for entry: Discovery.Entry) {
-        guard busyId == nil else { return }
-        busyId = entry.id
+        guard busyLabels[entry.id] == nil, busyLabels["app-update"] == nil else { return }
+        busyLabels[entry.id] = "Running…"
         Task {
             defer {
-                busyId = nil
+                busyLabels.removeValue(forKey: entry.id)
                 refresh += 1
             }
             do {
@@ -526,17 +526,22 @@ struct LibraryView: View {
     }
 
     private func runLauncher(_ id: String, action: DiscoveryClient.LauncherAction) {
-        runTask(id: "store:\(id)") {
+        let label: String = switch action {
+        case .install: "Installing…"
+        case .open: "Running…"
+        case .delete: "Deleting…"
+        }
+        runTask(id: "store:\(id)", label: label) {
             try await DiscoveryClient.launcher(id, action: action)
         }
     }
 
-    private func runTask(id: String, work: @escaping () async throws -> Void) {
-        guard busyId == nil else { return }
-        busyId = id
+    private func runTask(id: String, label: String = "Working…", work: @escaping () async throws -> Void) {
+        guard busyLabels[id] == nil, busyLabels["app-update"] == nil else { return }
+        busyLabels[id] = label
         Task {
             defer {
-                busyId = nil
+                busyLabels.removeValue(forKey: id)
                 refresh += 1
             }
             do {
@@ -562,10 +567,9 @@ struct LibraryView: View {
     }
 
     private func load() async {
-        result = nil
         error = nil
         // Games on another drive can wait on macOS asking for access to it; show the rest first.
-        if source == .library, let local = try? await DiscoveryClient.scan(.library, skipLinked: true) {
+        if source == .library, result == nil, let local = try? await DiscoveryClient.scan(.library, skipLinked: true) {
             let grouped = await grouped(local)
             let rt = try? await DiscoveryClient.runtimes()
             let cs = try? await DiscoveryClient.compatStats()
