@@ -17,6 +17,7 @@ struct LibraryView: View {
     @State private var failedLaunchEntry: Discovery.Entry?
     @State private var editingExecutableEntry: Discovery.Entry?
     @State private var showingAddGame = false
+    @State private var showingSteamStorage = false
     @State private var availableUpdate: UpdateCheck?
     @State private var updateDismissed = false
     @State private var upToDateNotice: String?
@@ -220,6 +221,9 @@ struct LibraryView: View {
         .sheet(isPresented: $showingAddGame) {
             AddGameSheet(runtimeStatus: runtimeStatus) { refresh += 1 }
         }
+        .sheet(isPresented: $showingSteamStorage) {
+            SteamStorageSheet { refresh += 1 }
+        }
         .sheet(item: $editingExecutableEntry) { entry in
             ChangeExecutableSheet(entry: entry) { launchAfterSave in
                 refresh += 1
@@ -375,7 +379,11 @@ struct LibraryView: View {
                 if folder != nil { Text("Game Stores").font(.headline).foregroundStyle(.secondary) }
                 if !launchers.isEmpty {
                     ForEach(launchers) { launcher in
-                        StoreRow(launcher: launcher, busy: busyId == "store:\(launcher.id)") { action in
+                        StoreRow(
+                            launcher: launcher,
+                            busy: busyId == "store:\(launcher.id)",
+                            onManageStorage: launcher.id == "steam" ? { showingSteamStorage = true } : nil
+                        ) { action in
                             runLauncher(launcher.id, action: action)
                         }
                     }

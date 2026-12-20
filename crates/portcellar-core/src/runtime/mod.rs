@@ -82,8 +82,10 @@ pub use smoke::{
 };
 pub use stage::{prepare_game_runtime_stage, GameRuntimeStage};
 pub use steam_cef::{apply_steam_cef_patch, wine_steam_cef_patch_plan_for};
+pub(crate) use store_library::discover_managed_steam_games_with_options;
 pub use store_library::{
-    discover_managed_gog_games, discover_managed_steam_games, SteamInstalledGame,
+    add_steam_library, discover_managed_gog_games, discover_managed_steam_games,
+    list_steam_libraries, remove_steam_library, SteamInstalledGame, SteamLibraryDrive,
 };
 pub use uninstall::{
     execute_uninstall, plan_uninstall, UninstallOptions, UninstallPlan, UninstallReport,

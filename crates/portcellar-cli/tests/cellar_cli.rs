@@ -281,6 +281,35 @@ fn cli_generic_create_provision_set_backend_and_clean_delete() {
     assert_eq!(info_json["windows_exe"], "bin/AltGame.exe");
     assert_eq!(info_json["id"], "my-app");
 
+    // External Steam library drive add/list/remove round-trip.
+    let ext_lib = tmp.0.join("ext-steam");
+    fs::create_dir_all(&ext_lib).unwrap();
+    let add_lib = Command::new(cli_bin())
+        .args(["steam", "add-library", "--path", ext_lib.to_str().unwrap()])
+        .env("PORTCELLAR_CELLAR_ROOT", &tmp.0)
+        .status()
+        .unwrap();
+    assert!(add_lib.success());
+
+    let list_lib = Command::new(cli_bin())
+        .args(["steam", "libraries", "--json"])
+        .env("PORTCELLAR_CELLAR_ROOT", &tmp.0)
+        .output()
+        .unwrap();
+    assert!(list_lib.status.success());
+    let drives: serde_json::Value = serde_json::from_slice(&list_lib.stdout).unwrap();
+    assert_eq!(drives.as_array().unwrap().len(), 1);
+    assert_eq!(drives[0]["drive"], "E");
+    assert_eq!(drives[0]["mounted"], true);
+
+    let rm_lib = Command::new(cli_bin())
+        .args(["steam", "remove-library", "--drive", "E"])
+        .env("PORTCELLAR_CELLAR_ROOT", &tmp.0)
+        .status()
+        .unwrap();
+    assert!(rm_lib.success());
+    assert!(ext_lib.join("steamapps").is_dir());
+
     // Delete requires --confirm.
     let no_confirm = Command::new(cli_bin())
         .args([

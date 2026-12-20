@@ -1,8 +1,8 @@
 use super::pe;
 use crate::{
-    discover_managed_gog_games, discover_managed_steam_games, managed_launcher_statuses,
-    parse_key_values, state_root, windows_steam_exe_candidates, CellarSpace, GameModuleCatalog,
-    GameProfile, LauncherStatus, ManagedInstallation, Result,
+    discover_managed_gog_games, managed_launcher_statuses, parse_key_values, state_root,
+    windows_steam_exe_candidates, CellarSpace, GameModuleCatalog, GameProfile, LauncherStatus,
+    ManagedInstallation, Result,
 };
 use serde::Serialize;
 use std::{
@@ -165,7 +165,8 @@ fn discover(folder: Option<&Path>, linked: bool) -> Result<GameDiscovery> {
             result.launchers = statuses;
         }
         let cellar = CellarSpace::at(state_root());
-        for steam_game in discover_managed_steam_games(&cellar) {
+        for steam_game in crate::runtime::discover_managed_steam_games_with_options(&cellar, linked)
+        {
             let icon_source = steam_game.icon_exe();
             result.entries.push(DiscoveryEntry {
                 kind: "steam",

@@ -376,6 +376,31 @@ fn open_with_extra_args_and_env(
     if recipe.id == "battle-net" && korean_overwatch {
         let _ = provision_dependencies(&installation, &["digicert-assured-root".to_owned()], false);
     }
+    if recipe.id == "steam" {
+        if let Ok(mounted_drives) =
+            super::super::store_library::sync_steam_library_symlinks(&CellarSpace::at(state))
+        {
+            if !mounted_drives.is_empty() {
+                let sys_reg = fs::read_to_string(installation.root.join("prefix/system.reg"))
+                    .unwrap_or_default();
+                let missing: Vec<(String, &'static str)> = mounted_drives
+                    .iter()
+                    .map(|(letter, _)| format!("{letter}:"))
+                    .filter(|key| !sys_reg.contains(&format!("\"{key}\"=\"hd\"")))
+                    .map(|key| (key, "hd"))
+                    .collect();
+                if !missing.is_empty() {
+                    let pairs: Vec<(&str, &str)> =
+                        missing.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+                    let _ = installation.apply_registry_pairs(
+                        r"HKLM\Software\Wine\Drives",
+                        &pairs,
+                        Duration::from_secs(60),
+                    );
+                }
+            }
+        }
+    }
     let _lock = installation.acquire()?;
     installation.ensure_idle()?;
     let mut client = managed_client(state, app)

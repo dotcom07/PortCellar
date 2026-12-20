@@ -3,6 +3,7 @@ import SwiftUI
 struct StoreRow: View {
     let launcher: Discovery.Launcher
     let busy: Bool
+    var onManageStorage: (() -> Void)? = nil
     let perform: (DiscoveryClient.LauncherAction) -> Void
     @State private var exeIcon: CGImage?
     @State private var confirmingInstall = false
@@ -122,6 +123,9 @@ struct StoreRow: View {
                 Button("Open") { perform(.open) }
                     .buttonStyle(.borderedProminent)
                 Menu {
+                    if let onManageStorage {
+                        Button("Storage Drives…", systemImage: "externaldrive.badge.plus", action: onManageStorage)
+                    }
                     if let client = launcher.clientPath {
                         Button("Show in Finder", systemImage: "folder") {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: client)])

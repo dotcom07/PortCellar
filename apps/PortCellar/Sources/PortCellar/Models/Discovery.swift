@@ -365,3 +365,12 @@ struct InstallationInfo: Decodable, Equatable {
         case effectiveBackend = "effective_backend"
     }
 }
+
+struct SteamLibraryDrive: Decodable, Identifiable, Equatable {
+    let drive: String
+    let path: String
+    let mounted: Bool
+
+    var id: String { drive }
+    var windowsRoot: String { "\(drive):\\" }
+}

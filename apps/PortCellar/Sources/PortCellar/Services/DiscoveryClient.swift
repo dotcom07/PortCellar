@@ -159,6 +159,19 @@ enum DiscoveryClient {
         _ = try await run(["steam", "set-backend", appId, backend])
     }
 
+    static func steamLibraries() async throws -> [SteamLibraryDrive] {
+        let data = try await run(["steam", "libraries", "--json"])
+        return try JSONDecoder().decode([SteamLibraryDrive].self, from: data)
+    }
+
+    static func addSteamLibrary(path: String) async throws {
+        _ = try await run(["steam", "add-library", "--path", path])
+    }
+
+    static func removeSteamLibrary(drive: String) async throws {
+        _ = try await run(["steam", "remove-library", "--drive", drive])
+    }
+
     static func launchManaged(root: String) async throws {
         _ = try await run(["game", "installation", "launch", "--root", root])
     }

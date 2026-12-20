@@ -89,6 +89,114 @@ fn run(args: Vec<OsString>) -> Result<()> {
             println!("steam app {app_id} backend set to {backend}");
             Ok(())
         }
+        [area, cmd, rest @ ..] if area == "steam" && cmd == "libraries" => {
+            let drives = portcellar_core::list_steam_libraries(
+                &portcellar_core::CellarSpace::open_default(),
+            );
+            if rest.iter().any(|a| a == "--json") {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&drives)
+                        .map_err(|e| portcellar_core::PortCellarError::Message(e.to_string()))?
+                );
+            } else if drives.is_empty() {
+                println!("no external Steam library drives configured");
+            } else {
+                for drive in drives {
+                    println!(
+                        "{}:\\\t{}\t{}",
+                        drive.drive,
+                        if drive.mounted {
+                            "mounted"
+                        } else {
+                            "unmounted"
+                        },
+                        drive.path.display()
+                    );
+                }
+            }
+            Ok(())
+        }
+        [area, cmd, rest @ ..] if area == "steam" && cmd == "add-library" => {
+            let mut path: Option<String> = None;
+            let mut drive: Option<char> = None;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--path" => {
+                        i += 1;
+                        path = rest.get(i).cloned();
+                    }
+                    "--drive" => {
+                        i += 1;
+                        let val = rest.get(i).ok_or_else(|| {
+                            portcellar_core::PortCellarError::Message(
+                                "--drive requires a single drive letter".into(),
+                            )
+                        })?;
+                        let trimmed = val.trim().trim_end_matches(':');
+                        let mut chars = trimmed.chars();
+                        let ch =
+                            chars
+                                .next()
+                                .filter(|_| chars.next().is_none())
+                                .ok_or_else(|| {
+                                    portcellar_core::PortCellarError::Message(format!(
+                                        "invalid drive letter: {val}"
+                                    ))
+                                })?;
+                        drive = Some(ch);
+                    }
+                    other => {
+                        return Err(portcellar_core::PortCellarError::Message(format!(
+                            "unknown steam add-library option: {other}"
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let path = path.ok_or_else(|| {
+                portcellar_core::PortCellarError::Message(
+                    "steam add-library requires --path DIR".into(),
+                )
+            })?;
+            let added = portcellar_core::add_steam_library(
+                &portcellar_core::CellarSpace::open_default(),
+                Path::new(&path),
+                drive,
+            )?;
+            println!("mapped {}:\\ -> {}", added.drive, added.path.display());
+            Ok(())
+        }
+        [area, cmd, rest @ ..] if area == "steam" && cmd == "remove-library" => {
+            let mut target: Option<String> = None;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--drive" | "--path" => {
+                        i += 1;
+                        target = rest.get(i).cloned();
+                    }
+                    other => {
+                        return Err(portcellar_core::PortCellarError::Message(format!(
+                            "unknown steam remove-library option: {other}"
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let target = target.ok_or_else(|| {
+                portcellar_core::PortCellarError::Message(
+                    "steam remove-library requires --drive LETTER or --path DIR".into(),
+                )
+            })?;
+            let removed = portcellar_core::remove_steam_library(
+                &portcellar_core::CellarSpace::open_default(),
+                &target,
+            )?;
+            println!("unlinked {}:\\ ({})", removed.drive, removed.path.display());
+            Ok(())
+        }
         [area, cmd] if area == "launcher" && cmd == "list" => {
             for (id, name) in portcellar_core::managed_applications()? {
                 println!("{id}\t{name}");
@@ -1142,6 +1250,9 @@ fn print_help() {
     println!("  portcellar steam games [--json]");
     println!("  portcellar steam launch APPID");
     println!("  portcellar launcher list");
+    println!("  portcellar steam libraries [--json]");
+    println!("  portcellar steam add-library --path DIR [--drive LETTER]");
+    println!("  portcellar steam remove-library (--drive LETTER | --path DIR)");
     println!("  portcellar launcher status [--json]");
     println!("  portcellar launcher setup ID --confirm");
     println!("  portcellar launcher open ID");

@@ -315,5 +315,15 @@ final class DiscoveryTests: XCTestCase {
         let info = try JSONDecoder().decode(InstallationInfo.self, from: Data(json.utf8))
         XCTAssertEqual(info.windowsExe, "bin/bg3_dx11.exe")
         XCTAssertEqual(info.effectiveBackend, "dxmt")
+
+        let drivesJson = """
+        [
+          { "drive": "E", "path": "/Volumes/SanDisk-SSD/SteamLibrary", "mounted": true }
+        ]
+        """
+        let drives = try JSONDecoder().decode([SteamLibraryDrive].self, from: Data(drivesJson.utf8))
+        XCTAssertEqual(drives.count, 1)
+        XCTAssertEqual(drives[0].windowsRoot, "E:\\")
+        XCTAssertTrue(drives[0].mounted)
     }
 }
